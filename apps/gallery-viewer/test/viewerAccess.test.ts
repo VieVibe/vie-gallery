@@ -34,7 +34,7 @@ test('public retries fetch the latest published scene after a runtime snapshot w
   } finally { globalThis.fetch = oldFetch; globalThis.window = oldWindow }
 })
 
-test('a failed published config read is retryable and cannot become a default scene', async () => {
+test('a failed config read in a creator preview is retryable and cannot become a default scene', async () => {
   const oldWindow = globalThis.window, oldFetch = globalThis.fetch
   Object.assign(globalThis, { window: { location: { search: '', hash: '' } } })
   let failed = true
@@ -47,7 +47,7 @@ test('a failed published config read is retryable and cannot become a default sc
     return Response.json({ accessState: 'READY' })
   }
   try {
-    const viewer = useViewerState('shared')
+    const viewer = useViewerState('shared', { waitForConfig: true })
     await viewer.initialize()
     assert.equal(viewer.state.value, 'error')
     assert.equal(viewer.viewerConfig.value, null)

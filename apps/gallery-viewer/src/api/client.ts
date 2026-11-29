@@ -20,6 +20,7 @@ export interface ViewerConfigResponse {
 type ErrorPayload = Partial<ApiError>
 
 type JsonRecord = Record<string, unknown>
+const SCENE_REQUEST_TIMEOUT_MS = 12_000
 
 function isRecord(value: unknown): value is JsonRecord {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -217,19 +218,27 @@ export class PublicApiClient {
    * 带错误 body 的 404（例如相册不存在）仍作为错误抛出。
    */
   async getViewerConfig(slug: string): Promise<ViewerConfigResponse | null> {
-    const response = await this.fetch(`${this.baseUrl}/g/${encodeURIComponent(slug)}/viewer-config`, {
-      headers: this.headers(),
-      cache: 'no-store',
-      credentials: 'include'
-    })
-    const secrets = this.secrets()
-    if (response.status === 404) {
-      const body = await readBody(response)
-      if (!body.trim()) return null
-      throw errorFromBody(response, body, secrets)
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), SCENE_REQUEST_TIMEOUT_MS)
+    try {
+      const response = await this.fetch(`${this.baseUrl}/g/${encodeURIComponent(slug)}/viewer-config`, {
+        headers: this.headers(),
+        cache: 'no-store',
+        credentials: 'include',
+        signal: controller.signal
+      })
+      const secrets = this.secrets()
+      if (response.status === 404) {
+        const body = await readBody(response)
+        if (controller.signal.aborted) throw new PublicApiError('NETWORK_ERROR', '读取空间配置超时。', 0)
+        if (!body.trim()) return null
+        throw errorFromBody(response, body, secrets)
+      }
+      if (!response.ok) throw await parseApiError(response, secrets)
+      return await parseJsonResponse<ViewerConfigResponse>(response, secrets)
+    } finally {
+      clearTimeout(timer)
     }
-    if (!response.ok) throw await parseApiError(response, secrets)
-    return parseJsonResponse<ViewerConfigResponse>(response, secrets)
   }
 
   setShareToken(token: string | null) {

@@ -26,6 +26,118 @@ test('new visitors see the chosen cover and can start reading without starting W
   await expect(start).toBeFocused()
 })
 
+test('visitors can read photos before the authored scene arrives and only load WebGL on demand', async ({ page }) => {
+  await mockGallery(page, { defaultView: true, config: {
+    layout: { mode: 'helix', params: { composition: 'curated', arrangement: 'fold' } },
+    visitorAllowDownload: true
+  } })
+  let releaseConfig!: () => void
+  const pendingConfig = new Promise<void>(resolve => { releaseConfig = resolve })
+  let engineRequests = 0
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname
+    if (/\/(?:ViewerEngine|three(?:\.module)?)(?:-[^/]+)?\.(?:js|ts)$/.test(path)) engineRequests++
+  })
+  await page.route('**/api/public/g/effects-fixture/viewer-config', async route => {
+    await pendingConfig
+    await route.fallback()
+  })
+  try {
+    await page.goto('/g/effects-fixture')
+    await page.getByRole('button', { name: '开始浏览', exact: true }).click({ timeout: 3500 })
+    const dialog = page.getByRole('dialog', { name: 'Sample 1' })
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('link', { name: '下载照片' })).toHaveCount(0)
+    releaseConfig()
+    await expect(dialog.getByRole('link', { name: '下载照片' })).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: '开始浏览', exact: true }).click()
+    await expect(dialog).toBeVisible()
+    expect(engineRequests).toBe(0)
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: '空间漫游', exact: true }).click()
+    await expect(page.getByRole('button', { name: '查看当前作品' })).toBeVisible()
+    const stage = await page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__?.snapshot().requested.layout.params)
+    expect(stage?.arrangement).toBe('fold')
+    expect(engineRequests).toBeGreaterThan(0)
+  } finally {
+    releaseConfig()
+  }
+})
+
+test('a scene outage leaves the album readable and can be retried without refetching the photos', async ({ page }) => {
+  await mockGallery(page, { defaultView: true })
+  await page.setViewportSize({ width: 320, height: 740 })
+  let configRequests = 0
+  let photoRequests = 0
+  await page.route('**/api/public/g/effects-fixture/photos?**', route => {
+    photoRequests++
+    return route.fallback()
+  })
+  await page.route('**/api/public/g/effects-fixture/viewer-config', route =>
+    ++configRequests === 1 ? route.fulfill({ status: 503, json: { code: 'UNAVAILABLE' } }) : route.fallback())
+  await page.goto('/g/effects-fixture')
+  const retry = page.getByRole('button', { name: '重试空间漫游', exact: true })
+  await expect(retry).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+  await page.getByRole('button', { name: '开始浏览', exact: true }).click()
+  await expect(page.getByRole('dialog', { name: 'Sample 1' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await retry.click()
+  await expect(page.getByRole('button', { name: '查看当前作品' })).toBeVisible()
+  expect(configRequests).toBe(2)
+  expect(photoRequests).toBe(1)
+})
+
+test('a stalled scene read becomes retryable without leaving the photo reader', async ({ page }) => {
+  await mockGallery(page, { defaultView: true })
+  await page.clock.install()
+  let finishConfig!: () => void
+  const pendingConfig = new Promise<void>(resolve => { finishConfig = resolve })
+  await page.route('**/api/public/g/effects-fixture/viewer-config', async route => {
+    await pendingConfig
+    await route.abort().catch(() => {})
+  })
+  try {
+    await page.goto('/g/effects-fixture', { waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: '开始浏览', exact: true }).click()
+    const reader = page.getByRole('dialog', { name: 'Sample 1' })
+    await expect(reader).toBeVisible()
+    await page.clock.fastForward(12_000)
+    await expect(reader).toBeVisible()
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('button', { name: '重试空间漫游', exact: true })).toBeVisible({ timeout: 2500 })
+  } finally {
+    finishConfig()
+  }
+})
+
+test('revocation during a pending scene read closes a private album that was already open', async ({ page }) => {
+  await mockGallery(page, { defaultView: true })
+  await page.route('**/api/public/g/effects-fixture', route => route.fulfill({ json: {
+    slug: 'effects-fixture', title: '私人相册', visibility: 'PRIVATE', accessState: 'READY', photoCount: 12
+  } }))
+  let revoke!: () => void
+  const pending = new Promise<void>(resolve => { revoke = resolve })
+  await page.route('**/api/public/g/effects-fixture/viewer-config', async route => {
+    await pending
+    await route.fulfill({ status: 404, json: { code: 'SHARE_LINK_REVOKED' } })
+  })
+  try {
+    await page.goto('/g/effects-fixture#s=visitor-link')
+    await page.getByRole('button', { name: '开始浏览', exact: true }).click({ timeout: 3500 })
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await expect(dialog.getByRole('link', { name: '下载照片' })).toHaveCount(0)
+    revoke()
+    await expect(page.getByRole('heading', { name: '请使用分享链接进入' })).toBeVisible()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('.photo-wall')).toHaveCount(0)
+  } finally {
+    revoke()
+  }
+})
+
 test('the cover is visible while the first photo page and scene config are pending', async ({ page }) => {
   await mockGallery(page, { defaultView: true })
   let releaseDetails!: () => void

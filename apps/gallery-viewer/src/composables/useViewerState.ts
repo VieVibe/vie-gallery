@@ -29,7 +29,14 @@ function userMessage(error: PublicApiError, fallback: string) {
   return fallback
 }
 
-export function useViewerState(slug: string, options: { isPreviewEmbed?: () => boolean } = {}) {
+function isAccessFailure(error: unknown): error is PublicApiError {
+  return error instanceof PublicApiError && (
+    error.isPasswordRequired || error.isSessionExpired || error.isShareLinkRejected ||
+    error.isNotFound || error.status === 401 || error.status === 403
+  )
+}
+
+export function useViewerState(slug: string, options: { isPreviewEmbed?: () => boolean; waitForConfig?: boolean } = {}) {
   const client = new PublicApiClient()
   markStartupStage('entry')
   const state = ref<ViewerState>('loading')
@@ -42,6 +49,7 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
   const total = ref(0)
   const loadingMore = ref(false)
   const viewerConfig = ref<ViewerConfig | null>(null)
+  const sceneStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
   let requestVersion = 0
 
   const isReady = computed(() => state.value === 'ready')
@@ -99,7 +107,7 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
     } catch (cause) {
       markStartupStage('config-ready')
       if (version !== requestVersion) return null
-      if (configSnapshot !== undefined && !(cause instanceof PublicApiError && (cause.isSessionExpired || cause.isPasswordRequired || cause.isShareLinkRejected || cause.status === 403))) {
+      if (configSnapshot !== undefined && !isAccessFailure(cause)) {
         return structuredClone(configSnapshot)
       }
       // Only a successful empty response means the gallery has no authored
@@ -120,29 +128,55 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
     if (latestPreviewConfig !== undefined || options.isPreviewEmbed?.()) latestPreviewConfig = structuredClone(config)
     viewerConfig.value = structuredClone(config)
   }
+  async function prepareScene(version: number, required: boolean) {
+    sceneStatus.value = 'loading'
+    try {
+      const config = await loadConfig(version)
+      if (version !== requestVersion) return
+      viewerConfig.value = latestPreviewConfig ? structuredClone(latestPreviewConfig) : config
+      sceneStatus.value = 'ready'
+    } catch (cause) {
+      if (version !== requestVersion) return
+      if (required || isAccessFailure(cause)) throw cause
+      sceneStatus.value = 'error'
+    }
+  }
+
   async function loadFirstPage(version: number) {
-    const [config, response] = await Promise.all([
-      loadConfig(version),
+    const waitForScene = options.waitForConfig === true || options.isPreviewEmbed?.() === true
+    const [, response] = await Promise.all([
+      prepareScene(version, waitForScene),
       client.getPhotos(slug, 0, pageSize.value).then(result => {
+        if (version !== requestVersion) return result
         markStartupStage('photos-ready')
+        // The photo endpoint authorizes the album independently of scene configuration.
+        if (!waitForScene) applyPhotoPage(result, true)
         return result
       })
     ])
-    if (version !== requestVersion) return
-    viewerConfig.value = latestPreviewConfig ? structuredClone(latestPreviewConfig) : config
-    photos.value = response.items
+    if (waitForScene && version === requestVersion) applyPhotoPage(response, true)
+  }
+  function applyPhotoPage(response: PublicPhotoPage, firstPage: boolean) {
+    photos.value = firstPage ? response.items : [...photos.value, ...response.items]
     currentPage.value = response.page
     pageSize.value = response.pageSize
     total.value = response.total
     state.value = response.total === 0 ? 'empty' : 'ready'
   }
-  function clearAccess() { viewerConfig.value = null; photos.value = []; total.value = 0; gallery.value = null }
+  function clearAccess() {
+    viewerConfig.value = null
+    sceneStatus.value = 'idle'
+    photos.value = []
+    total.value = 0
+    gallery.value = null
+    unlocking.value = false
+    loadingMore.value = false
+  }
 
   async function loadEmptyGallery(version: number) {
-    const config = await loadConfig(version)
-    if (version !== requestVersion) return
-    viewerConfig.value = latestPreviewConfig ? structuredClone(latestPreviewConfig) : config
-    state.value = 'empty'
+    const waitForScene = options.waitForConfig === true || options.isPreviewEmbed?.() === true
+    await prepareScene(version, waitForScene)
+    if (version === requestVersion) state.value = 'empty'
   }
 
   async function initialize() {
@@ -150,9 +184,7 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
     clearAccess()
     state.value = 'loading'
     error.value = null
-    photos.value = []
     currentPage.value = 0
-    total.value = 0
 
     try {
       const nextGallery = await client.getGallery(slug)
@@ -205,13 +237,13 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
       } else {
         state.value = nextGallery.accessState === 'PASSWORD_REQUIRED' ? 'password_prompt' : 'share_required'
       }
-      return state.value === 'ready' || state.value === 'empty'
+      return version === requestVersion && (state.value === 'ready' || state.value === 'empty')
     } catch (cause) {
       if (version !== requestVersion) return false
       handleError(cause, '解锁相册失败，请稍后重试。', true)
       return false
     } finally {
-      unlocking.value = false
+      if (version === requestVersion) unlocking.value = false
     }
   }
 
@@ -219,12 +251,7 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
     const response: PublicPhotoPage = await client.getPhotos(slug, page, requestedPageSize)
     if (version !== requestVersion) return
 
-    if (page === 0) photos.value = response.items
-    else photos.value = [...photos.value, ...response.items]
-    currentPage.value = response.page
-    pageSize.value = response.pageSize
-    total.value = response.total
-    state.value = response.total === 0 ? 'empty' : 'ready'
+    applyPhotoPage(response, page === 0)
   }
 
   async function loadMore() {
@@ -238,8 +265,9 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
       if (version !== requestVersion) return
       // Loading another page must not replace an already usable gallery with a
       // full-screen error. Keep the ready state and expose a retryable message.
-      if (cause instanceof PublicApiError && (cause.isSessionExpired || cause.isPasswordRequired || cause.isShareLinkRejected || cause.status === 403)) {
-        requestVersion++; clearAccess(); handleError(cause, '访问已失效，请重新解锁。'); return
+      if (isAccessFailure(cause)) {
+        handleError(cause, '访问已失效，请重新解锁。')
+        return
       }
       if (cause instanceof PublicApiError) {
         error.value = userMessage(cause, '加载更多照片失败，请重试。')
@@ -247,11 +275,24 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
         error.value = '加载更多照片失败，请重试。'
       }
     } finally {
-      loadingMore.value = false
+      if (version === requestVersion) loadingMore.value = false
+    }
+  }
+
+  async function retryScene() {
+    if (!isReady.value || sceneStatus.value !== 'error') return
+    const version = requestVersion
+    try {
+      await prepareScene(version, false)
+    } catch (cause) {
+      if (version === requestVersion) handleError(cause, '空间漫游暂时无法加载。')
     }
   }
 
   function handleError(cause: unknown, fallback: string, preservePasswordPrompt = false) {
+    requestVersion++
+    unlocking.value = false
+    if (!preservePasswordPrompt || gallery.value?.accessState !== 'PASSWORD_REQUIRED') clearAccess()
     if (cause instanceof PublicApiError) {
       if (cause.isSessionExpired || cause.isPasswordRequired) {
         clearAccess()
@@ -300,6 +341,8 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
     hasError,
     hasMore,
     viewerConfig,
+    sceneStatus,
+    retryScene,
     setConfigSnapshot,
     setAppliedConfigSnapshot,
     allowDownload,

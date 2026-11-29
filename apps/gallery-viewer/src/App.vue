@@ -72,7 +72,7 @@ const hasShareToken = !!readShareToken()
 const liveWindowPreview = creatorPreview && params.get('live') === 'config' && !!window.opener
 
 // 状态机
-const viewer = useViewerState(slug, { isPreviewEmbed: isConfigPreview })
+const viewer = useViewerState(slug, { isPreviewEmbed: isConfigPreview, waitForConfig: creatorPreview })
 let previewProgressTimer: number | null = null
 let previewProgressDeadline: number | null = null
 function stopPreviewProgress() {
@@ -127,7 +127,7 @@ const showEarlyAlbum = computed(() =>
 const albumTotal = computed(() => showEarlyAlbum.value ? viewer.gallery.value?.photoCount ?? 0 : viewer.total.value)
 const fullscreenAvailable = typeof document.documentElement.requestFullscreen === 'function'
 watch(viewMode, (mode) => {
-  if (creatorPreview || webglFallbackMessage.value) return
+  if (creatorPreview || webglFallbackMessage.value || viewer.sceneStatus.value === 'error') return
   try {
     window.localStorage.setItem(VIEW_MODE_STORAGE_KEY, mode)
   } catch {
@@ -140,12 +140,14 @@ watch(
     if ((!isReady && !isEmpty) || mode !== '2d') return
     await nextTick()
     performance.mark('viewer:interactive')
-    if (performance.getEntriesByName('viewer:first-photo-rendered').length) markAlbumReady()
     if (isConfigPreview()) notifyParentReady()
   }
 )
 const webglFallbackMessage = ref('')
 const spatialUnavailable = ref(false)
+watch(viewer.sceneStatus, status => {
+  if (status === 'error' && viewMode.value === '3d') viewMode.value = '2d'
+})
 
 // WebGL Engine
 const canvasRef = ref<HTMLCanvasElement | null>(null)
@@ -401,9 +403,9 @@ watch(
   }
 )
 watch(
-  () => [viewer.isReady.value, viewer.isEmpty.value, viewMode.value, viewer.photos.value.length, viewer.viewerConfig.value],
-  async ([isReady, isEmpty, mode]) => {
-    const canInit3d = mode === '3d' && (isReady || (isEmbedPreview() && isEmpty))
+  () => [viewer.isReady.value, viewer.isEmpty.value, viewMode.value, viewer.sceneStatus.value, viewer.photos.value.length, viewer.viewerConfig.value] as const,
+  async ([isReady, isEmpty, mode, sceneStatus]) => {
+    const canInit3d = mode === '3d' && sceneStatus === 'ready' && (isReady || (isEmbedPreview() && isEmpty))
     if (!canInit3d) {
       destroy3DEngine()
       return
@@ -768,8 +770,13 @@ function openLightbox(index: number) {
 }
 
 function startAlbum() {
-  if (collectionPreset.value && !spatialUnavailable.value) viewMode.value = '3d'
+  if (creatorPreview && collectionPreset.value && !spatialUnavailable.value) viewMode.value = '3d'
   else openLightbox(0)
+}
+
+function toggleViewMode() {
+  viewMode.value = viewMode.value === '3d' ? '2d' : '3d'
+  if (viewMode.value === '3d') void viewer.retryScene()
 }
 
 function requestStagePhoto(index: number, surface?: Three.Mesh) {
@@ -789,7 +796,6 @@ async function loadNextStageChapter() {
 function markAlbumReady() {
   if (viewMode.value !== '2d') return
   if (!performance.getEntriesByName('viewer:first-photo-rendered').length) performance.mark('viewer:first-photo-rendered')
-  if (viewer.isReady.value && collectionPreset.value) void loadViewer3dModules().catch(() => {})
 }
 
 // 照片数量与视图模式共同决定 HUD 装载：
@@ -907,9 +913,9 @@ function resetView() {
       <header class="exhibition-header" :inert="isImmersive || undefined">
         <button type="button" class="exhibition-brand" @click="returnToStart" :aria-label="viewMode === '3d' ? '阳光明媚 · 回到展厅起点' : '阳光明媚 · 回到封面'"><img src="/favicon.svg" width="30" height="30" alt="" /><span>阳光明媚</span></button>
         <div class="exhibition-tools">
-          <button type="button" class="exhibition-mode" :disabled="showEarlyAlbum" @click="viewMode = viewMode === '3d' ? '2d' : '3d'">
+          <button type="button" class="exhibition-mode" :disabled="showEarlyAlbum" @click="toggleViewMode">
             <Icon :name="viewMode === '3d' ? 'grid' : 'cube'" :size="16" />
-            <span>{{ viewMode === '3d' ? '平面展览' : '空间漫游' }}</span>
+            <span>{{ viewMode === '3d' ? '平面展览' : viewer.sceneStatus.value === 'error' ? '重试空间漫游' : '空间漫游' }}</span>
           </button>
           <button v-if="show3dHud && !isImmersive && !theatre.active && !theatre.reducedMotion" type="button" class="quiet-button tour-button" :aria-label="tourLabel" :aria-pressed="isAutoTour" @click="toggleAutoTour"><Icon :name="isAutoTour ? 'pause' : 'play'" :size="15" /><span>{{ tourLabel }}</span></button>
           <button v-if="!lockedShare && show3dHud && stageActive && !collectionPreset && !theatre.active && !theatre.reducedMotion" type="button" class="quiet-button choreography-button" aria-label="播放照片编排" :disabled="theatreBusy" @click="sendTheatreCommand({ type: 'play' })"><Icon name="grid" :size="15" /><span>编排演出</span></button>
@@ -918,6 +924,7 @@ function resetView() {
           <button type="button" class="exhibition-share" aria-label="分享" @click="showShareSheet = true"><Icon name="share" :size="15" /><span>分享</span></button>
         </div>
       </header>
+      <p v-if="viewer.sceneStatus.value === 'error'" class="scene-config-notice" role="status">空间漫游暂未加载，照片可继续浏览。</p>
       <div v-if="viewMode === '3d'" class="exhibition-heading">
         <h1>{{ viewer.gallery.value?.title || '光影之间' }}</h1>
         <p>{{ viewer.total.value }} 件作品 · 摄影展览</p>
@@ -1050,7 +1057,7 @@ function resetView() {
       :loading-more="viewer.loadingMore.value"
       :pagination-error="viewer.error.value"
       :allow-download="viewer.allowDownload.value"
-      :light-scene="!!collectionPreset"
+      :light-scene="viewMode === '2d' || !!collectionPreset"
       :embedded="isEmbedPreview()"
       @close="closeLightbox"
       @select="selectLightboxPhoto"

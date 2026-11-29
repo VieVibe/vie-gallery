@@ -14,6 +14,7 @@
 @keyframes load-line { 0% { transform: translateX(-110%); } 100% { transform: translateX(330%); } }
 .exhibition-header { position: fixed; z-index: 40; inset: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 16px clamp(20px, 3.4vw, 56px); color: var(--text-main); background: var(--bg-deep); transition: opacity .3s, transform .3s; }
 .is-editorial .exhibition-header { position: sticky; top: 0; border-bottom: 1px solid #dcded1; }
+.scene-config-notice { padding: 10px clamp(16px, 3.4vw, 56px); background: #e8eee4; color: #36513f; font-size: .875rem; }
 .is-spatial .exhibition-header { background: #162019; }
 .is-spatial.is-live-preview .exhibition-header { background: transparent; }
 .exhibition-brand { display: flex; flex-shrink: 0; align-items: center; gap: 10px; padding: 0; min-height: 44px; font: 400 23px/1.4 var(--font-serif); letter-spacing: .08em; color: inherit; white-space: nowrap; }
