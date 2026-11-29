@@ -1,0 +1,25 @@
+
+Running 20 tests using 1 worker
+
+  ok  1 apps\gallery-viewer\e2e\book-experience.spec.ts:5:1 › large book turns, opens a page, fits mobile and restores other spatial arrangements (9.2s)
+  ok  2 apps\gallery-viewer\e2e\book-experience.spec.ts:46:1 › visitor book navigation wraps small albums and returns from focus (6.9s)
+  ok  3 apps\gallery-viewer\e2e\curated-experience.spec.ts:4:1 › visitor can morph between curated spaces and browse the exhibition (8.2s)
+  ok  4 apps\gallery-viewer\e2e\photo-theatre.spec.ts:4:1 › visitor choreography keeps mesh identity, supports every composition, pause, focus, and exit (34.8s)
+  ok  5 apps\gallery-viewer\e2e\photo-theatre.spec.ts:53:1 › the complete authored show reaches each cue and finishes without looping (33.2s)
+  ok  6 apps\gallery-viewer\e2e\photo-theatre.spec.ts:74:1 › mobile choreography fits controls and groups, honours reduced motion and tears down on 2D (839ms)
+  ok  7 apps\gallery-viewer\e2e\review-polish.spec.ts:21:1 › photo-first entry preserves the published recipe and restores free exploration (2.9s)
+  ok  8 apps\gallery-viewer\e2e\review-polish.spec.ts:48:1 › creator previews retain the authored spatial layout (685ms)
+  ok  9 apps\gallery-viewer\e2e\review-polish.spec.ts:60:1 › large exhibitions keep loading controls in the shared footer and preserve browsing after append (1.4s)
+  ok 10 apps\gallery-viewer\e2e\review-polish.spec.ts:84:1 › long work titles, navigation and style controls never overlap at review breakpoints (34.7s)
+  ok 11 apps\gallery-viewer\e2e\review-polish.spec.ts:119:1 › filename titles are omitted from captions but works remain named for keyboard and screen readers (305ms)
+  ok 12 apps\gallery-viewer\e2e\stage-runtime.spec.ts:5:1 › the spatial exhibition obeys live autoplay settings and preserves all works (23.6s)
+  ok 13 apps\gallery-viewer\e2e\stage-runtime.spec.ts:30:1 › curated shortcuts reflect the actual arrangement on initial load and live updates (9.5s)
+  ok 14 apps\gallery-viewer\e2e\visitor-shell.spec.ts:4:1 › share dialog supports keyboard dismissal, focus return and manual copy recovery (2.8s)
+  ok 15 apps\gallery-viewer\e2e\visitor-shell.spec.ts:33:1 › an earlier copy request cannot change a reopened share dialog (337ms)
+  ok 16 apps\gallery-viewer\e2e\visitor-shell.spec.ts:58:1 › password entry has labels, preserves retry feedback and opens the gallery (475ms)
+  ok 17 apps\gallery-viewer\e2e\visitor-shell.spec.ts:87:1 › gallery controls and editorial photos fit a narrow viewport (715ms)
+  ok 18 apps\gallery-viewer\e2e\visitor-shell.spec.ts:104:1 › spatial controls fit touch screens and respect reduced motion (2.4s)
+  ok 19 apps\gallery-viewer\e2e\visitor-shell.spec.ts:127:1 › immersive viewing keeps keyboard navigation and restores the viewing controls (2.3s)
+  ok 20 apps\gallery-viewer\e2e\visitor-shell.spec.ts:148:1 › lightbox keeps a photographic preview visible while the full image is loading (245ms)
+
+  20 passed (2.9m)

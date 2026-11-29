@@ -1,0 +1,99 @@
+TASTESKILL · LINT   113 file(s)
+
+FAIL
+  [shadow] Shadow. Elements at rest carry none; only real overlays (menu, dialog, sticky bar) may.  (86×)
+      apps/gallery-admin/src/components/ConfirmModal.vue:85  box-shadow:
+      apps/gallery-admin/src/components/gallery-config/ConfigField.vue:94  box-shadow:
+      apps/gallery-admin/src/components/gallery-config/ConfigField.vue:104  box-shadow:
+      apps/gallery-admin/src/components/gallery-config/PhotoEffectControls.vue:63  box-shadow:
+      apps/gallery-admin/src/components/gallery-config/PhotoEffectControls.vue:64  box-shadow:
+      apps/gallery-admin/src/components/gallery-config/PresetCards.vue:66  box-shadow:
+      … 80 more
+  [emoji] Emoji used as UI.  (4×)
+      apps/gallery-admin/src/components/gallery-config/AtmosphereControls.vue:41  ✧
+      apps/gallery-admin/src/components/gallery-config/PhotoEffectControls.vue:44  ✓
+      apps/gallery-admin/src/components/gallery-config/PresetCards.vue:33  ✓
+      apps/gallery-admin/src/components/gallery-config/PresetCards.vue:43  ✓
+  [numbering] Decorative index numbering (01 / 02 / 03).  (2×)
+      apps/gallery-admin/src/components/gallery-config/LayoutControls.vue:64  >01<
+      apps/gallery-admin/src/components/gallery-config/PhotoEffectControls.vue:36  >02<
+  [hairline] Thin rule / divider line. Separate with space, tone or scale; lines belong to real tables and form fields.  (23×)
+      apps/gallery-admin/src/components/gallery-config/LayoutControls.vue:100  border-top: 1px
+      apps/gallery-admin/src/components/gallery-config/MotionQualityControls.vue:50  border-top: 1px
+      apps/gallery-admin/src/components/gallery-workspace/GalleryPhotoList.vue:888  border-top: 1px
+      apps/gallery-admin/src/components/gallery-workspace/ShareDeliveryPanel.vue:631  border-bottom: 1px
+      apps/gallery-admin/src/components/gallery-workspace/ShareDeliveryPanel.vue:1029  border-top: 1px
+      apps/gallery-admin/src/components/gallery-workspace/ShareDeliveryPanel.vue:1113  border-top: 1px
+      … 17 more
+  [gradient] Gradient fill. Use a flat colour or a real image (a neutral scrim over a photo is the one exception).  (37×)
+      apps/gallery-admin/src/components/gallery-config/PhotoEffectControls.vue:28  linear-gradient(
+      apps/gallery-admin/src/components/gallery-config/PhotoEffectControls.vue:29  radial-gradient(
+      apps/gallery-admin/src/components/gallery-config/PhotoEffectControls.vue:30  linear-gradient(
+      apps/gallery-admin/src/components/gallery-config/PhotoEffectControls.vue:31  linear-gradient(
+      apps/gallery-admin/src/components/gallery-config/PresetCards.vue:22  radial-gradient(
+      apps/gallery-admin/src/components/gallery-config/PresetCards.vue:75  linear-gradient(
+      … 31 more
+  [mono] Monospace type. Only literal code may be monospace.  (6×)
+      apps/gallery-admin/src/components/gallery-workspace/UploadTaskCenter.vue:507  font-family: monospace
+      apps/gallery-admin/src/styles.css:5  font-mono
+      apps/gallery-viewer/src/components/LightboxModal.vue:383  font-mono
+      apps/gallery-viewer/src/curated.css:88  font-mono
+      apps/gallery-viewer/src/curated.css:93  font-mono
+      apps/gallery-viewer/src/styles.css:6  font-mono
+  [eyebrow] Eyebrow / kicker label above a heading.  (1×)
+      apps/gallery-admin/src/views/GalleryConfigPanel.vue:766  class="config-eyebrow
+  [purple] Indigo / violet — the generated-page accent.  (1×)
+      apps/gallery-viewer/src/plugins/ParticlesPlugin.ts:178  #c084fc
+
+WARN
+  [outlined-box] A 1px outlined box. Prefer a filled surface or no box.  (105×)
+      apps/gallery-admin/src/components/gallery-config/AtmosphereControls.vue:69  border: 1px solid
+      apps/gallery-admin/src/components/gallery-config/ConfigField.vue:110  border: 1px solid
+      apps/gallery-admin/src/components/gallery-config/ConfigField.vue:115  border: 1px solid
+      apps/gallery-admin/src/components/gallery-config/LayoutControls.vue:89  border: 1px solid
+      apps/gallery-admin/src/components/gallery-config/LayoutControls.vue:92  border: 1px solid
+      apps/gallery-admin/src/components/gallery-config/PhotoEffectControls.vue:57  border: 1px solid
+      … 99 more
+  [glass] Backdrop blur. One sticky bar at most; glass cards are a tell.  (9×)
+      apps/gallery-admin/src/components/gallery-workspace/ShareDeliveryPanel.vue:611  backdrop-filter:
+      apps/gallery-admin/src/components/LightboxModal.vue:329  backdrop-filter:
+      apps/gallery-admin/src/components/LightboxModal.vue:330  backdrop-filter:
+      apps/gallery-admin/src/components/LightboxModal.vue:486  backdrop-filter:
+      apps/gallery-admin/src/styles/cards.css:87  backdrop-filter:
+      apps/gallery-admin/src/styles/cards.css:88  backdrop-filter:
+      … 3 more
+  [transition-all] transition: all. Name the properties (transform, opacity).  (42×)
+      apps/gallery-admin/src/components/LightboxModal.vue:392  transition: all
+      apps/gallery-admin/src/components/LightboxModal.vue:487  transition: all
+      apps/gallery-admin/src/styles/animations.css:8  transition-all
+      apps/gallery-admin/src/styles/cards.css:14  transition: all
+      apps/gallery-admin/src/styles/cards.css:90  transition: all
+      apps/gallery-admin/src/styles/cards.css:103  transition: all
+      … 36 more
+  [numbering] Zero-padding in script. Fine for a clock, a date or a price; if it builds 01 / 02 / 03 labels, remove it.  (14×)
+      apps/gallery-admin/src/composables/useShareDelivery.ts:33  padStart(2, '0')
+      apps/gallery-admin/src/composables/useShareDelivery.ts:34  padStart(2, '0')
+      apps/gallery-admin/src/composables/useShareDelivery.ts:43  padStart(2, '0')
+      apps/gallery-admin/src/composables/useShareDelivery.ts:44  padStart(2, '0')
+      apps/gallery-admin/src/composables/useShareDelivery.ts:45  padStart(2, '0')
+      apps/gallery-admin/src/composables/useShareDelivery.ts:46  padStart(2, '0')
+      … 8 more
+  [scale-zero] Entering from scale(0). Start at 0.95–0.98 with opacity 0.  (5×)
+      apps/gallery-admin/src/styles/cards.css:89  scale(0)
+      apps/gallery-admin/src/styles/cards.css:110  scale(0)
+      apps/gallery-admin/src/styles/inputs.css:298  scale(0)
+      apps/gallery-admin/src/styles/navigation.css:223  scale(0)
+      apps/gallery-admin/src/styles/photo-cards.css:190  scale(0)
+  [copy] Stock marketing phrase. Say the specific thing the product does.  (11×)
+      apps/gallery-viewer/src/api/client.ts:181  unlock
+      apps/gallery-viewer/src/api/client.ts:182  unlock
+      apps/gallery-viewer/src/App.vue:731  unlock
+      apps/gallery-viewer/src/App.vue:781  unlock
+      apps/gallery-viewer/src/components/PasswordPrompt.vue:13  unlock
+      apps/gallery-viewer/src/components/PasswordPrompt.vue:34  unlock
+      … 5 more
+  [em-dash] Em-dash habit. Use a full stop or a comma; keep at most one or two on a page.  (1×)
+      (all files):0  7 em dashes
+
+RESULT: 160 FAIL, 187 WARN — fix the FAILs before rendering.
+Interface fragments marked data-ui keep their own borders and shadows. Any other line that must keep a flagged pattern for a real reason can carry the comment taste-skill-ignore.

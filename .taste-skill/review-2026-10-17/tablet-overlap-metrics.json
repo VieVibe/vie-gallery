@@ -1,0 +1,20 @@
+{
+  "height": 1024,
+  "items": [
+    {
+      "height": 44,
+      "selector": "stage-current",
+      "width": 186.1875,
+      "x": 26.109375,
+      "y": 895
+    },
+    {
+      "height": 56,
+      "selector": "composition-dock",
+      "width": 493,
+      "x": 137.5,
+      "y": 914
+    }
+  ],
+  "width": 768
+}

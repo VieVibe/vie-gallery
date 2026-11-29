@@ -65,38 +65,33 @@ const thumbnails = computed(() => {
   return props.photos.slice(start, start + 5).map((item, offset) => ({ item, index: start + offset }))
 })
 
-// Retain only the two current neighbours, and avoid speculative transfers on constrained connections.
-const preloads = new Map<string, HTMLImageElement>()
-function clearPreloads() {
-  for (const image of preloads.values()) image.removeAttribute('src')
-  preloads.clear()
+// Warm one image in the reading direction without competing with the current photo.
+let preloaded: { url: string; image: HTMLImageElement } | null = null
+function clearPreload() {
+  preloaded?.image.removeAttribute('src')
+  preloaded = null
 }
-function preloadNeighbours() {
+function preloadNeighbour() {
   if (!isOpen.value) return
   const connection = (navigator as Navigator & {
     connection?: { saveData?: boolean; effectiveType?: string }
   }).connection
   if (connection?.saveData || /(^|-)2g$/.test(connection?.effectiveType || '')) {
-    clearPreloads()
+    clearPreload()
     return
   }
-  const urls = new Set([props.currentIndex - 1, props.currentIndex + 1]
-    .map(index => imageSources(props.photos[index])[0])
-    .filter((url): url is string => !!url && url !== imageUrl.value))
-  for (const [url, image] of preloads) {
-    if (!urls.has(url)) {
-      image.removeAttribute('src')
-      preloads.delete(url)
-    }
-  }
-  for (const url of urls) {
-    if (preloads.has(url)) continue
-    const image = new Image()
-    image.decoding = 'async'
-    image.fetchPriority = 'low'
-    image.src = url
-    preloads.set(url, image)
-  }
+  const step = arrivalDirection.value < 0 ? -1 : 1
+  const url = [step, -step]
+    .map(offset => imageSources(props.photos[props.currentIndex + offset])[0])
+    .find(url => url && url !== imageUrl.value)
+  if (url === preloaded?.url) return
+  clearPreload()
+  if (!url) return
+  const image = new Image()
+  image.decoding = 'async'
+  image.fetchPriority = 'low'
+  image.src = url
+  preloaded = { url, image }
 }
 
 function resetImage() {
@@ -108,8 +103,8 @@ function resetImage() {
 // 手势状态需先于下方 immediate watch 声明，否则 setup 阶段触发 TDZ 错误
 let gesture: { id: number; x: number; y: number; axis: 'x' | 'y' | null } | null = null
 watch(() => [isOpen.value, props.currentIndex, ...sources.value], () => {
-  clearPreloads()
   resetImage()
+  if (!isOpen.value || preloaded?.url !== imageUrl.value) clearPreload()
   gesture = null
 }, { immediate: true })
 
@@ -118,7 +113,7 @@ function onImageLoad(event: Event) {
   const image = event.currentTarget as HTMLImageElement
   imageRatio.value = image.naturalWidth / image.naturalHeight
   status.value = 'ready'
-  preloadNeighbours()
+  preloadNeighbour()
 }
 function onImageError(event: Event) {
   // Ignore events from an image replaced by rapid navigation or retry.
@@ -135,18 +130,28 @@ function retry() {
   resetImage()
 }
 
-async function toggleZoom() {
+async function toggleZoom(anchorX = .5, anchorY = .5) {
   const viewport = imageViewport.value
   if (!viewport || status.value !== 'ready') return
   zoomed.value = !zoomed.value
   await nextTick()
   if (zoomed.value) {
-    viewport.scrollLeft = (viewport.scrollWidth - viewport.clientWidth) / 2
-    viewport.scrollTop = (viewport.scrollHeight - viewport.clientHeight) / 2
+    viewport.scrollLeft = viewport.scrollWidth * anchorX - viewport.clientWidth / 2
+    viewport.scrollTop = viewport.scrollHeight * anchorY - viewport.clientHeight / 2
     viewport.focus({ preventScroll: true })
   } else {
     zoomButton.value?.focus({ preventScroll: true })
   }
+}
+
+function togglePhotoDetail(event: MouseEvent) {
+  const bounds = mainImage.value?.getBoundingClientRect()
+  if (!bounds || !bounds.width || !bounds.height) return
+  const width = Math.min(bounds.width, bounds.height * imageRatio.value)
+  const height = width / imageRatio.value
+  const x = (event.clientX - bounds.left - (bounds.width - width) / 2) / width
+  const y = (event.clientY - bounds.top - (bounds.height - height) / 2) / height
+  if (x >= 0 && x <= 1 && y >= 0 && y <= 1) void toggleZoom(x, y)
 }
 
 let drag: { id: number; x: number; y: number; left: number; top: number } | null = null
@@ -239,7 +244,7 @@ function releaseModal() {
   dialog.value?.close()
   restoreBody?.()
   restoreBody = null
-  clearPreloads()
+  clearPreload()
   gesture = null
   if (previousFocus?.isConnected) previousFocus.focus({ preventScroll: true })
   previousFocus = null
@@ -324,7 +329,7 @@ function fallbackPreview(event: Event, thumbnailUrl?: string | null) {
         </div>
         <div class="topbar-actions">
           <button ref="zoomButton" class="zoom-button" type="button" :disabled="status !== 'ready'"
-            :aria-label="zoomed ? '还原整张照片' : '放大照片'" :title="zoomed ? '还原整张照片' : '放大照片'" @click="toggleZoom">
+            :aria-label="zoomed ? '还原整张照片' : '放大照片'" :title="zoomed ? '还原整张照片' : '放大照片'" @click="toggleZoom()">
             <Icon :name="zoomed ? 'zoom-out' : 'zoom-in'" :size="18" />
             <span>{{ zoomed ? '还原' : '放大' }}</span>
           </button>
@@ -361,7 +366,7 @@ function fallbackPreview(event: Event, thumbnailUrl?: string | null) {
           :style="{ '--image-ratio': imageRatio, '--arrival-x': arrivalDirection * 12 + 'px' }"
           :role="zoomed ? 'region' : undefined" :aria-label="zoomed ? '照片细节' : undefined"
           :tabindex="zoomed ? 0 : undefined" :aria-busy="status === 'loading'"
-          @pointerdown="beginPan" @pointermove="pan" @lostpointercapture="drag = null">
+          @pointerdown="beginPan" @pointermove="pan" @lostpointercapture="drag = null" @dblclick="togglePhotoDetail">
           <img
             v-if="(photo.previewUrl || photo.thumbnailUrl) && status === 'loading'"
             :key="'preview-' + imageKey"
@@ -505,15 +510,18 @@ button:focus-visible, a:focus-visible { outline: 2px solid #a0c5b2; outline-offs
   padding: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left));
   touch-action: pan-y pinch-zoom;
 }
-.image-wrapper { position: relative; width: 100%; height: 100%; min-height: 0; min-width: 0; display: grid; place-items: center; }
+.image-wrapper { position: relative; width: 100%; height: 100%; min-height: 0; min-width: 0; display: grid; place-items: center; container-type: size; }
 .detail-stage { touch-action: pinch-zoom; }
-.image-wrapper.is-zoomed { display: flex; overflow: auto; overscroll-behavior: contain; container-type: size; touch-action: pinch-zoom; cursor: grab; }
+.image-wrapper.is-zoomed { display: flex; overflow: auto; overscroll-behavior: contain; touch-action: pinch-zoom; cursor: grab; }
 .image-wrapper.is-zoomed:active { cursor: grabbing; }
 .image-wrapper.is-zoomed:focus-visible { outline: 2px solid #7b9d88; outline-offset: -2px; }
-.is-zoomed .main-image.is-ready { flex: none; width: min(200cqw, calc(200cqh * var(--image-ratio))); height: auto; margin: auto; animation: none; }
+.is-zoomed .main-image.is-ready { flex: none; width: min(200cqw, calc(200cqh * var(--image-ratio))); height: auto; margin: auto; animation: none; cursor: inherit; }
 .image-preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: .68; }
 .main-image { position: relative; width: 100%; height: 100%; min-height: 0; object-fit: contain; opacity: 0; }
 .main-image.is-ready { opacity: 1; }
+@supports (width: 1cqw) {
+  .main-image.is-ready { width: min(100cqw, calc(100cqh * var(--image-ratio))); height: auto; cursor: zoom-in; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .main-image.is-ready { animation: image-arrive .22s cubic-bezier(.2,.75,.2,1); }
   .reading-track i { transition: transform .22s ease-out; }

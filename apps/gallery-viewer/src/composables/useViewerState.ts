@@ -23,6 +23,7 @@ function userMessage(error: PublicApiError, fallback: string) {
   if (error.isShareLinkRejected || error.status === 403) return '此空间需要有效的分享链接才能访问。'
   if (error.isNotFound) return '找不到这个相册空间，可能已被移除或链接有误。'
   if (error.isRateLimited) return '尝试次数过多，请稍后再试。'
+  if (error.code === 'REQUEST_TIMEOUT') return error.message
   if (error.isNetworkError) return '网络连接异常，请检查网络后重试。'
   if (error.status === 400 || error.status === 422) return '请求参数有误，请稍后重试。'
   if (error.status >= 500) return '服务暂时不可用，请稍后重试。'
@@ -50,6 +51,7 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
   const loadingMore = ref(false)
   const viewerConfig = ref<ViewerConfig | null>(null)
   const sceneStatus = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
+  let pendingRequests = new AbortController()
   let requestVersion = 0
 
   const isReady = computed(() => state.value === 'ready')
@@ -77,12 +79,19 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
     })
   }
 
+  function cancelPendingRequests() {
+    requestVersion++
+    pendingRequests.abort()
+  }
+
   function beginLoad() {
     // Public entries still read the server on every load. Preview cycles seed
     // their own snapshot from the latest draft, before access state is cleared.
     if (latestPreviewConfig && viewerConfig.value) latestPreviewConfig = structuredClone(toRaw(viewerConfig.value))
     configSnapshot = latestPreviewConfig ? structuredClone(latestPreviewConfig) : undefined
-    return ++requestVersion
+    cancelPendingRequests()
+    pendingRequests = new AbortController()
+    return requestVersion
   }
 
   async function loadConfig(version = requestVersion): Promise<ViewerConfig | null> {
@@ -99,14 +108,14 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
       return structuredClone(configSnapshot)
     }
     try {
-      const cfg = await client.getViewerConfig(slug)
-      markStartupStage('config-ready')
+      const cfg = await client.getViewerConfig(slug, pendingRequests.signal)
       if (version !== requestVersion) return null
+      markStartupStage('config-ready')
       const serverConfig = cfg?.configJson ? parseViewerConfig(cfg.configJson, cfg.schemaVersion ?? 1, 'legacy').config : null
       return structuredClone(configSnapshot ?? serverConfig)
     } catch (cause) {
-      markStartupStage('config-ready')
       if (version !== requestVersion) return null
+      markStartupStage('config-ready')
       if (configSnapshot !== undefined && !isAccessFailure(cause)) {
         return structuredClone(configSnapshot)
       }
@@ -146,7 +155,7 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
     const waitForScene = options.waitForConfig === true || options.isPreviewEmbed?.() === true
     const [, response] = await Promise.all([
       prepareScene(version, waitForScene),
-      client.getPhotos(slug, 0, pageSize.value).then(result => {
+      client.getPhotos(slug, 0, pageSize.value, pendingRequests.signal).then(result => {
         if (version !== requestVersion) return result
         markStartupStage('photos-ready')
         // The photo endpoint authorizes the album independently of scene configuration.
@@ -187,7 +196,7 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
     currentPage.value = 0
 
     try {
-      const nextGallery = await client.getGallery(slug)
+      const nextGallery = await client.getGallery(slug, pendingRequests.signal)
       if (version !== requestVersion) return
       gallery.value = nextGallery
       markStartupStage('access-ready')
@@ -223,8 +232,10 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
     unlocking.value = true
     error.value = null
     try {
-      await client.unlock(slug, password)
-      const nextGallery = await client.getGallery(slug)
+      const { signal } = pendingRequests
+      await client.unlock(slug, password, signal)
+      if (version !== requestVersion) return false
+      const nextGallery = await client.getGallery(slug, signal)
       if (version !== requestVersion) return false
       gallery.value = nextGallery
       markStartupStage('access-ready')
@@ -248,7 +259,8 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
   }
 
   async function loadPhotos(page = 0, requestedPageSize = pageSize.value, version = requestVersion) {
-    const response: PublicPhotoPage = await client.getPhotos(slug, page, requestedPageSize)
+    if (version !== requestVersion) return
+    const response: PublicPhotoPage = await client.getPhotos(slug, page, requestedPageSize, pendingRequests.signal)
     if (version !== requestVersion) return
 
     applyPhotoPage(response, page === 0)
@@ -290,9 +302,10 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
   }
 
   function handleError(cause: unknown, fallback: string, preservePasswordPrompt = false) {
-    requestVersion++
+    cancelPendingRequests()
     unlocking.value = false
-    if (!preservePasswordPrompt || gallery.value?.accessState !== 'PASSWORD_REQUIRED') clearAccess()
+    const passwordPrompt = preservePasswordPrompt && gallery.value?.accessState === 'PASSWORD_REQUIRED'
+    if (!passwordPrompt) clearAccess()
     if (cause instanceof PublicApiError) {
       if (cause.isSessionExpired || cause.isPasswordRequired) {
         clearAccess()
@@ -303,6 +316,8 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
       if (cause.isShareLinkRejected) {
         clearAccess()
         state.value = 'share_required'
+      } else if (passwordPrompt && (cause.code === 'REQUEST_TIMEOUT' || cause.isNetworkError)) {
+        state.value = 'password_prompt'
       } else if (preservePasswordPrompt && (cause.isPasswordInvalid || cause.status === 401 || cause.status === 403)) {
         state.value = 'password_prompt'
       } else if (cause.isNotFound) {
@@ -347,6 +362,7 @@ export function useViewerState(slug: string, options: { isPreviewEmbed?: () => b
     setAppliedConfigSnapshot,
     allowDownload,
     initialize,
+    cancelPendingRequests,
     unlock,
     loadPhotos,
     loadMore,

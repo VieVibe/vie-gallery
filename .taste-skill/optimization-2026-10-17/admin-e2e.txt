@@ -1,0 +1,28 @@
+
+Running 23 tests using 1 worker
+
+  ok  1 [chromium] › e2e\config-version-history.spec.ts:68:1 › current summary stays visible outside the page and history loads in 20-item pages (418ms)
+  ok  2 [chromium] › e2e\config-version-history.spec.ts:80:1 › viewer can read version history but has no version mutation controls (258ms)
+  ok  3 [chromium] › e2e\config-version-history.spec.ts:90:1 › editor can edit metadata, restore into draft, and delete an old version (1.7s)
+  ok  4 [chromium] › e2e\config-version-history.spec.ts:113:1 › metadata editor opens from the loaded history even when detail requests fail (239ms)
+  ok  5 [chromium] › e2e\config-version-history.spec.ts:130:1 › failed metadata save keeps the input and successful retry updates history without reloading it (943ms)
+  ok  6 [chromium] › e2e\config-version-publish.spec.ts:7:1 › workspace captures metadata once and retries only the gallery after config publishing succeeds (1.1s)
+  ok  7 [chromium] › e2e\experience.spec.ts:30:3 › entry and collection fit 390px (504ms)
+  ok  8 [chromium] › e2e\experience.spec.ts:30:3 › entry and collection fit 768px (562ms)
+  ok  9 [chromium] › e2e\experience.spec.ts:30:3 › entry and collection fit 1440px (715ms)
+  ok 10 [chromium] › e2e\experience.spec.ts:57:1 › login supports password visibility, errors and retry (417ms)
+  ok 11 [chromium] › e2e\experience.spec.ts:77:1 › password protected creation saves the password before opening the workspace (583ms)
+  ok 12 [chromium] › e2e\experience.spec.ts:103:1 › card menu Enter does not navigate through its parent card (245ms)
+  ok 13 [chromium] › e2e\experience.spec.ts:114:1 › password save failure keeps the created gallery and offers a recovery path (321ms)
+  ok 14 [chromium] › e2e\experience.spec.ts:134:1 › members fit mobile and preserve failed invite input (1.1s)
+  ok 15 [chromium] › e2e\experience.spec.ts:172:1 › password recovery stays closed and old reset URLs return to login without the token (267ms)
+  ok 16 [chromium] › e2e\experience.spec.ts:187:3 › login blocks five characters and accepts a six-character password (302ms)
+  ok 17 [chromium] › e2e\experience.spec.ts:187:3 › register blocks five characters and accepts a six-character password (308ms)
+  ok 18 [chromium] › e2e\experience.spec.ts:212:1 › desktop card menu supports arrow keys and restores focus after renaming (428ms)
+  ok 19 [chromium] › e2e\experience.spec.ts:231:1 › Space activates card menu buttons without opening the workspace (277ms)
+  ok 20 [chromium] › e2e\experience.spec.ts:248:1 › brand icon loads from both deployed application prefixes (262ms)
+  ok 21 [chromium] › e2e\presentation-studio.spec.ts:45:1 › studio keeps a clear hierarchy and works on desktop, tablet and mobile (18.1s)
+  ok 22 [chromium] › e2e\presentation-studio.spec.ts:85:1 › quick composition recognizes book and tunnel across save and reload (555ms)
+  ok 23 [chromium] › e2e\presentation-studio.spec.ts:101:1 › quick composition restores the saved choice when a save fails (347ms)
+
+  23 passed (31.5s)

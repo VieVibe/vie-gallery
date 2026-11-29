@@ -122,7 +122,7 @@ watch(viewMode, async (mode, previous) => {
 })
 const showEarlyAlbum = computed(() =>
   viewMode.value === '2d' && !isEmbedPreview() && viewer.state.value === 'loading' &&
-  viewer.gallery.value?.accessState === 'READY' && !!viewer.gallery.value.cover
+  viewer.gallery.value?.accessState === 'READY' && viewer.gallery.value.photoCount > 0
 )
 const albumTotal = computed(() => showEarlyAlbum.value ? viewer.gallery.value?.photoCount ?? 0 : viewer.total.value)
 const fullscreenAvailable = typeof document.documentElement.requestFullscreen === 'function'
@@ -176,6 +176,7 @@ function loadViewer3dModules() {
 let canvasPointerDownHandler: ((event: PointerEvent) => void) | null = null
 let canvasPointerMoveHandler: ((event: PointerEvent) => void) | null = null
 let canvasPointerLeaveHandler: (() => void) | null = null
+let cancelCanvasHover: (() => void) | null = null
 let canvasClickHandler: ((event: MouseEvent) => void) | null = null
 let webglLostHandler: (() => void) | null = null
 
@@ -250,8 +251,8 @@ async function selectStyle(mode: CuratedStyle | SpatialPreset) {
 }
 const showShareSheet = ref(false)
 const isFullscreen = ref(false)
-watch(viewer.isReady, ready => {
-  if (ready) return
+watch(() => viewer.isReady.value || showEarlyAlbum.value, accessible => {
+  if (accessible) return
   showLightbox.value = false
   showShareSheet.value = false
 })
@@ -303,6 +304,7 @@ onUnmounted(() => {
   stopPreviewProgress()
   document.removeEventListener('fullscreenchange', handleFullscreenChange)
   window.removeEventListener('message', handlePostMessage)
+  viewer.cancelPendingRequests()
   destroy3DEngine()
   clearViewerSeo()
 })
@@ -403,15 +405,14 @@ watch(
   }
 )
 watch(
-  () => [viewer.isReady.value, viewer.isEmpty.value, viewMode.value, viewer.sceneStatus.value, viewer.photos.value.length, viewer.viewerConfig.value] as const,
-  async ([isReady, isEmpty, mode, sceneStatus]) => {
+  [viewer.isReady, viewer.isEmpty, viewMode, viewer.sceneStatus, () => viewer.photos.value.length] as const,
+  async ([isReady, isEmpty, mode, sceneStatus, photoCount]) => {
     const canInit3d = mode === '3d' && sceneStatus === 'ready' && (isReady || (isEmbedPreview() && isEmpty))
     if (!canInit3d) {
       destroy3DEngine()
       return
     }
 
-    const photoCount = viewer.photos.value.length
     if (engine) {
       if (photoCount !== scenePhotoCount) {
         scenePhotoCount = photoCount
@@ -422,8 +423,7 @@ watch(
 
     await nextTick()
     init3DEngine()
-  },
-  { deep: true }
+  }
 )
 
 function scenePhotos() {
@@ -563,8 +563,30 @@ function bindCanvasInteractions() {
   if (!canvas) return
 
   let pointerDownPos = { x: 0, y: 0 }
+  let pendingHover: PointerEvent | null = null
+  let hoverFrame: number | null = null
+  const hits: Three.Intersection[] = []
+
+  const pickPhoto = (event: MouseEvent) => {
+    if (!engine || !raycaster || !mousePos) return
+    const rect = canvas.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    mousePos.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+    mousePos.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+    raycaster.setFromCamera(mousePos, engine.getCamera())
+    hits.length = 0
+    const [hit] = raycaster.intersectObjects(engine.getPickablePhotos(), false, hits)
+    return hit?.object as Three.Mesh | undefined
+  }
+
+  cancelCanvasHover = () => {
+    if (hoverFrame !== null) window.cancelAnimationFrame(hoverFrame)
+    hoverFrame = null
+    pendingHover = null
+  }
 
   canvasPointerLeaveHandler = () => {
+    cancelCanvasHover?.()
     lastHoveredMesh = null
     hoveredPhoto.value = null
     canvas.style.cursor = ''
@@ -578,38 +600,30 @@ function bindCanvasInteractions() {
 
   canvasPointerMoveHandler = (e) => {
     // Touch pointers are reserved for OrbitControls gestures; hover is mouse-only.
-    const activeRaycaster = raycaster
-    const activeMousePos = mousePos
-    if (e.pointerType !== 'mouse' || e.buttons || !engine || !activeRaycaster || !activeMousePos) return
-    const rect = canvas.getBoundingClientRect()
-    activeMousePos.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
-    activeMousePos.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
-
-    activeRaycaster.setFromCamera(activeMousePos, engine.getCamera())
-    const intersects = activeRaycaster.intersectObjects(engine.getPickablePhotos(), false)
-
-    if (intersects.length > 0) {
-      const hit = intersects[0].object as Three.Mesh
+    if (e.pointerType !== 'mouse' || e.buttons) return
+    pendingHover = e
+    if (hoverFrame !== null) return
+    hoverFrame = window.requestAnimationFrame(() => {
+      const pointer = pendingHover
+      hoverFrame = null
+      pendingHover = null
+      if (!pointer || !engine || showLightbox.value || showShareSheet.value) return
+      const hit = pickPhoto(pointer)
+      if (!hit) {
+        lastHoveredMesh = null
+        canvas.style.cursor = collectionPreset.value && !photoChoreography.value ? 'grab' : 'default'
+        hoveredPhoto.value = null
+        engine.getEventBus().emit('theatre:hover', null)
+        return
+      }
       canvas.style.cursor = 'pointer'
-
       if (lastHoveredMesh !== hit) {
         lastHoveredMesh = hit
         engine.getEventBus().emit('theatre:hover', hit.userData.index)
+        hoveredPhoto.value = { index: hit.userData.index, title: photoLabel(hit.userData.title, hit.userData.index) }
       }
-
-      hoveredPhoto.value = {
-        index: hit.userData.index,
-        title: photoLabel(hit.userData.title, hit.userData.index)
-      }
-      hoveredScreenPos.value = { x: e.clientX, y: e.clientY }
-    } else {
-      if (lastHoveredMesh) {
-        lastHoveredMesh = null
-      }
-      canvas.style.cursor = collectionPreset.value && !photoChoreography.value ? 'grab' : 'default'
-      hoveredPhoto.value = null
-      engine.getEventBus().emit('theatre:hover', null)
-    }
+      hoveredScreenPos.value = { x: pointer.clientX, y: pointer.clientY }
+    })
   }
 
   canvasClickHandler = (e) => {
@@ -617,33 +631,19 @@ function bindCanvasInteractions() {
     const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y)
     if (dist > 6) return
 
-    const activeRaycaster = raycaster
-    const activeMousePos = mousePos
-    if (!engine || !activeRaycaster || !activeMousePos) return
-    const rect = canvas.getBoundingClientRect()
-    activeMousePos.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
-    activeMousePos.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
+    const hit = pickPhoto(e)
+    if (!engine || !hit) return
+    const idx = hit.userData.index
+    if (stageActive.value && !theatre.value.active) { requestStagePhoto(idx, hit); return }
 
-    activeRaycaster.setFromCamera(activeMousePos, engine.getCamera())
-    const intersects = activeRaycaster.intersectObjects(engine.getPickablePhotos(), false)
-
-    if (intersects.length > 0) {
-      const hit = intersects[0].object as Three.Mesh
-      const idx = hit.userData.index
-      if (stageActive.value && !theatre.value.active) { requestStagePhoto(idx, hit); return }
-      
-      if (theatre.value.active) {
-        void sendTheatreCommand({ type: 'focus', index: idx })
-        return
-      }
-
-      // 触发照片点击事件，让光照系统响应
-      engine.getEventBus().emit('photo:click', { photo: engine.getPhotos()[idx] })
-      
-      flyToPhotoAndFocus(hit, () => {
-        openLightbox(idx)
-      })
+    if (theatre.value.active) {
+      void sendTheatreCommand({ type: 'focus', index: idx })
+      return
     }
+
+    // 触发照片点击事件，让光照系统响应
+    engine.getEventBus().emit('photo:click', { photo: engine.getPhotos()[idx] })
+    flyToPhotoAndFocus(hit, () => openLightbox(idx))
   }
 
   canvas.addEventListener('pointerdown', canvasPointerDownHandler)
@@ -716,6 +716,8 @@ function createDemoFallbackPhotos() {
 
 function destroy3DEngine() {
   engineInitVersion++
+  cancelCanvasHover?.()
+  cancelCanvasHover = null
   const canvas = canvasRef.value
   if (canvas) {
     if (canvasPointerDownHandler) canvas.removeEventListener('pointerdown', canvasPointerDownHandler)

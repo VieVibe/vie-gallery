@@ -100,13 +100,13 @@ defineExpose({ focusPhoto })
 .photo-caption { font-size: .9375rem; overflow-wrap: anywhere; }
 .photo-wall.compact { grid-template-columns: repeat(auto-fill, minmax(min(155px, 100%), 1fr)); align-items: start; gap: 20px clamp(10px, 1.5vw, 22px); }
 .compact .photo-row { display: contents; }
-.compact .photo-frame { aspect-ratio: 4/3; }
+.compact .photo-frame { aspect-ratio: 16/11; }
 .compact .photo-caption { font-size: .8125rem; }
 .compact .photo-credit { gap: 6px; }
 @media (max-width: 640px) {
   .photo-row { grid-template-columns: minmax(0, 1fr); gap: 28px; width: 100%; }
   .photo-frame { max-height: 78svh; }
-  .photo-wall.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .photo-wall.compact { grid-template-columns: repeat(auto-fill, minmax(min(104px, 100%), 1fr)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .photo-frame, .open-photo { transition: none; }

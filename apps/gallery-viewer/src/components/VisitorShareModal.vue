@@ -139,8 +139,8 @@ function keepFocusInDialog(event: KeyboardEvent) {
           <input :id="linkId" ref="linkInput" :value="shareUrl" readonly type="url" spellcheck="false" @focus="linkInput?.select()" @click="linkInput?.select()" />
         </div>
         <div class="sheet-actions">
-          <button class="sheet-action copy" type="button" :disabled="copying" @click="copyLink"><Icon :name="copied ? 'check' : 'share'" :size="17" /><span>{{ copying ? '正在复制…' : copied ? '链接已复制' : '复制链接' }}</span></button>
-          <button v-if="canNativeShare" class="sheet-action native" type="button" :disabled="busy" @click="nativeShare"><Icon name="share" :size="17" /><span>{{ busy ? '正在打开…' : '更多分享方式' }}</span></button>
+          <button class="sheet-action copy" type="button" :aria-disabled="copying || undefined" @click="copyLink"><Icon :name="copied ? 'check' : 'share'" :size="17" /><span>{{ copying ? '正在复制…' : copied ? '链接已复制' : '复制链接' }}</span></button>
+          <button v-if="canNativeShare" class="sheet-action native" type="button" :aria-disabled="busy || undefined" @click="nativeShare"><Icon name="share" :size="17" /><span>{{ busy ? '正在打开…' : '更多分享方式' }}</span></button>
         </div>
         <p class="sheet-feedback" role="status" aria-live="polite">{{ message || accessHint }}</p>
       </div>
@@ -162,7 +162,7 @@ function keepFocusInDialog(event: KeyboardEvent) {
 .sheet-gallery span { color: #526358; font-size: .8125rem; }
 .app-guide { margin-top: 20px; padding: 14px 16px; border-radius: 6px; background: #e8ede4; color: #355d49; font-size: 13px; line-height: 1.8; }
 .link-field { margin-top: 28px; }.link-field label { display: block; margin-bottom: 10px; font-size: 12px; font-weight: 500; }.link-field input { width: 100%; min-height: 46px; padding: 12px; border: 1px solid #bdc7b8; border-radius: 6px; color: #626c65; background: #f4f3ef; font-size: 13px; }
-.sheet-actions { display: flex; gap: 10px; margin-top: 16px; }.sheet-action { display: inline-flex; align-items: center; justify-content: center; gap: 9px; flex: 1; min-height: 46px; border-radius: 6px; font-size: 13px; font-weight: 500; }.copy { color: #fffefa; background: #26735d; }.copy:hover:not(:disabled) { background: #1b5746; }.native { color: #26735d; background: #e8ede4; }.native:hover:not(:disabled) { background: #dae4d6; }.sheet-action:disabled { opacity: .6; cursor: wait; }
+.sheet-actions { display: flex; gap: 10px; margin-top: 16px; }.sheet-action { display: inline-flex; align-items: center; justify-content: center; gap: 9px; flex: 1; min-height: 46px; border-radius: 6px; font-size: 13px; font-weight: 500; }.copy { color: #fffefa; background: #26735d; }.copy:hover:not([aria-disabled='true']) { background: #1b5746; }.native { color: #26735d; background: #e8ede4; }.native:hover:not([aria-disabled='true']) { background: #dae4d6; }.sheet-action[aria-disabled='true'] { opacity: .6; cursor: wait; }
 .sheet-feedback { min-height: 38px; margin-top: 18px; color: #626c65; font-size: 12px; line-height: 1.7; }
 @media (max-width: 600px) { .share-sheet { inset: auto 0 0; width: 100%; max-height: calc(100dvh - 40px); margin: 0; border-radius: 16px 16px 0 0; }.share-content { padding: 24px 24px max(24px, env(safe-area-inset-bottom)); }.sheet-header h2 { font-size: 23px; } }
 @media (prefers-reduced-motion: no-preference) {

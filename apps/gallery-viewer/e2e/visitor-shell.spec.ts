@@ -26,6 +26,25 @@ test('photo details can be enlarged, panned with the keyboard and reset on the n
   await expect(opener).toBeFocused()
 })
 
+test('double-clicking a photo opens detail at the clicked part of the image', async ({ page }) => {
+  await mockGallery(page, { defaultView: true })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/g/effects-fixture')
+  await page.getByRole('button', { name: '查看照片 1：Sample 1', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: '放大照片' })).toBeEnabled()
+  const image = dialog.getByRole('img', { name: 'Sample 1' })
+  const bounds = (await image.boundingBox())!
+  await image.dblclick({ position: { x: bounds.width * .8, y: bounds.height / 2 } })
+  const detail = dialog.getByRole('region', { name: '照片细节' })
+  await expect(detail).toBeFocused({ timeout: 3000 })
+  const offset = await detail.evaluate(node => node.scrollLeft / (node.scrollWidth - node.clientWidth))
+  expect(offset).toBeGreaterThan(.75)
+  await image.dblclick()
+  await expect(detail).toHaveCount(0)
+})
+
 test.describe('touch reading', () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
   test('a swipe pans an enlarged image and advances a fitted image', async ({ page }) => {
@@ -107,6 +126,25 @@ test('an earlier copy request cannot change a reopened share dialog', async ({ p
   await expect(dialog.getByRole('status')).toHaveText('收到链接的人将按展厅的访问设置进入。')
   await expect(dialog.getByRole('button', { name: '关闭分享' })).toBeFocused()
   await expect(dialog.getByRole('button', { name: '复制链接', exact: true })).toBeEnabled()
+})
+
+test('an ongoing clipboard write keeps the copy button in the keyboard order', async ({ page }) => {
+  await mockGallery(page, { defaultView: true })
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => new Promise(() => {}) } })
+    Object.defineProperty(navigator, 'share', { value: () => Promise.resolve() })
+  })
+  await page.goto('/g/effects-fixture')
+  await page.getByRole('button', { name: '分享', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: '把影展分享给朋友' })
+  const copy = dialog.getByRole('button', { name: '复制链接', exact: true })
+  await copy.focus()
+  await page.keyboard.press('Enter')
+  const pendingCopy = dialog.getByRole('button', { name: '正在复制…' })
+  await expect(pendingCopy).toBeFocused({ timeout: 3000 })
+  await expect(pendingCopy).toBeDisabled()
+  await page.keyboard.press('Tab')
+  await expect(dialog.getByRole('button', { name: '更多分享方式' })).toBeFocused()
 })
 
 test('password entry has labels, preserves retry feedback and opens the gallery', async ({ page }, info) => {
@@ -234,6 +272,26 @@ test('lightbox keeps a photographic preview visible while the full image is load
     await expect(page.locator('.image-wrapper')).toHaveAttribute('aria-busy', 'false')
     expect(errors).toEqual([])
   } finally { release() }
+})
+
+test('the lightbox preloads only the next full image while browsing forward', async ({ page }) => {
+  await mockGallery(page, { count: 3, defaultView: true })
+  const titles = ['山川来信', '落日', '远方']
+  await page.route('**/api/public/g/effects-fixture/photos?**', route => route.fulfill({ json: {
+    items: titles.map((title, index) => ({
+      title, previewUrl: `/fixtures/photo-${index}.svg`, textureUrl: `/fixtures/neighbor-full-${index}.svg`
+    })),
+    page: 0, pageSize: 50, total: 3
+  } }))
+  const requested: string[] = []
+  await page.route('**/fixtures/neighbor-full-*.svg', async route => {
+    requested.push(new URL(route.request().url()).pathname)
+    await route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600"/>' })
+  })
+  await page.goto('/g/effects-fixture')
+  await page.getByRole('button', { name: '查看照片 2：落日', exact: true }).click()
+  await expect.poll(() => requested.includes('/fixtures/neighbor-full-2.svg'), { timeout: 5000 }).toBe(true)
+  expect(requested).toEqual(['/fixtures/neighbor-full-1.svg', '/fixtures/neighbor-full-2.svg'])
 })
 
 test('lightbox falls back to legacy previews when a WebP cannot be decoded', async ({ page }) => {

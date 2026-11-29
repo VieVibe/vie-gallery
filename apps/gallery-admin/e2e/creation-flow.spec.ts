@@ -125,7 +125,7 @@ test.describe('创作链路', () => {
     await expect(page.getByRole('heading', { name: '我的相册' })).toBeVisible()
     await page.locator('.space-card').first().click()
     await expect(page).toHaveURL(new RegExp(`/app/galleries/${GALLERY_ID}$`))
-    await expect(page.locator('.photo-grid-container')).toBeVisible()
+    await expect(page.getByRole('region', { name: /^照片/ })).toBeVisible()
   })
 
 
@@ -441,7 +441,7 @@ test.describe('创作链路', () => {
       await route.fulfill({ status: 204 })
     })
     await page.getByRole('button', { name: '列表视图' }).click()
-    const container = page.locator('.photo-list-container')
+    const container = page.locator('.photo-curation')
     const search = container.getByRole('searchbox')
     await search.fill('海浪')
     await container.getByRole('button', { name: '全选当前' }).click()
@@ -470,7 +470,7 @@ test.describe('创作链路', () => {
       } }))
       await page.reload()
       if (view === '列表') await page.getByRole('button', { name: '列表视图' }).click()
-      const container = page.locator(view === '列表' ? '.photo-list-container' : '.photo-grid-container')
+      const container = page.locator('.photo-curation')
       await container.getByRole('searchbox').fill('海浪')
       await expect(container.getByRole('button', { name: '全选当前' })).toHaveCount(0)
       await expect(container.locator('.floating-batch-bar, .row-actions, .row-select, .row-drag-handle')).toHaveCount(0)
@@ -485,7 +485,7 @@ test.describe('创作链路', () => {
 
     test(`${view}筛选可直接清除且选中状态可被识别`, async ({ page }, testInfo) => {
       if (view === '列表') await page.getByRole('button', { name: '列表视图' }).click()
-      const container = page.locator(view === '列表' ? '.photo-list-container' : '.photo-grid-container')
+      const container = page.locator('.photo-curation')
       const ready = container.getByRole('button', { name: '已就绪' })
       await ready.click()
       await expect(ready).toHaveAttribute('aria-pressed', 'true')
@@ -500,7 +500,7 @@ test.describe('创作链路', () => {
     test(`${view}手机批量操作完整显示`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width: 320, height: 740 })
       if (view === '列表') await page.getByRole('button', { name: '列表视图' }).click()
-      const container = page.locator(view === '列表' ? '.photo-list-container' : '.photo-grid-container')
+      const container = page.locator('.photo-curation')
       await container.getByRole('button', { name: '全选当前' }).click()
       const bar = container.locator('.floating-batch-bar')
       await expect(bar).toHaveCSS('opacity', '1')
@@ -526,7 +526,7 @@ test.describe('创作链路', () => {
 
     test(`${view}标题搜索清理隐藏选择并禁用排序`, async ({ page }) => {
       if (view === '列表') await page.getByRole('button', { name: '列表视图' }).click()
-      const container = page.locator(view === '列表' ? '.photo-list-container' : '.photo-grid-container')
+      const container = page.locator('.photo-curation')
       await container.getByRole('button', { name: '全选当前' }).click()
       await expect(container.locator('.batch-selected-badge')).toHaveText('2')
       await container.getByRole('searchbox', { name: '搜索照片标题' }).fill('海浪')
@@ -550,7 +550,7 @@ test.describe('创作链路', () => {
   test('同数量状态切换不会误判全选或保留隐藏选择', async ({ page }) => {
     photos = [photo('photo-1', '日出', 0), { ...photo('photo-2', '海浪', 1), status: 'FAILED' }]
     await page.reload()
-    const container = page.locator('.photo-grid-container')
+    const container = page.locator('.photo-curation')
     await container.getByRole('button', { name: '已就绪' }).click()
     await container.getByRole('button', { name: '全选当前' }).click()
     await container.locator('.category-pill', { hasText: '失败' }).click()

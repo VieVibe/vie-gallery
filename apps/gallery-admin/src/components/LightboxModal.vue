@@ -6,7 +6,7 @@ import { useModalFocus } from '../composables/useModalFocus'
 
 interface PhotoItem {
   id: string
-  title?: string
+  title?: string | null
   thumbnailUrl?: string
   originalUrl?: string
   byteSize?: number
@@ -22,6 +22,7 @@ interface Props {
   photos: PhotoItem[]
   currentIndex: number
   canWrite?: boolean
+  canReorder: boolean
 }
 
 const props = defineProps<Props>()
@@ -162,7 +163,7 @@ function statusLabel(status?: string) {
 
         <div class="topbar-actions">
           <button
-            v-if="canWrite && currentIndex > 0"
+            v-if="canReorder && currentIndex > 0"
             class="action-btn"
             title="前移排序"
             @click="emit('move-up', photos[currentIndex])"
@@ -171,7 +172,7 @@ function statusLabel(status?: string) {
             <span>前移</span>
           </button>
           <button
-            v-if="canWrite && currentIndex < photos.length - 1"
+            v-if="canReorder && currentIndex < photos.length - 1"
             class="action-btn"
             title="后移排序"
             @click="emit('move-down', photos[currentIndex])"

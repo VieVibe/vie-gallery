@@ -20,6 +20,7 @@ export interface ViewerConfigResponse {
 type ErrorPayload = Partial<ApiError>
 
 type JsonRecord = Record<string, unknown>
+const REQUEST_TIMEOUT_MS = 15_000
 const SCENE_REQUEST_TIMEOUT_MS = 12_000
 
 function isRecord(value: unknown): value is JsonRecord {
@@ -69,14 +70,6 @@ function normalizePayload(value: unknown, secrets: readonly string[] = []): Erro
   }
 }
 
-async function readBody(response: Response): Promise<string> {
-  try {
-    return await response.text()
-  } catch {
-    return ''
-  }
-}
-
 function parseBody(body: string): unknown {
   if (!body.trim()) return undefined
   try {
@@ -98,18 +91,8 @@ function errorFromBody(response: Response, body: string, secrets: readonly strin
   )
 }
 
-/**
- * 安全解析公开 API 错误。响应可能是 JSON、代理返回的 HTML，或没有 body。
- */
-export async function parseApiError(
-  response: Response,
-  secrets: readonly string[] = []
-): Promise<PublicApiError> {
-  return errorFromBody(response, await readBody(response), secrets)
-}
-
-async function parseJsonResponse<T>(response: Response, secrets: readonly string[] = []): Promise<T> {
-  const body = await readBody(response)
+function parseJsonResponse<T>(response: Response, body: string, secrets: readonly string[]): T {
+  if (!response.ok) throw errorFromBody(response, body, secrets)
   const parsed = parseBody(body)
   if (parsed === undefined) {
     throw new PublicApiError('INVALID_RESPONSE', '服务返回了无法识别的数据，请稍后重试。', response.status)
@@ -162,47 +145,63 @@ export class PublicApiClient {
     return headers
   }
 
-  private async fetch(url: string, init: RequestInit = {}) {
+  private async read(url: string, { signal, ...init }: RequestInit, timeoutMs = REQUEST_TIMEOUT_MS) {
+    const controller = new AbortController()
+    const abort = () => controller.abort()
+    if (signal?.aborted) abort()
+    else signal?.addEventListener('abort', abort, { once: true })
+    const timer = setTimeout(abort, timeoutMs)
+    let response: Response | undefined
     try {
-      return await globalThis.fetch(url, init)
+      response = await globalThis.fetch(url, { ...init, signal: controller.signal })
+      const body = await response.text()
+      if (controller.signal.aborted) throw controller.signal.reason
+      return { response, body }
     } catch {
+      // A broken body cannot undo an HTTP denial or stand in for an empty scene response.
+      if (!signal?.aborted && response && !response.ok) throw errorFromBody(response, '')
+      if (controller.signal.aborted && !signal?.aborted) {
+        throw new PublicApiError('REQUEST_TIMEOUT', '请求超时，请检查网络连接后重试。', 0)
+      }
       throw new PublicApiError('NETWORK_ERROR', '网络连接异常，请检查网络后重试。', 0)
+    } finally {
+      clearTimeout(timer)
+      signal?.removeEventListener('abort', abort)
     }
   }
 
-  async getGallery(slug: string): Promise<PublicGalleryResponse> {
-    const response = await this.fetch(`${this.baseUrl}/g/${encodeURIComponent(slug)}`, {
+  async getGallery(slug: string, signal?: AbortSignal): Promise<PublicGalleryResponse> {
+    const { response, body } = await this.read(`${this.baseUrl}/g/${encodeURIComponent(slug)}`, {
       headers: this.headers(),
-      credentials: 'include'
+      credentials: 'include',
+      signal
     })
-    if (!response.ok) throw await parseApiError(response, this.secrets())
-    return parseJsonResponse<PublicGalleryResponse>(response, this.secrets())
+    return parseJsonResponse<PublicGalleryResponse>(response, body, this.secrets())
   }
 
-  async unlock(slug: string, password: string): Promise<UnlockResponse> {
-    const csrf = await this.fetch('/api/auth/csrf', { credentials: 'include', cache: 'no-store' })
-    if (!csrf.ok) throw await parseApiError(csrf, this.secrets())
-    const { token } = await parseJsonResponse<{ token?: string }>(csrf, this.secrets())
+  async unlock(slug: string, password: string, signal?: AbortSignal): Promise<UnlockResponse> {
+    const csrf = await this.read('/api/auth/csrf', { credentials: 'include', cache: 'no-store', signal })
+    const { token } = parseJsonResponse<{ token?: string }>(csrf.response, csrf.body, this.secrets())
     if (typeof token !== 'string' || !token) throw new PublicApiError('CSRF_INVALID', '无法获取解锁校验信息', 403)
-    const response = await this.fetch(`${this.baseUrl}/g/${encodeURIComponent(slug)}/unlock`, {
+    const { response, body } = await this.read(`${this.baseUrl}/g/${encodeURIComponent(slug)}/unlock`, {
       method: 'POST',
       headers: { ...this.headers('application/json'), 'X-XSRF-TOKEN': token },
       body: JSON.stringify({ password }),
-      credentials: 'include'
+      credentials: 'include',
+      signal
     })
     const secrets = [password, token, ...this.secrets()]
-    if (!response.ok) throw await parseApiError(response, secrets)
-    return parseJsonResponse<UnlockResponse>(response, secrets)
+    return parseJsonResponse<UnlockResponse>(response, body, secrets)
   }
 
-  async getPhotos(slug: string, page: number = 0, pageSize: number = 50): Promise<PublicPhotoPage> {
+  async getPhotos(slug: string, page: number = 0, pageSize: number = 50, signal?: AbortSignal): Promise<PublicPhotoPage> {
     const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) })
-    const response = await this.fetch(`${this.baseUrl}/g/${encodeURIComponent(slug)}/photos?${params}`, {
+    const { response, body } = await this.read(`${this.baseUrl}/g/${encodeURIComponent(slug)}/photos?${params}`, {
       headers: this.headers(),
-      credentials: 'include'
+      credentials: 'include',
+      signal
     })
-    if (!response.ok) throw await parseApiError(response, this.secrets())
-    const result = await parseJsonResponse<PublicPhotoPage>(response, this.secrets())
+    const result = parseJsonResponse<PublicPhotoPage>(response, body, this.secrets())
     result.items = result.items.map(photo => ({
       ...photo,
       thumbnailUrl: photo.thumbnailUrl ? galleryMediaUrl(photo.thumbnailUrl) : null,
@@ -217,28 +216,15 @@ export class PublicApiClient {
    * 读取公开 Viewer 配置。没有配置时由后端返回空 404，此时返回 null；
    * 带错误 body 的 404（例如相册不存在）仍作为错误抛出。
    */
-  async getViewerConfig(slug: string): Promise<ViewerConfigResponse | null> {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), SCENE_REQUEST_TIMEOUT_MS)
-    try {
-      const response = await this.fetch(`${this.baseUrl}/g/${encodeURIComponent(slug)}/viewer-config`, {
-        headers: this.headers(),
-        cache: 'no-store',
-        credentials: 'include',
-        signal: controller.signal
-      })
-      const secrets = this.secrets()
-      if (response.status === 404) {
-        const body = await readBody(response)
-        if (controller.signal.aborted) throw new PublicApiError('NETWORK_ERROR', '读取空间配置超时。', 0)
-        if (!body.trim()) return null
-        throw errorFromBody(response, body, secrets)
-      }
-      if (!response.ok) throw await parseApiError(response, secrets)
-      return await parseJsonResponse<ViewerConfigResponse>(response, secrets)
-    } finally {
-      clearTimeout(timer)
-    }
+  async getViewerConfig(slug: string, signal?: AbortSignal): Promise<ViewerConfigResponse | null> {
+    const { response, body } = await this.read(`${this.baseUrl}/g/${encodeURIComponent(slug)}/viewer-config`, {
+      headers: this.headers(),
+      cache: 'no-store',
+      credentials: 'include',
+      signal
+    }, SCENE_REQUEST_TIMEOUT_MS)
+    if (response.status === 404 && !body.trim()) return null
+    return parseJsonResponse<ViewerConfigResponse>(response, body, this.secrets())
   }
 
   setShareToken(token: string | null) {

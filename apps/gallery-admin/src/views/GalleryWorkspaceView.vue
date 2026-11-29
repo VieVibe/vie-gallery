@@ -5,6 +5,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useToast } from '../composables/useToast'
 import { useAuth } from '../composables/useAuth'
 import { useGalleryWorkspace, type UploadEntry, type UploadFileResult, type WorkspacePhoto } from '../composables/useGalleryWorkspace'
+import { usePhotoCuration } from '../composables/usePhotoCuration'
 import { useUploadTasks, type UploadTask } from '../composables/useUploadTasks'
 import { usePublishCenter } from '../composables/usePublishCenter'
 import { useConfigVersionMetadata } from '../composables/useConfigVersionMetadata'
@@ -23,8 +24,13 @@ import UploadTaskCenter from '../components/gallery-workspace/UploadTaskCenter.v
 import ShareDeliveryPanel from '../components/gallery-workspace/ShareDeliveryPanel.vue'
 import VersionMetadataFields from '../components/gallery-config/VersionMetadataFields.vue'
 
-type LightboxPhoto = Omit<WorkspacePhoto, 'title'> & { title?: string }
 const QuickStylePicker = defineAsyncComponent(() => import('../components/gallery-workspace/QuickStylePicker.vue'))
+const photoFilters = [
+  { value: 'ALL', label: '全部照片' },
+  { value: 'READY', label: '已就绪' },
+  { value: 'PROCESSING', label: '处理中' },
+  { value: 'FAILED', label: '失败' }
+] as const
 
 const route = useRoute()
 const router = useRouter()
@@ -36,6 +42,10 @@ const canShareManage = can('SHARE_MANAGE')
 const canConfig = can('CONFIG_WRITE')
 const galleryId = computed(() => String(route.params.id || ''))
 const workspace = useGalleryWorkspace(galleryId, computed(() => !!currentUser.value && !authLoading.value))
+const {
+  activeFilter, searchQuery, filteredPhotos, selectedPhotoIds, statusCounts,
+  hasActiveFilter, allFilteredSelected, toggleSelect, selectAll, clearSelection, clearFilters
+} = usePhotoCuration(() => workspace.photos.value)
 const workspaceReady = computed(() => !!currentUser.value && !authLoading.value && workspace.gallery.value?.id === galleryId.value)
 const taskCenter = useUploadTasks(
   galleryId,
@@ -71,13 +81,13 @@ function returnToAlbum() {
 const publishedShareTrigger = ref<HTMLButtonElement | null>(null)
 
 const photoViewMode = ref<'grid' | 'list'>('grid')
-const photoGridRef = ref<{ clearSelection: () => void } | null>(null)
-const photoListRef = ref<{ clearSelection: () => void } | null>(null)
+const photoSearch = ref<HTMLInputElement | null>(null)
 const dropzoneRef = ref<{ chooseFiles: () => void } | null>(null)
 const failedUploadFiles = ref<UploadFileResult[]>([])
 const userMenuOpen = ref(false)
 const showLightbox = ref(false)
 const lightboxPhotoId = ref<string | null>(null)
+const lightboxResultIds = ref<ReadonlySet<string> | null>(null)
 const photoToDelete = ref<Pick<WorkspacePhoto, 'id'> | null>(null)
 const batchPhotoIdsToDelete = ref<string[]>([])
 const showBatchDeleteModal = ref(false)
@@ -92,11 +102,13 @@ const { root: shortcutsModalRoot } = useModalFocus(showShortcutsModal, {
   onEscape: () => { showShortcutsModal.value = false }
 })
 
-const lightboxPhotos = computed<LightboxPhoto[]>(() => workspace.photos.value.map(photo => ({
-  ...photo,
-  title: photo.title || undefined
-})))
-const lightboxIndex = computed(() => Math.max(0, lightboxPhotos.value.findIndex(photo => photo.id === lightboxPhotoId.value)))
+const lightboxPhotos = computed(() => {
+  if (!showLightbox.value) return []
+  const resultIds = lightboxResultIds.value
+  const photos = workspace.photos.value
+  return resultIds ? photos.filter(photo => resultIds.has(photo.id)) : photos
+})
+const lightboxIndex = computed(() => lightboxPhotos.value.findIndex(photo => photo.id === lightboxPhotoId.value))
 
 function selectLightboxPhoto(index: number) {
   const photo = lightboxPhotos.value[index]
@@ -104,9 +116,8 @@ function selectLightboxPhoto(index: number) {
 }
 
 const albumPublished = computed(() => workspace.gallery.value?.status === 'PUBLISHED')
-const coverIndex = computed(() => workspace.photos.value.findIndex(photo => photo.cover && photo.thumbnailUrl))
-const coverPhoto = computed(() => workspace.photos.value[coverIndex.value])
-const hasReadyPhotos = computed(() => workspace.photos.value.some(photo => photo.status === 'READY'))
+const coverPhoto = computed(() => workspace.photos.value.find(photo => photo.cover && photo.thumbnailUrl))
+const hasReadyPhotos = computed(() => statusCounts.value.READY > 0)
 const settingsChanged = computed(() => !!publishCenter.readiness.value?.configDraftChanged)
 const blockers = computed(() => publishCenter.readiness.value?.blockers ?? [])
 const accessNeedsPassword = computed(() => blockers.value.some(blocker => blocker.code === 'PASSWORD_REQUIRED'))
@@ -126,6 +137,13 @@ watch(galleryId, () => {
   showAlbumOptions.value = false
   showShareModal.value = false
   failedUploadFiles.value = []
+  showLightbox.value = false
+  clearSelection()
+  clearFilters()
+})
+
+watch(lightboxIndex, index => {
+  if (index === -1) showLightbox.value = false
 })
 
 watch(() => workspace.error.value, (err) => {
@@ -135,11 +153,10 @@ watch(() => workspace.error.value, (err) => {
   }
 })
 
-// 切换视图时清空多选，避免把网格的选中状态带进列表。
-watch(photoViewMode, () => {
-  photoGridRef.value?.clearSelection()
-  photoListRef.value?.clearSelection()
-})
+function resetPhotoFilters() {
+  clearFilters()
+  photoSearch.value?.focus()
+}
 
 // 上传进行中关闭/刷新页面时给出浏览器级提醒。
 function handleBeforeUnload(event: BeforeUnloadEvent) {
@@ -220,8 +237,12 @@ async function openViewer() {
   }
 }
 
-function openLightbox(index: number) {
-  selectLightboxPhoto(index)
+function openLightbox(photo: WorkspacePhoto, fromCollection = true) {
+  // 保留打开时的结果范围，避免改标题后预览跳到另一张照片。
+  lightboxResultIds.value = fromCollection && hasActiveFilter.value
+    ? new Set(filteredPhotos.value.map(item => item.id))
+    : null
+  lightboxPhotoId.value = photo.id
   showLightbox.value = true
 }
 
@@ -376,8 +397,7 @@ async function confirmBatchDelete() {
   try {
     const { succeeded, failed } = await workspace.deletePhotos(batchPhotoIdsToDelete.value)
     showBatchDeleteModal.value = false
-    photoGridRef.value?.clearSelection()
-    photoListRef.value?.clearSelection()
+    clearSelection()
     if (failed === 0) {
       toast.success(`成功从展厅移除 ${succeeded} 张照片。`)
     } else {
@@ -411,11 +431,6 @@ async function handleMovePhoto(payload: { id: string; direction: 'up' | 'down' }
   }
 }
 
-function handleListOpen(photo: WorkspacePhoto) {
-  const index = workspace.photos.value.findIndex(item => item.id === photo.id)
-  if (index !== -1) openLightbox(index)
-}
-
 async function handleReorder(payload: { fromIndex: number; toIndex: number }) {
   if (!canPhotoWrite.value) return
   const ids = workspace.photos.value.map(photo => photo.id)
@@ -431,7 +446,7 @@ async function handleReorder(payload: { fromIndex: number; toIndex: number }) {
   }
 }
 
-async function handleRetryFailedGrid() {
+async function handleRetryFailedPhotos() {
   if (!canPhotoWrite.value) return
   // Find failed tasks or retryable tasks in taskCenter
   const failedTasks = taskCenter.tasks.value.filter(t => t.status === 'FAILED' && t.retryable)
@@ -605,7 +620,7 @@ async function reloadGalleryAccess() {
       <RouterLink to="/" class="workspace-back"><Icon name="arrow-left" :size="16" />我的相册</RouterLink>
 
       <section class="workspace-heading" aria-labelledby="workspace-album-title">
-        <button v-if="coverPhoto" class="workspace-cover" type="button" aria-label="查看相册封面" @click="openLightbox(coverIndex)">
+        <button v-if="coverPhoto" class="workspace-cover" type="button" aria-label="查看相册封面" @click="openLightbox(coverPhoto, false)">
           <PhotoThumbnail :photo="coverPhoto" compact />
           <span>封面</span>
         </button>
@@ -748,56 +763,96 @@ async function reloadGalleryAccess() {
           </details>
           <button class="notice-action" type="button" :disabled="workspace.uploading.value" @click="handleRetryFailedUploads">重试上传</button>
         </div>
-        <div v-if="photoViewMode === 'grid'" class="photo-grid-wrapper">
+        <div class="photo-curation">
+          <div v-if="statusCounts.ALL" class="photo-filter-toolbar">
+            <label class="photo-search-field">
+              <Icon name="search" :size="17" />
+              <input ref="photoSearch" v-model="searchQuery" class="photo-search-input" type="search"
+                aria-label="搜索照片标题" placeholder="搜索照片标题" autocomplete="off" />
+            </label>
+
+            <div class="filter-pills-group" role="group" aria-label="照片状态筛选">
+              <template v-for="filter in photoFilters" :key="filter.value">
+                <button v-if="filter.value === 'ALL' || filter.value === 'READY' || statusCounts[filter.value] || activeFilter === filter.value"
+                  class="category-pill" type="button" :aria-pressed="activeFilter === filter.value" @click="activeFilter = filter.value">
+                  {{ filter.label }} <span class="count-tag">{{ statusCounts[filter.value] }}</span>
+                </button>
+              </template>
+            </div>
+
+            <div v-if="canPhotoWrite && filteredPhotos.length" class="batch-trigger-tools">
+              <button v-if="activeFilter === 'FAILED'" class="btn btn-secondary btn-sm retry-failed-photos" type="button" @click="handleRetryFailedPhotos">
+                <Icon name="refresh" :size="14" />重试失败项
+              </button>
+              <button class="btn btn-secondary btn-sm" type="button" @click="selectAll">
+                <Icon :name="allFilteredSelected ? 'check' : 'grid'" :size="14" />{{ allFilteredSelected ? '取消全选' : '全选当前' }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="hasActiveFilter && statusCounts.ALL" class="filter-summary">
+            <p role="status">显示 {{ filteredPhotos.length }} / {{ statusCounts.ALL }} 张照片</p>
+            <p v-if="canPhotoWrite && filteredPhotos.length && statusCounts.ALL > 1" role="note">筛选期间无法调整顺序</p>
+            <button class="btn btn-ghost btn-sm" type="button" @click="resetPhotoFilters">清除筛选</button>
+          </div>
+          <p v-if="canPhotoWrite && photoViewMode === 'list' && !hasActiveFilter && statusCounts.ALL > 1" class="photo-drag-hint">
+            拖动左侧手柄即可调整顺序
+          </p>
+
           <GalleryPhotoGrid
-            ref="photoGridRef"
-            :photos="workspace.photos.value"
+            v-if="filteredPhotos.length && photoViewMode === 'grid'"
+            :photos="filteredPhotos"
             :can-write="canPhotoWrite"
+            :sortable="!hasActiveFilter"
+            :selected-ids="selectedPhotoIds"
+            @toggle-select="toggleSelect"
             @reorder="handleReorder"
             @open="openLightbox"
             @set-cover="handleSetCover"
             @delete="promptDeletePhoto"
-            @batch-delete="promptBatchDelete"
             @move-photo="handleMovePhoto"
-            @retry-failed="handleRetryFailedGrid"
-          >
-            <template #dropzone>
-              <GalleryUploadDropzone
-                v-if="canPhotoWrite && !workspace.photos.value.length"
-                ref="dropzoneRef"
-                :uploading="workspace.uploading.value"
-                :progress="workspace.uploadProgress.value"
-                :status-text="workspace.uploadStatusText.value"
-                @files="handleUpload"
-                @invalid="handleInvalidSelection"
-              />
-            </template>
-          </GalleryPhotoGrid>
-        </div>
-        <div v-else class="photo-list">
-          <GalleryUploadDropzone
-            v-if="canPhotoWrite && !workspace.photos.value.length"
-            ref="dropzoneRef"
-            class="list-dropzone"
-            :uploading="workspace.uploading.value"
-            :progress="workspace.uploadProgress.value"
-            :status-text="workspace.uploadStatusText.value"
-            @files="handleUpload"
-            @invalid="handleInvalidSelection"
           />
           <GalleryPhotoList
-            ref="photoListRef"
-            :photos="workspace.photos.value"
+            v-else-if="filteredPhotos.length"
+            :photos="filteredPhotos"
             :can-write="canPhotoWrite"
-            @open="handleListOpen"
+            :sortable="!hasActiveFilter"
+            :selected-ids="selectedPhotoIds"
+            @toggle-select="toggleSelect"
+            @open="openLightbox"
             @set-cover="handleSetCover"
             @delete="promptDeletePhoto"
-            @batch-delete="promptBatchDelete"
             @move-photo="handleMovePhoto"
             @reorder="handleReorder"
             @update-title="handleUpdatePhotoTitle"
-            @retry-failed="handleRetryFailedGrid"
           />
+          <div v-else-if="canPhotoWrite && !statusCounts.ALL" class="empty-photos-panel">
+            <GalleryUploadDropzone
+              ref="dropzoneRef"
+              :uploading="workspace.uploading.value"
+              :progress="workspace.uploadProgress.value"
+              :status-text="workspace.uploadStatusText.value"
+              @files="handleUpload"
+              @invalid="handleInvalidSelection"
+            />
+          </div>
+          <div v-else class="photo-empty">
+            <Icon :name="statusCounts.ALL ? 'search' : 'photo'" :size="24" />
+            <h3>{{ statusCounts.ALL ? '没有符合筛选条件的照片' : '相册内暂无照片' }}</h3>
+            <p v-if="statusCounts.ALL">试试其他搜索词或照片状态。</p>
+          </div>
+
+          <Transition name="slide-up">
+            <div v-if="canPhotoWrite && selectedPhotoIds.size" class="floating-batch-bar" role="group" aria-label="照片批量操作">
+              <p class="batch-count-info" role="status"><span class="batch-selected-badge">{{ selectedPhotoIds.size }}</span>张照片已选择</p>
+              <div class="batch-actions-btns">
+                <button class="btn btn-ghost btn-sm" type="button" @click="clearSelection">取消选择</button>
+                <button class="btn btn-danger btn-sm" type="button" @click="promptBatchDelete(Array.from(selectedPhotoIds))">
+                  <Icon name="trash" :size="14" />批量删除
+                </button>
+              </div>
+            </div>
+          </Transition>
         </div>
       </section>
     </div>
@@ -868,6 +923,7 @@ async function reloadGalleryAccess() {
       :photos="lightboxPhotos"
       :current-index="lightboxIndex"
       :can-write="canPhotoWrite"
+      :can-reorder="canPhotoWrite && !lightboxResultIds"
       @close="showLightbox = false"
       @select="selectLightboxPhoto"
       @set-cover="handleSetCover"
@@ -902,3 +958,4 @@ async function reloadGalleryAccess() {
 </template>
 
 <style scoped src="../styles/album-workspace.css"></style>
+<style scoped src="../styles/photo-curation.css"></style>

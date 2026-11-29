@@ -1,0 +1,1057 @@
+
+> test:viewer:unit
+> node scripts/test-viewer-unit.mjs
+
+TAP version 13
+# Subtest: all presets have a unique photograph treatment independent of background and particles
+ok 1 - all presets have a unique photograph treatment independent of background and particles
+  ---
+  duration_ms: 26.1491
+  type: 'test'
+  ...
+# Subtest: historical untouched presets get effects, custom photographs and explicit off keep their intent
+ok 2 - historical untouched presets get effects, custom photographs and explicit off keep their intent
+  ---
+  duration_ms: 0.6942
+  type: 'test'
+  ...
+# Subtest: visitor layout changes retain the visible treatment of historical presets
+ok 3 - visitor layout changes retain the visible treatment of historical presets
+  ---
+  duration_ms: 0.6714
+  type: 'test'
+  ...
+# Subtest: composition selection uses one canonical geometry and retains authored fine tuning
+ok 4 - composition selection uses one canonical geometry and retains authored fine tuning
+  ---
+  duration_ms: 7.5588
+  type: 'test'
+  ...
+# Subtest: composition selection preserves explicit no motion and original photo treatment
+ok 5 - composition selection preserves explicit no motion and original photo treatment
+  ---
+  duration_ms: 1.2933
+  type: 'test'
+  ...
+# Subtest: editing a partial historical treatment captures its visible defaults before customization
+ok 6 - editing a partial historical treatment captures its visible defaults before customization
+  ---
+  duration_ms: 0.5881
+  type: 'test'
+  ...
+# Subtest: quick style selection reflects rendered book and tunnel, without mislabeling specialized or spatial layouts
+ok 7 - quick style selection reflects rendered book and tunnel, without mislabeling specialized or spatial layouts
+  ---
+  duration_ms: 2.9483
+  type: 'test'
+  ...
+# Subtest: unit runner discovers nested tests and propagates failures
+ok 8 - unit runner discovers nested tests and propagates failures
+  ---
+  duration_ms: 603.0963
+  type: 'test'
+  ...
+# Subtest: click ripples hit the actual canvas in an embedded preview
+ok 9 - click ripples hit the actual canvas in an embedded preview
+  ---
+  duration_ms: 12.027
+  type: 'test'
+  ...
+# Subtest: click ripples use active scene time after long periods of throttled rendering
+ok 10 - click ripples use active scene time after long periods of throttled rendering
+  ---
+  duration_ms: 2.8837
+  type: 'test'
+  ...
+# Subtest: cursor trails respect reduced motion and leave touch gestures clear
+ok 11 - cursor trails respect reduced motion and leave touch gestures clear
+  ---
+  duration_ms: 3.7472
+  type: 'test'
+  ...
+# Subtest: all six layouts scale spacing at small and large counts, keeping old axis options
+ok 12 - all six layouts scale spacing at small and large counts, keeping old axis options
+  ---
+  duration_ms: 7.3749
+  type: 'test'
+  ...
+# Subtest: layout hot parameters and scale apply without leaked listeners or transitions
+ok 13 - layout hot parameters and scale apply without leaked listeners or transitions
+  ---
+  duration_ms: 7.1664
+  type: 'test'
+  ...
+# Subtest: flexible pages stay hinged, turn through depth, and lie flat on both sides
+ok 14 - flexible pages stay hinged, turn through depth, and lie flat on both sides
+  ---
+  duration_ms: 1.3617
+  type: 'test'
+  ...
+# Subtest: book reuses textures, exposes both faces for picking, supports tiny albums and restores ownership
+ok 15 - book reuses textures, exposes both faces for picking, supports tiny albums and restores ownership
+  ---
+  duration_ms: 56.4222
+  type: 'test'
+  ...
+# Subtest: book choreography reaches every page, freezes when paused and cleans up on focus and exit
+ok 16 - book choreography reaches every page, freezes when paused and cleans up on focus and exit
+  ---
+  duration_ms: 15.9412
+  type: 'test'
+  ...
+# Subtest: six systems freeze, change size/color without rebuild and obey actual budgets
+ok 17 - six systems freeze, change size/color without rebuild and obey actual budgets
+  ---
+  duration_ms: 24.7495
+  type: 'test'
+  ...
+# Subtest: density and combined budget determine integer counts including zero
+ok 18 - density and combined budget determine integer counts including zero
+  ---
+  duration_ms: 1.7441
+  type: 'test'
+  ...
+# Subtest: paper-thin faces show the upright photograph and share texture updates
+ok 19 - paper-thin faces show the upright photograph and share texture updates
+  ---
+  duration_ms: 33.7282
+  type: 'test'
+  ...
+# Subtest: extreme photo ratios preserve the full image within bounded mounts
+ok 20 - extreme photo ratios preserve the full image within bounded mounts
+  ---
+  duration_ms: 4.9224
+  type: 'test'
+  ...
+# Subtest: visible thumbnails finish before nearby photos request high resolution upgrades
+ok 21 - visible thumbnails finish before nearby photos request high resolution upgrades
+  ---
+  duration_ms: 10.9503
+  type: 'test'
+  ...
+# Subtest: append preserves identity and resources; metadata changes do not rebuild; replacement disposes once
+ok 22 - append preserves identity and resources; metadata changes do not rebuild; replacement disposes once
+  ---
+  duration_ms: 2.7631
+  type: 'test'
+  ...
+# Subtest: texture readiness follows loading; eviction clears maps before disposal; retry loads again
+ok 23 - texture readiness follows loading; eviction clears maps before disposal; retry loads again
+  ---
+  duration_ms: 3.6142
+  type: 'test'
+  ...
+# Subtest: surface hooks survive texture replacement, handle page append, and restore on removal
+ok 24 - surface hooks survive texture replacement, handle page append, and restore on removal
+  ---
+  duration_ms: 4.8117
+  type: 'test'
+  ...
+# Subtest: spatial paths have distinct poses and finite coordinates across phone and desktop sizes
+ok 25 - spatial paths have distinct poses and finite coordinates across phone and desktop sizes
+  ---
+  duration_ms: 1.2086
+  type: 'test'
+  ...
+# Subtest: authored layouts fit mixed ratios, small albums and portrait viewports, with bounded visible batches
+ok 26 - authored layouts fit mixed ratios, small albums and portrait viewports, with bounded visible batches
+  ---
+  duration_ms: 4.6505
+  type: 'test'
+  ...
+# Subtest: batch navigation reaches every photo without duplicate slots or dropping the last partial batch
+ok 27 - batch navigation reaches every photo without duplicate slots or dropping the last partial batch
+  ---
+  duration_ms: 0.71
+  type: 'test'
+  ...
+# Subtest: theatre owns transforms, pauses in flight, resumes, restores saved layout and balances transitions
+ok 28 - theatre owns transforms, pauses in flight, resumes, restores saved layout and balances transitions
+  ---
+  duration_ms: 16.8912
+  type: 'test'
+  ...
+# Subtest: reduced motion, rapid retargeting, photo appends and teardown do not leak animation ownership
+ok 29 - reduced motion, rapid retargeting, photo appends and teardown do not leak animation ownership
+  ---
+  duration_ms: 2.1468
+  type: 'test'
+  ...
+# Subtest: changing transition preferences preserves the current work, while geometry changes restore the scene
+ok 30 - changing transition preferences preserves the current work, while geometry changes restore the scene
+  ---
+  duration_ms: 1.2044
+  type: 'test'
+  ...
+# Subtest: focus returns to the same group and replay cancels a pending modal focus
+ok 31 - focus returns to the same group and replay cancels a pending modal focus
+  ---
+  duration_ms: 8.8742
+  type: 'test'
+  ...
+# Subtest: programme completes at its final cloud without opening a modal or retaining a transition
+ok 32 - programme completes at its final cloud without opening a modal or retaining a transition
+  ---
+  duration_ms: 68.7472
+  type: 'test'
+  ...
+# Subtest: manual mode changes and replay release the previous focus dimming
+ok 33 - manual mode changes and replay release the previous focus dimming
+  ---
+  duration_ms: 3.5368
+  type: 'test'
+  ...
+# Subtest: large source textures reduce the visible batch without skipping any photos when paging
+ok 34 - large source textures reduce the visible batch without skipping any photos when paging
+  ---
+  duration_ms: 4.3724
+  type: 'test'
+  ...
+# Subtest: upload names stay out of exhibition copy, including Unicode and uppercase extensions
+ok 35 - upload names stay out of exhibition copy, including Unicode and uppercase extensions
+  ---
+  duration_ms: 1.9029
+  type: 'test'
+  ...
+# Subtest: authored titles keep their wording and short names are not guessed away
+ok 36 - authored titles keep their wording and short names are not guessed away
+  ---
+  duration_ms: 0.2746
+  type: 'test'
+  ...
+# Failed to install plugin "Bad": Error: expected failure
+#     at Object.install (file:///F:/VIE/vie-gallery/.cache/viewer-unit/19.test.mjs:2161:11)
+#     at PluginManager.installPlugin (file:///F:/VIE/vie-gallery/.cache/viewer-unit/19.test.mjs:517:28)
+#     at PluginManager.install (file:///F:/VIE/vie-gallery/.cache/viewer-unit/19.test.mjs:477:31)
+#     at TestContext.<anonymous> (file:///F:/VIE/vie-gallery/.cache/viewer-unit/19.test.mjs:2163:32)
+#     at Test.runInAsyncScope (node:async_hooks:214:14)
+#     at Test.run (node:internal/test_runner/test:1047:25)
+#     at Test.processPendingSubtests (node:internal/test_runner/test:744:18)
+#     at Test.postRun (node:internal/test_runner/test:1173:19)
+#     at Test.run (node:internal/test_runner/test:1101:12)
+#     at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+# Subtest: late plugin installation and loading after dispose release resources
+ok 37 - late plugin installation and loading after dispose release resources
+  ---
+  duration_ms: 3.5832
+  type: 'test'
+  ...
+# Subtest: failed install releases its partial resources and ordered updates run fade before layout
+ok 38 - failed install releases its partial resources and ordered updates run fade before layout
+  ---
+  duration_ms: 3.8306
+  type: 'test'
+  ...
+# Subtest: fade completes on active seconds; rise combines with layout; blur restores focus; reduced motion is immediate
+ok 39 - fade completes on active seconds; rise combines with layout; blur restores focus; reduced motion is immediate
+  ---
+  duration_ms: 20.7395
+  type: 'test'
+  ...
+# Subtest: repeated light changes and uninstall balance every transition
+ok 40 - repeated light changes and uninstall balance every transition
+  ---
+  duration_ms: 6.7244
+  type: 'test'
+  ...
+# Subtest: context loss cancels animation schedules and balances transitions
+ok 41 - context loss cancels animation schedules and balances transitions
+  ---
+  duration_ms: 3.2095
+  type: 'test'
+  ...
+# Subtest: empty config (strict)
+ok 42 - empty config (strict)
+  ---
+  duration_ms: 2.4869
+  type: 'test'
+  ...
+# Subtest: empty config (legacy)
+ok 43 - empty config (legacy)
+  ---
+  duration_ms: 0.6671
+  type: 'test'
+  ...
+# Subtest: legacy layout (strict)
+ok 44 - legacy layout (strict)
+  ---
+  duration_ms: 1.3002
+  type: 'test'
+  ...
+# Subtest: legacy layout (legacy)
+ok 45 - legacy layout (legacy)
+  ---
+  duration_ms: 0.3162
+  type: 'test'
+  ...
+# Subtest: zero density (strict)
+ok 46 - zero density (strict)
+  ---
+  duration_ms: 0.3986
+  type: 'test'
+  ...
+# Subtest: zero density (legacy)
+ok 47 - zero density (legacy)
+  ---
+  duration_ms: 0.2309
+  type: 'test'
+  ...
+# Subtest: density outside range (strict)
+ok 48 - density outside range (strict)
+  ---
+  duration_ms: 0.2687
+  type: 'test'
+  ...
+# Subtest: density outside range (legacy)
+ok 49 - density outside range (legacy)
+  ---
+  duration_ms: 0.178
+  type: 'test'
+  ...
+# Subtest: invalid color (strict)
+ok 50 - invalid color (strict)
+  ---
+  duration_ms: 0.6716
+  type: 'test'
+  ...
+# Subtest: invalid color (legacy)
+ok 51 - invalid color (legacy)
+  ---
+  duration_ms: 2.0073
+  type: 'test'
+  ...
+# Subtest: null layout (strict)
+ok 52 - null layout (strict)
+  ---
+  duration_ms: 0.3581
+  type: 'test'
+  ...
+# Subtest: null layout (legacy)
+ok 53 - null layout (legacy)
+  ---
+  duration_ms: 0.1832
+  type: 'test'
+  ...
+# Subtest: array root (strict)
+ok 54 - array root (strict)
+  ---
+  duration_ms: 0.0688
+  type: 'test'
+  ...
+# Subtest: array root (legacy)
+ok 55 - array root (legacy)
+  ---
+  duration_ms: 0.049
+  type: 'test'
+  ...
+# Subtest: malformed JSON (strict)
+ok 56 - malformed JSON (strict)
+  ---
+  duration_ms: 0.1161
+  type: 'test'
+  ...
+# Subtest: malformed JSON (legacy)
+ok 57 - malformed JSON (legacy)
+  ---
+  duration_ms: 0.0595
+  type: 'test'
+  ...
+# Subtest: future version (strict)
+ok 58 - future version (strict)
+  ---
+  duration_ms: 0.0554
+  type: 'test'
+  ...
+# Subtest: future version (legacy)
+ok 59 - future version (legacy)
+  ---
+  duration_ms: 0.0447
+  type: 'test'
+  ...
+# Subtest: extension retained (strict)
+ok 60 - extension retained (strict)
+  ---
+  duration_ms: 0.1231
+  type: 'test'
+  ...
+# Subtest: extension retained (legacy)
+ok 61 - extension retained (legacy)
+  ---
+  duration_ms: 0.1434
+  type: 'test'
+  ...
+# Subtest: dangerous keys ignored (strict)
+ok 62 - dangerous keys ignored (strict)
+  ---
+  duration_ms: 0.146
+  type: 'test'
+  ...
+# Subtest: dangerous keys ignored (legacy)
+ok 63 - dangerous keys ignored (legacy)
+  ---
+  duration_ms: 0.1745
+  type: 'test'
+  ...
+# Subtest: duplicate particles (strict)
+ok 64 - duplicate particles (strict)
+  ---
+  duration_ms: 0.1772
+  type: 'test'
+  ...
+# Subtest: duplicate particles (legacy)
+ok 65 - duplicate particles (legacy)
+  ---
+  duration_ms: 0.2508
+  type: 'test'
+  ...
+# Subtest: curated composition and moving gradient (strict)
+ok 66 - curated composition and moving gradient (strict)
+  ---
+  duration_ms: 0.2139
+  type: 'test'
+  ...
+# Subtest: curated composition and moving gradient (legacy)
+ok 67 - curated composition and moving gradient (legacy)
+  ---
+  duration_ms: 0.2199
+  type: 'test'
+  ...
+# Subtest: explicit spatial composition (strict)
+ok 68 - explicit spatial composition (strict)
+  ---
+  duration_ms: 0.1359
+  type: 'test'
+  ...
+# Subtest: explicit spatial composition (legacy)
+ok 69 - explicit spatial composition (legacy)
+  ---
+  duration_ms: 0.1839
+  type: 'test'
+  ...
+# Subtest: unknown composition (strict)
+ok 70 - unknown composition (strict)
+  ---
+  duration_ms: 0.2541
+  type: 'test'
+  ...
+# Subtest: unknown composition (legacy)
+ok 71 - unknown composition (legacy)
+  ---
+  duration_ms: 0.2169
+  type: 'test'
+  ...
+# Subtest: motion requires boolean (strict)
+ok 72 - motion requires boolean (strict)
+  ---
+  duration_ms: 0.1791
+  type: 'test'
+  ...
+# Subtest: motion requires boolean (legacy)
+ok 73 - motion requires boolean (legacy)
+  ---
+  duration_ms: 0.6934
+  type: 'test'
+  ...
+# Subtest: photo treatment and arrangement (strict)
+ok 74 - photo treatment and arrangement (strict)
+  ---
+  duration_ms: 0.4103
+  type: 'test'
+  ...
+# Subtest: photo treatment and arrangement (legacy)
+ok 75 - photo treatment and arrangement (legacy)
+  ---
+  duration_ms: 0.2516
+  type: 'test'
+  ...
+# Subtest: unknown photo style (strict)
+ok 76 - unknown photo style (strict)
+  ---
+  duration_ms: 0.2828
+  type: 'test'
+  ...
+# Subtest: unknown photo style (legacy)
+ok 77 - unknown photo style (legacy)
+  ---
+  duration_ms: 0.2929
+  type: 'test'
+  ...
+# Subtest: photo intensity outside range (strict)
+ok 78 - photo intensity outside range (strict)
+  ---
+  duration_ms: 0.211
+  type: 'test'
+  ...
+# Subtest: photo intensity outside range (legacy)
+ok 79 - photo intensity outside range (legacy)
+  ---
+  duration_ms: 0.2458
+  type: 'test'
+  ...
+# Subtest: negative photo speed (strict)
+ok 80 - negative photo speed (strict)
+  ---
+  duration_ms: 0.1962
+  type: 'test'
+  ...
+# Subtest: negative photo speed (legacy)
+ok 81 - negative photo speed (legacy)
+  ---
+  duration_ms: 0.1791
+  type: 'test'
+  ...
+# Subtest: unknown photo arrangement (strict)
+ok 82 - unknown photo arrangement (strict)
+  ---
+  duration_ms: 0.1458
+  type: 'test'
+  ...
+# Subtest: unknown photo arrangement (legacy)
+ok 83 - unknown photo arrangement (legacy)
+  ---
+  duration_ms: 0.4465
+  type: 'test'
+  ...
+# Subtest: legacy layout and unknown nested fields survive round trip
+ok 84 - legacy layout and unknown nested fields survive round trip
+  ---
+  duration_ms: 1.477
+  type: 'test'
+  ...
+# Subtest: partial merge keeps enabled and rejects invalid candidate
+ok 85 - partial merge keeps enabled and rejects invalid candidate
+  ---
+  duration_ms: 1.2518
+  type: 'test'
+  ...
+# Subtest: dangerous keys are stripped recursively without prototype mutation
+ok 86 - dangerous keys are stripped recursively without prototype mutation
+  ---
+  duration_ms: 0.3705
+  type: 'test'
+  ...
+# Subtest: UTF-8 size and depth limits apply before rendering
+ok 87 - UTF-8 size and depth limits apply before rendering
+  ---
+  duration_ms: 0.6888
+  type: 'test'
+  ...
+# Subtest: invalid numeric JS input is diagnosed instead of rendered
+ok 88 - invalid numeric JS input is diagnosed instead of rendered
+  ---
+  duration_ms: 0.7814
+  type: 'test'
+  ...
+# Subtest: legacy preset names keep old layout and explicit values win
+ok 89 - legacy preset names keep old layout and explicit values win
+  ---
+  duration_ms: 0.4789
+  type: 'test'
+  ...
+# Subtest: legacy bloom gains explicit old grading while neutral new config does not
+ok 90 - legacy bloom gains explicit old grading while neutral new config does not
+  ---
+  duration_ms: 0.3889
+  type: 'test'
+  ...
+# Subtest: background image projection validates and builtin URLs gain equirectangular
+ok 91 - background image projection validates and builtin URLs gain equirectangular
+  ---
+  duration_ms: 0.8408
+  type: 'test'
+  ...
+# Subtest: legacy background type maps to mode and none wins over image fallback
+ok 92 - legacy background type maps to mode and none wins over image fallback
+  ---
+  duration_ms: 2.0845
+  type: 'test'
+  ...
+# Subtest: all exposed numeric boundaries reject wrong types and out of range
+ok 93 - all exposed numeric boundaries reject wrong types and out of range
+  ---
+  duration_ms: 12.1897
+  type: 'test'
+  ...
+# Subtest: serialize is deterministic and every nested default is a fresh object
+ok 94 - serialize is deterministic and every nested default is a fresh object
+  ---
+  duration_ms: 1.6502
+  type: 'test'
+  ...
+# Subtest: paper presentation limits bloom temporarily and restores authored values without rebuilding passes
+ok 95 - paper presentation limits bloom temporarily and restores authored values without rebuilding passes
+  ---
+  duration_ms: 6.3596
+  type: 'test'
+  ...
+# Subtest: large photographs retain highlight detail without changing authored bloom or rebuilding passes
+ok 96 - large photographs retain highlight detail without changing authored bloom or rebuilding passes
+  ---
+  duration_ms: 2.4151
+  type: 'test'
+  ...
+# Subtest: protected photo and paper bloom controls respond monotonically over the complete slider ranges
+ok 97 - protected photo and paper bloom controls respond monotonically over the complete slider ranges
+  ---
+  duration_ms: 1.4269
+  type: 'test'
+  ...
+# Subtest: independent grading, neutral uniforms, real dimensions and explicit disposal
+ok 98 - independent grading, neutral uniforms, real dimensions and explicit disposal
+  ---
+  duration_ms: 1.3518
+  type: 'test'
+  ...
+# Subtest: bloom parameter changes preserve passes; construction failure leaves no active chain and can retry
+ok 99 - bloom parameter changes preserve passes; construction failure leaves no active chain and can retry
+  ---
+  duration_ms: 1.2383
+  type: 'test'
+  ...
+# (node:1560) ExperimentalWarning: The MockTimers API is an experimental feature and might change at any time
+# (Use `node --trace-warnings ...` to show where the warning was created)
+# Subtest: manual reapply resends an unchanged bootstrapped config with a fresh sequence
+ok 100 - manual reapply resends an unchanged bootstrapped config with a fresh sequence
+  ---
+  duration_ms: 29.5887
+  type: 'test'
+  ...
+# Subtest: manual reapply can recover after all automatic retries time out
+ok 101 - manual reapply can recover after all automatic retries time out
+  ---
+  duration_ms: 2.9409
+  type: 'test'
+  ...
+# Subtest: preview checks exact origin and source, rejects stale receipts and disposes pending messages
+ok 102 - preview checks exact origin and source, rejects stale receipts and disposes pending messages
+  ---
+  duration_ms: 336.7574
+  type: 'test'
+  ...
+# Subtest: editor keeps extensions, invalid inputs and edits made during an in-flight save
+ok 103 - editor keeps extensions, invalid inputs and edits made during an in-flight save
+  ---
+  duration_ms: 18.1407
+  type: 'test'
+  ...
+# Subtest: editing historical presets preserves their displayed photo treatment and choreography
+ok 104 - editing historical presets preserves their displayed photo treatment and choreography
+  ---
+  duration_ms: 0.6086
+  type: 'test'
+  ...
+# Subtest: iframe document reload reboots the latest draft and rejects receipts from the old document
+ok 105 - iframe document reload reboots the latest draft and rejects receipts from the old document
+  ---
+  duration_ms: 168.0451
+  type: 'test'
+  ...
+# Subtest: device auto start and manual quality ceilings are explicit
+ok 106 - device auto start and manual quality ceilings are explicit
+  ---
+  duration_ms: 2.7744
+  type: 'test'
+  ...
+# Subtest: three consecutive bad windows lower one tier and cooldown discards windows
+ok 107 - three consecutive bad windows lower one tier and cooldown discards windows
+  ---
+  duration_ms: 0.6024
+  type: 'test'
+  ...
+# Subtest: fractional performance timestamps count complete sampling windows
+ok 108 - fractional performance timestamps count complete sampling windows
+  ---
+  duration_ms: 1.7946
+  type: 'test'
+  ...
+# Subtest: eight healthy windows recover one tier with a ceiling and cooldown
+ok 109 - eight healthy windows recover one tier with a ceiling and cooldown
+  ---
+  duration_ms: 0.4615
+  type: 'test'
+  ...
+# Subtest: idle, hidden, loading, transitions and context loss reset consecutive evidence
+ok 110 - idle, hidden, loading, transitions and context loss reset consecutive evidence
+  ---
+  duration_ms: 0.5629
+  type: 'test'
+  ...
+# Subtest: low quality falls back after five valid seconds below 20, never hidden time or repeated timestamps
+ok 111 - low quality falls back after five valid seconds below 20, never hidden time or repeated timestamps
+  ---
+  duration_ms: 0.238
+  type: 'test'
+  ...
+# Subtest: threshold boundaries and interrupted evidence never oscillate
+ok 112 - threshold boundaries and interrupted evidence never oscillate
+  ---
+  duration_ms: 0.3181
+  type: 'test'
+  ...
+# Subtest: stage can be unloaded before installation and reused without duplicate orbital geometry
+ok 113 - stage can be unloaded before installation and reused without duplicate orbital geometry
+  ---
+  duration_ms: 14.7572
+  type: 'test'
+  ...
+# Subtest: stage navigation reaches all photos and wraps both ways even in reduced motion
+ok 114 - stage navigation reaches all photos and wraps both ways even in reduced motion
+  ---
+  duration_ms: 28.061
+  type: 'test'
+  ...
+# Subtest: pause and reduced motion stop autonomous advancement; manual stepping still works
+ok 115 - pause and reduced motion stop autonomous advancement; manual stepping still works
+  ---
+  duration_ms: 56.155
+  type: 'test'
+  ...
+# Subtest: portrait works keep their aspect ratio and fit the mobile focus area
+ok 116 - portrait works keep their aspect ratio and fit the mobile focus area
+  ---
+  duration_ms: 7.2173
+  type: 'test'
+  ...
+# Subtest: stage applies scale, spacing and radius changes without replacing the scene
+ok 117 - stage applies scale, spacing and radius changes without replacing the scene
+  ---
+  duration_ms: 1.9969
+  type: 'test'
+  ...
+# Subtest: photo float is independent of autoplay and stops when disabled
+ok 118 - photo float is independent of autoplay and stops when disabled
+  ---
+  duration_ms: 13.1528
+  type: 'test'
+  ...
+# Subtest: zero cruise speed pauses automatic advancement
+ok 119 - zero cruise speed pauses automatic advancement
+  ---
+  duration_ms: 14.7699
+  type: 'test'
+  ...
+# Subtest: coarse frames preserve the authored autoplay dwell instead of stretching it
+ok 120 - coarse frames preserve the authored autoplay dwell instead of stretching it
+  ---
+  duration_ms: 2.9893
+  type: 'test'
+  ...
+# Subtest: changing entrance settings replays the visible works immediately
+ok 121 - changing entrance settings replays the visible works immediately
+  ---
+  duration_ms: 5.2142
+  type: 'test'
+  ...
+# Subtest: published autoplay changes take effect without reinstalling the stage
+ok 122 - published autoplay changes take effect without reinstalling the stage
+  ---
+  duration_ms: 13.7836
+  type: 'test'
+  ...
+# Subtest: suspended stages ignore navigation and empty stages never open a nonexistent work
+ok 123 - suspended stages ignore navigation and empty stages never open a nonexistent work
+  ---
+  duration_ms: 1.137
+  type: 'test'
+  ...
+# Subtest: stage motion keeps full-frame rendering awake and balances transition ownership
+ok 124 - stage motion keeps full-frame rendering awake and balances transition ownership
+  ---
+  duration_ms: 4.8586
+  type: 'test'
+  ...
+# Subtest: hover feedback eases into the photograph scale without snapping or accumulating
+ok 125 - hover feedback eases into the photograph scale without snapping or accumulating
+  ---
+  duration_ms: 7.2424
+  type: 'test'
+  ...
+# Subtest: immersive viewing enlarges the work and restores its authored frame without losing navigation
+ok 126 - immersive viewing enlarges the work and restores its authored frame without losing navigation
+  ---
+  duration_ms: 0.8057
+  type: 'test'
+  ...
+# Subtest: embedded previews reserve their own small safe area instead of the hidden visitor controls
+ok 127 - embedded previews reserve their own small safe area instead of the hidden visitor controls
+  ---
+  duration_ms: 0.758
+  type: 'test'
+  ...
+# Subtest: pool shares URLs, limits concurrency, and releases stale completions exactly once
+ok 128 - pool shares URLs, limits concurrency, and releases stale completions exactly once
+  ---
+  duration_ms: 11.0929
+  type: 'test'
+  ...
+# Subtest: fallback deduplicates URLs, budget reduction clears material observers and maxEdge changes reload safely
+ok 129 - fallback deduplicates URLs, budget reduction clears material observers and maxEdge changes reload safely
+  ---
+  duration_ms: 3.6035
+  type: 'test'
+  ...
+# Subtest: removal aborts queued work and all failures remain retryable
+ok 130 - removal aborts queued work and all failures remain retryable
+  ---
+  duration_ms: 0.8131
+  type: 'test'
+  ...
+# Subtest: public retries fetch the latest published scene after a runtime snapshot was applied
+ok 131 - public retries fetch the latest published scene after a runtime snapshot was applied
+  ---
+  duration_ms: 37.9117
+  type: 'test'
+  ...
+# Subtest: a failed published config read is retryable and cannot become a default scene
+ok 132 - a failed published config read is retryable and cannot become a default scene
+  ---
+  duration_ms: 4.727
+  type: 'test'
+  ...
+# Subtest: photos finishing cannot replace a newer bootstrap draft
+ok 133 - photos finishing cannot replace a newer bootstrap draft
+  ---
+  duration_ms: 7.5763
+  type: 'test'
+  ...
+# Subtest: photos finishing cannot replace a newer applied draft
+ok 134 - photos finishing cannot replace a newer applied draft
+  ---
+  duration_ms: 3.5593
+  type: 'test'
+  ...
+# Subtest: unlock reloads current configuration and expiry revokes photos and download permission
+ok 135 - unlock reloads current configuration and expiry revokes photos and download permission
+  ---
+  duration_ms: 4.4796
+  type: 'test'
+  ...
+# Subtest: late EMPTY initialize cannot clear a newer ready configuration
+ok 136 - late EMPTY initialize cannot clear a newer ready configuration
+  ---
+  duration_ms: 2.6623
+  type: 'test'
+  ...
+# Subtest: late EMPTY unlock cannot clear a newer ready configuration
+ok 137 - late EMPTY unlock cannot clear a newer ready configuration
+  ---
+  duration_ms: 4.7411
+  type: 'test'
+  ...
+# Subtest: preview retries use the latest applied draft and reopen the snapshot gate for the new cycle
+ok 138 - preview retries use the latest applied draft and reopen the snapshot gate for the new cycle
+  ---
+  duration_ms: 1.6397
+  type: 'test'
+  ...
+# Subtest: preview session expiry and unlock preserve the latest successfully applied draft
+ok 139 - preview session expiry and unlock preserve the latest successfully applied draft
+  ---
+  duration_ms: 1.5958
+  type: 'test'
+  ...
+# Subtest: late config from a previous initialization cannot restore download access
+ok 140 - late config from a previous initialization cannot restore download access
+  ---
+  duration_ms: 1.3075
+  type: 'test'
+  ...
+# Subtest: scene background urls are versioned, thumbnailed and tiered by quality
+ok 141 - scene background urls are versioned, thumbnailed and tiered by quality
+  ---
+  duration_ms: 1.9595
+  type: 'test'
+  ...
+# Subtest: sixteen complete scenes are distinct, valid and clear previous scene effects
+ok 142 - sixteen complete scenes are distinct, valid and clear previous scene effects
+  ---
+  duration_ms: 13.1646
+  type: 'test'
+  ...
+# Subtest: scene switch and restore preserve access, quality, audio and nested extensions
+ok 143 - scene switch and restore preserve access, quality, audio and nested extensions
+  ---
+  duration_ms: 4.3841
+  type: 'test'
+  ...
+# Subtest: scene presets declare equirectangular image backgrounds
+ok 144 - scene presets declare equirectangular image backgrounds
+  ---
+  duration_ms: 0.6355
+  type: 'test'
+  ...
+# Subtest: historical preset-only config stays historical until a card is applied
+ok 145 - historical preset-only config stays historical until a card is applied
+  ---
+  duration_ms: 2.1192
+  type: 'test'
+  ...
+# Subtest: saved builtin background URLs load the current asset version at every quality
+ok 146 - saved builtin background URLs load the current asset version at every quality
+  ---
+  duration_ms: 0.3084
+  type: 'test'
+  ...
+# Subtest: recommended scene is a valid, clone-isolated curated helix without a background download
+ok 147 - recommended scene is a valid, clone-isolated curated helix without a background download
+  ---
+  duration_ms: 0.7012
+  type: 'test'
+  ...
+# Subtest: every preset replaces composition and background motion without losing nested extensions
+ok 148 - every preset replaces composition and background motion without losing nested extensions
+  ---
+  duration_ms: 94.4154
+  type: 'test'
+  ...
+# Subtest: visitor composition controls preserve the authored atmosphere
+ok 149 - visitor composition controls preserve the authored atmosphere
+  ---
+  duration_ms: 0.8079
+  type: 'test'
+  ...
+# Subtest: style cards describe their actual treatment, composition and palette
+ok 150 - style cards describe their actual treatment, composition and palette
+  ---
+  duration_ms: 0.7796
+  type: 'test'
+  ...
+# Subtest: a gallery without server config presents the recommended scene, not a blank default
+ok 151 - a gallery without server config presents the recommended scene, not a blank default
+  ---
+  duration_ms: 4.6882
+  type: 'test'
+  ...
+# Subtest: config manager validates all entry points and preserves requested intent
+ok 152 - config manager validates all entry points and preserves requested intent
+  ---
+  duration_ms: 44.1253
+  type: 'test'
+  ...
+# Subtest: builtin scene shows its thumbnail while the panorama is still loading
+ok 153 - builtin scene shows its thumbnail while the panorama is still loading
+  ---
+  duration_ms: 3.831
+  type: 'test'
+  ...
+# Subtest: a late scene thumbnail cannot replace the full panorama or a newer scene
+ok 154 - a late scene thumbnail cannot replace the full panorama or a newer scene
+  ---
+  duration_ms: 1.9412
+  type: 'test'
+  ...
+# Subtest: low quality devices load the lower resolution panorama variant
+ok 155 - low quality devices load the lower resolution panorama variant
+  ---
+  duration_ms: 0.6079
+  type: 'test'
+  ...
+# Subtest: adaptive quality replaces a resident full panorama with its smaller variant
+ok 156 - adaptive quality replaces a resident full panorama with its smaller variant
+  ---
+  duration_ms: 0.5035
+  type: 'test'
+  ...
+# Subtest: builtin background textures use equirectangular mapping
+ok 157 - builtin background textures use equirectangular mapping
+  ---
+  duration_ms: 0.4008
+  type: 'test'
+  ...
+# Subtest: custom image backgrounds keep flat mapping
+ok 158 - custom image backgrounds keep flat mapping
+  ---
+  duration_ms: 0.3891
+  type: 'test'
+  ...
+# Subtest: stale image success and failure callbacks never override newer states
+ok 159 - stale image success and failure callbacks never override newer states
+  ---
+  duration_ms: 12.0116
+  type: 'test'
+  ...
+# Subtest: image failure falls back to color and releases the replaced gradient once
+ok 160 - image failure falls back to color and releases the replaced gradient once
+  ---
+  duration_ms: 3.6298
+  type: 'test'
+  ...
+# Subtest: image A to gradient releases the old image texture exactly once
+ok 161 - image A to gradient releases the old image texture exactly once
+  ---
+  duration_ms: 4.4745
+  type: 'test'
+  ...
+# Subtest: new image success releases the previous texture exactly once
+ok 162 - new image success releases the previous texture exactly once
+  ---
+  duration_ms: 1.279
+  type: 'test'
+  ...
+# Subtest: failed image loads fall back to color and allow retrying the same config
+ok 163 - failed image loads fall back to color and allow retrying the same config
+  ---
+  duration_ms: 1.05
+  type: 'test'
+  ...
+# Subtest: uninstall invalidates in-flight image loads
+ok 164 - uninstall invalidates in-flight image loads
+  ---
+  duration_ms: 0.2883
+  type: 'test'
+  ...
+# Subtest: background changes scene colors, reuses gradient data and releases texture
+ok 165 - background changes scene colors, reuses gradient data and releases texture
+  ---
+  duration_ms: 7.8119
+  type: 'test'
+  ...
+# Subtest: intro flight replacing a framing flight balances both transition lifetimes
+ok 166 - intro flight replacing a framing flight balances both transition lifetimes
+  ---
+  duration_ms: 1.3653
+  type: 'test'
+  ...
+# Failed to install plugin "Fog": Error: expected fog failure
+#     at Object.install (file:///F:/VIE/vie-gallery/.cache/viewer-unit/7.test.mjs:7392:13)
+#     at PluginManager.installPlugin (file:///F:/VIE/vie-gallery/.cache/viewer-unit/7.test.mjs:5837:28)
+#     at PluginManager.install (file:///F:/VIE/vie-gallery/.cache/viewer-unit/7.test.mjs:5797:31)
+#     at ViewerEngine.reconcilePlugins (file:///F:/VIE/vie-gallery/.cache/viewer-unit/7.test.mjs:6580:77)
+#     at ViewerEngine.drainConfigs (file:///F:/VIE/vie-gallery/.cache/viewer-unit/7.test.mjs:6505:20)
+#     at ViewerEngine.applyConfig (file:///F:/VIE/vie-gallery/.cache/viewer-unit/7.test.mjs:6482:52)
+#     at TestContext.<anonymous> (file:///F:/VIE/vie-gallery/.cache/viewer-unit/7.test.mjs:7394:33)
+#     at async Test.run (node:internal/test_runner/test:1054:7)
+#     at async startSubtestAfterBootstrap (node:internal/test_runner/harness:296:3)
+# Subtest: engine serializes updates, applies full candidates, and recovers failed plugin installs
+ok 167 - engine serializes updates, applies full candidates, and recovers failed plugin installs
+  ---
+  duration_ms: 16.6727
+  type: 'test'
+  ...
+# Subtest: curated pairs stay centered and large collections retain spatial separation
+ok 168 - curated pairs stay centered and large collections retain spatial separation
+  ---
+  duration_ms: 1.8397
+  type: 'test'
+  ...
+# Subtest: portrait wave reflows into two columns without squeezing photographs together
+ok 169 - portrait wave reflows into two columns without squeezing photographs together
+  ---
+  duration_ms: 5.0127
+  type: 'test'
+  ...
+# Subtest: hidden time and first resumed frame never catch up; active delta is bounded
+ok 170 - hidden time and first resumed frame never catch up; active delta is bounded
+  ---
+  duration_ms: 1.4276
+  type: 'test'
+  ...
+1..170
+# tests 170
+# suites 0
+# pass 170
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 951.7206

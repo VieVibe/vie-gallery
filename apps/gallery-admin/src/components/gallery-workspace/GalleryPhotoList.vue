@@ -2,57 +2,40 @@
 import { ref, watch, onUnmounted, nextTick } from 'vue'
 import Sortable from 'sortablejs'
 import type { WorkspacePhoto } from '../../composables/useGalleryWorkspace'
-import { usePhotoCuration } from '../../composables/usePhotoCuration'
 import Icon from '../Icon.vue'
 import PhotoThumbnail from './PhotoThumbnail.vue'
 
 const props = defineProps<{
   photos: WorkspacePhoto[]
-  canWrite?: boolean
+  canWrite: boolean
+  sortable: boolean
+  selectedIds: ReadonlySet<string>
 }>()
 
 const emit = defineEmits<{
   (event: 'open', photo: WorkspacePhoto): void
   (event: 'set-cover', photo: WorkspacePhoto): void
   (event: 'delete', photo: WorkspacePhoto): void
-  (event: 'batch-delete', photoIds: string[]): void
+  (event: 'toggle-select', id: string): void
   (event: 'move-photo', payload: { id: string; direction: 'up' | 'down' }): void
   (event: 'reorder', payload: { fromIndex: number; toIndex: number }): void
   (event: 'update-title', payload: { photo: WorkspacePhoto; title: string }): void
-  (event: 'retry-failed'): void
 }>()
 
 const listRef = ref<HTMLElement | null>(null)
 const editingTitleId = ref<string | null>(null)
 const editingTitleValue = ref('')
 
-const {
-  activeFilter,
-  searchQuery,
-  selectedPhotoIds,
-  filteredPhotos,
-  readyCount,
-  processingCount,
-  failedCount,
-  hasActiveFilter,
-  sortingEnabled,
-  allFilteredSelected,
-  toggleSelect,
-  selectAll,
-  clearSelection,
-  clearFilters
-} = usePhotoCuration({ photos: () => props.photos })
-
 watch(() => props.photos, () => {
   // 列表刷新后，正在编辑的行可能已不存在，退出编辑态避免悬挂输入框。
   if (editingTitleId.value && !props.photos.some(p => p.id === editingTitleId.value)) {
     editingTitleId.value = null
   }
-}, { deep: true })
+})
 
 let sortableInstance: Sortable | null = null
 
-watch([listRef, () => props.canWrite, sortingEnabled], ([element, canWriteValue, sortable]) => {
+watch([listRef, () => props.canWrite, () => props.sortable], ([element, canWriteValue, sortable]) => {
   sortableInstance?.destroy()
   sortableInstance = null
   if (!element || !canWriteValue || !sortable) return
@@ -130,381 +113,109 @@ function statusLabel(status?: string) {
   if (status === 'DELETED') return '已删除'
   return '已就绪'
 }
-
-function handleBatchDelete() {
-  if (selectedPhotoIds.value.size === 0) return
-  emit('batch-delete', Array.from(selectedPhotoIds.value))
-}
-
-defineExpose({ clearSelection })
 </script>
 
 <template>
-  <div class="photo-list-container">
-    <div v-if="photos.length" class="photo-filter-toolbar">
-      <div class="filter-pills-group" role="group" aria-label="照片状态筛选">
-        <button
-          class="category-pill"
-          :class="{ active: activeFilter === 'ALL' }"
-          :aria-pressed="activeFilter === 'ALL'"
-          type="button"
-          @click="activeFilter = 'ALL'"
-        >
-          <span>全部照片</span>
-          <span class="count-tag">{{ photos.length }}</span>
-        </button>
-        <button
-          class="category-pill"
-          :class="{ active: activeFilter === 'READY' }"
-          :aria-pressed="activeFilter === 'READY'"
-          type="button"
-          @click="activeFilter = 'READY'"
-        >
-          <span>已就绪</span>
-          <span class="count-tag is-ready">{{ readyCount }}</span>
-        </button>
-        <button
-          v-if="processingCount || activeFilter === 'PROCESSING'"
-          class="category-pill"
-          :class="{ active: activeFilter === 'PROCESSING' }"
-          :aria-pressed="activeFilter === 'PROCESSING'"
-          type="button"
-          @click="activeFilter = 'PROCESSING'"
-        >
-          <span>处理中</span>
-          <span class="count-tag is-processing">{{ processingCount }}</span>
-        </button>
-        <button
-          v-if="failedCount || activeFilter === 'FAILED'"
-          class="category-pill"
-          :class="{ active: activeFilter === 'FAILED' }"
-          :aria-pressed="activeFilter === 'FAILED'"
-          type="button"
-          @click="activeFilter = 'FAILED'"
-        >
-          <span>失败</span>
-          <span class="count-tag is-failed">{{ failedCount }}</span>
-        </button>
-      </div>
-      <!-- 标题搜索：与状态筛选叠加生效，搜索期间禁用拖拽排序 -->
-      <input
-        v-model="searchQuery"
-        class="photo-search-input"
-        type="search"
-        aria-label="搜索照片标题"
-        placeholder="搜索照片标题"
-        autocomplete="off"
-      />
-      <div v-if="canWrite && filteredPhotos.length" class="batch-trigger-tools">
-        <button
-          v-if="activeFilter === 'FAILED' && failedCount > 0"
-          class="btn btn-retry-tool"
-          type="button"
-          @click="$emit('retry-failed')"
-        >
-          <Icon name="refresh" :size="14" />
-          <span>重试失败项</span>
-        </button>
-        <button class="btn btn-ghost btn-sm select-all-btn" type="button" @click="selectAll">
-          <Icon :name="allFilteredSelected ? 'check' : 'grid'" :size="14" />
-          <span>{{ allFilteredSelected ? '取消全选' : '全选当前' }}</span>
-        </button>
-      </div>
-    </div>
-
-    <div v-if="hasActiveFilter" class="filter-summary">
-      <p role="status">显示 {{ filteredPhotos.length }} / {{ photos.length }} 张照片</p>
-      <button class="btn btn-ghost btn-sm clear-filter-btn" type="button" @click="clearFilters">清除筛选</button>
-    </div>
-
-    <p v-if="canWrite && sortingEnabled && photos.length > 1" class="drag-hint">
-      拖动左侧手柄即可调整顺序
-    </p>
-    <p v-else-if="canWrite && !sortingEnabled && photos.length" class="drag-hint" role="note">
-      筛选期间无法调整顺序，清除筛选后可拖动排序。
-    </p>
-
-    <div v-if="filteredPhotos.length" ref="listRef" class="photo-rows">
-      <div
-        v-for="(photo, index) in filteredPhotos"
-        :key="photo.id"
-        :data-photo-id="photo.id"
-        class="photo-list-row"
-        :class="{ 'is-selected': selectedPhotoIds.has(photo.id) }"
-        @click="emit('open', photo)"
+  <div ref="listRef" class="photo-rows">
+    <div
+      v-for="(photo, index) in photos"
+      :key="photo.id"
+      :data-photo-id="photo.id"
+      class="photo-list-row"
+      :class="{ 'is-selected': selectedIds.has(photo.id) }"
+      @click="emit('open', photo)"
+    >
+      <button
+        v-if="canWrite"
+        class="row-select"
+        type="button"
+        :aria-label="selectedIds.has(photo.id) ? '取消选择' : '选择照片'"
+        :aria-pressed="selectedIds.has(photo.id)"
+        @click.stop="emit('toggle-select', photo.id)"
       >
-        <button
-          v-if="canWrite"
-          class="row-select"
-          type="button"
-          :aria-label="selectedPhotoIds.has(photo.id) ? '取消选择' : '选择照片'"
-          :aria-pressed="selectedPhotoIds.has(photo.id)"
-          @click.stop="toggleSelect(photo.id)"
-        >
-          <span class="select-box" :class="{ checked: selectedPhotoIds.has(photo.id) }">
-            <Icon v-if="selectedPhotoIds.has(photo.id)" name="check" :size="12" />
-          </span>
-        </button>
-        <span v-if="canWrite && sortingEnabled" class="row-drag-handle" aria-hidden="true" @click.stop>
-          <Icon name="grip" :size="14" />
+        <span class="select-box" :class="{ checked: selectedIds.has(photo.id) }">
+          <Icon v-if="selectedIds.has(photo.id)" name="check" :size="12" />
         </span>
-        <button class="row-preview" type="button" :aria-label="`预览照片：${photo.title || '未命名照片'}`" @click.stop="emit('open', photo)">
-          <PhotoThumbnail class="row-thumb" :photo="photo" compact />
+      </button>
+      <span v-if="canWrite && sortable" class="row-drag-handle" aria-hidden="true" @click.stop>
+        <Icon name="grip" :size="14" />
+      </span>
+      <button class="row-preview" type="button" :aria-label="`预览照片：${photo.title || '未命名照片'}`" @click.stop="emit('open', photo)">
+        <PhotoThumbnail class="row-thumb" :photo="photo" compact />
+      </button>
+
+      <div class="row-main" @click.stop>
+        <template v-if="editingTitleId === photo.id">
+          <input
+            class="row-title-input"
+            v-model="editingTitleValue"
+            type="text"
+            maxlength="160"
+            placeholder="输入照片标题"
+            aria-label="照片标题"
+            @blur="saveTitle(photo)"
+            @keydown="onTitleKeydown($event, photo)"
+          />
+        </template>
+        <button
+          v-else
+          class="row-title"
+          type="button"
+          :title="canWrite ? '点击修改标题' : ''"
+          @click="canWrite ? startEditTitle(photo) : emit('open', photo)"
+        >
+          <span class="row-title-text">{{ photo.title || '未命名照片' }}</span>
+          <Icon v-if="canWrite" name="edit" :size="12" class="row-edit-hint" />
         </button>
-
-        <div class="row-main" @click.stop>
-          <template v-if="editingTitleId === photo.id">
-            <input
-              class="row-title-input"
-              v-model="editingTitleValue"
-              type="text"
-              maxlength="160"
-              placeholder="输入照片标题"
-              aria-label="照片标题"
-              @blur="saveTitle(photo)"
-              @keydown="onTitleKeydown($event, photo)"
-            />
-          </template>
-          <button
-            v-else
-            class="row-title"
-            type="button"
-            :title="canWrite ? '点击修改标题' : ''"
-            @click="canWrite ? startEditTitle(photo) : emit('open', photo)"
-          >
-            <span class="row-title-text">{{ photo.title || '未命名照片' }}</span>
-            <Icon v-if="canWrite" name="edit" :size="12" class="row-edit-hint" />
-          </button>
-          <div class="row-meta">
-            <span v-if="photo.width && photo.height" class="row-meta-tag">{{ photo.width }}×{{ photo.height }}</span>
-            <span class="row-meta-tag" :class="`row-status-${(photo.status || '').toLowerCase()}`">
-              {{ statusLabel(photo.status) }}
-            </span>
-            <span v-if="photo.cover" class="row-meta-tag is-cover">
-              <Icon name="star" :size="10" />
-              封面
-            </span>
-          </div>
-        </div>
-
-        <div v-if="canWrite" class="row-actions" @click.stop>
-          <button
-            v-if="!photo.cover && photo.status === 'READY'"
-            class="row-action-btn"
-            type="button"
-            title="设为封面"
-            @click="emit('set-cover', photo)"
-          >
-            <Icon name="star" :size="14" />
-          </button>
-          <button
-            class="row-action-btn"
-            type="button"
-            title="前移"
-            :disabled="!sortingEnabled || index === 0"
-            @click="emit('move-photo', { id: photo.id, direction: 'up' })"
-          >
-            <Icon name="arrow-up" :size="14" />
-          </button>
-          <button
-            class="row-action-btn"
-            type="button"
-            title="后移"
-            :disabled="!sortingEnabled || index === photos.length - 1"
-            @click="emit('move-photo', { id: photo.id, direction: 'down' })"
-          >
-            <Icon name="arrow-down" :size="14" />
-          </button>
-          <button class="row-action-btn is-danger" type="button" title="删除" @click="emit('delete', photo)">
-            <Icon name="trash" :size="14" />
-          </button>
+        <div class="row-meta">
+          <span v-if="photo.width && photo.height" class="row-meta-tag">{{ photo.width }}×{{ photo.height }}</span>
+          <span class="row-meta-tag" :class="`row-status-${(photo.status || '').toLowerCase()}`">
+            {{ statusLabel(photo.status) }}
+          </span>
+          <span v-if="photo.cover" class="row-meta-tag is-cover">
+            <Icon name="star" :size="10" />
+            封面
+          </span>
         </div>
       </div>
-    </div>
-    <div v-else-if="photos.length || !canWrite" class="list-empty-panel">
-      <template v-if="photos.length">
-        <p class="list-filtered-empty">没有符合筛选条件的照片</p>
-        <p class="list-filtered-empty-sub">换个状态标签或搜索词试试。</p>
-      </template>
-      <p v-else class="list-filtered-empty">相册内暂无照片。</p>
-    </div>
 
-    <Transition name="slide-up">
-      <div v-if="canWrite && selectedPhotoIds.size > 0" class="floating-batch-bar" role="group" aria-label="照片批量操作">
-        <div class="batch-count-info" role="status">
-          <span class="batch-selected-badge">{{ selectedPhotoIds.size }}</span>
-          <span>张照片已选择</span>
-        </div>
-        <div class="batch-actions-btns">
-          <button class="btn btn-batch-cancel" type="button" @click="clearSelection">取消选择</button>
-          <button class="btn btn-danger btn-sm" type="button" @click="handleBatchDelete">
-            <Icon name="trash" :size="14" />
-            <span>批量删除</span>
-          </button>
-        </div>
+      <div v-if="canWrite" class="row-actions" @click.stop>
+        <button
+          v-if="!photo.cover && photo.status === 'READY'"
+          class="row-action-btn"
+          type="button"
+          title="设为封面"
+          @click="emit('set-cover', photo)"
+        >
+          <Icon name="star" :size="14" />
+        </button>
+        <button
+          class="row-action-btn"
+          type="button"
+          title="前移"
+          :disabled="!sortable || index === 0"
+          @click="emit('move-photo', { id: photo.id, direction: 'up' })"
+        >
+          <Icon name="arrow-up" :size="14" />
+        </button>
+        <button
+          class="row-action-btn"
+          type="button"
+          title="后移"
+          :disabled="!sortable || index === photos.length - 1"
+          @click="emit('move-photo', { id: photo.id, direction: 'down' })"
+        >
+          <Icon name="arrow-down" :size="14" />
+        </button>
+        <button class="row-action-btn is-danger" type="button" title="删除" @click="emit('delete', photo)">
+          <Icon name="trash" :size="14" />
+        </button>
       </div>
-    </Transition>
+    </div>
   </div>
 </template>
 
 <style scoped>
-.photo-list-container {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  position: relative;
-}
-
-.photo-filter-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 4px 0;
-}
-
-.filter-pills-group {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.category-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border-radius: 9999px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  background: rgba(241, 245, 249, 0.8);
-  border: 1px solid rgba(226, 232, 240, 0.8);
-  cursor: pointer;
-  transition: background-color .18s, border-color .18s, color .18s;
-}
-
-.category-pill:hover {
-  color: var(--text-primary);
-  background: var(--bg-surface);
-}
-
-.category-pill.active {
-  color: var(--brand-deep);
-  background: var(--bg-surface);
-  border-color: var(--mint-soft);
-  box-shadow: 0 2px 8px var(--mint-soft);
-}
-
-.count-tag {
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 9999px;
-  background: rgba(148, 163, 184, 0.16);
-  font-weight: 700;
-}
-
-.count-tag.is-ready {
-  background: var(--mint-soft);
-  color: var(--brand-deep);
-}
-
-.count-tag.is-processing {
-  background: rgba(245, 158, 11, 0.15);
-  color: #d97706;
-}
-
-.count-tag.is-failed {
-  background: rgba(239, 68, 68, 0.15);
-  color: #dc2626;
-}
-
-.batch-trigger-tools {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.btn-retry-tool {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #b45309;
-  background: #fef3c7;
-  border: 1px solid #fde68a;
-  cursor: pointer;
-  transition: background-color .18s, border-color .18s, color .18s;
-}
-
-.btn-retry-tool:hover {
-  background: #fde68a;
-}
-
-.select-all-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  background: var(--bg-app);
-  border: 1px solid var(--border-strong);
-  cursor: pointer;
-}
-
-.select-all-btn:hover {
-  background: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.photo-search-input {
-  width: 200px;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: 8px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-surface);
-  color: var(--text-primary);
-  font-size: 12.5px;
-}
-
-.photo-search-input:focus {
-  outline: none;
-  border-color: var(--mint-soft);
-  box-shadow: 0 0 0 3px var(--mint-soft);
-}
-
-.list-empty-panel {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 28px 16px;
-  border: 1px dashed rgba(226, 232, 240, 0.9);
-  border-radius: 12px;
-}
-
-.clear-filter-btn {
-  margin-top: 4px;
-  color: var(--brand-deep);
-  border: 1px solid var(--mint-soft);
-  background: var(--bg-surface);
-}
-
-.drag-hint {
-  margin: 0;
-  font-size: 12px;
-  color: var(--text-tertiary);
-}
-
 .photo-rows {
   display: flex;
   flex-direction: column;
@@ -529,8 +240,9 @@ defineExpose({ clearSelection })
 }
 
 .photo-list-row.is-selected {
-  border-color: var(--mint-soft);
-  background: rgba(236, 253, 245, 0.6);
+  border-color: #79947c;
+  background: #edf3e9;
+  box-shadow: inset 3px 0 #45664a;
 }
 
 .photo-list-row.sortable-ghost {
@@ -603,12 +315,6 @@ defineExpose({ clearSelection })
   border-radius: 8px;
   flex-shrink: 0;
   background: var(--bg-app);
-}
-
-.row-thumb-empty {
-  display: grid;
-  place-items: center;
-  color: #cbd5e1;
 }
 
 .row-main {
@@ -742,104 +448,6 @@ defineExpose({ clearSelection })
   color: #dc2626;
 }
 
-.list-filtered-empty {
-  margin: 0;
-  padding: 0;
-  text-align: center;
-  font-size: 13px;
-  color: var(--text-tertiary);
-}
-
-.list-filtered-empty-sub {
-  margin: 0;
-  font-size: 12px;
-  color: #cbd5e1;
-}
-
-.floating-batch-bar {
-  position: fixed;
-  bottom: 28px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 500;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  padding: 10px 20px;
-  background: var(--text-primary);
-  color: var(--bg-surface);
-  border-radius: 9999px;
-  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.35);
-}
-
-.batch-count-info {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.batch-selected-badge {
-  background: var(--brand-accent);
-  color: var(--bg-surface);
-  font-size: 12px;
-  font-weight: 750;
-  padding: 2px 8px;
-  border-radius: 9999px;
-}
-
-.batch-actions-btns {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.btn-batch-cancel {
-  padding: 6px 12px;
-  border-radius: 9999px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #cbd5e1;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  cursor: pointer;
-}
-
-.btn-batch-cancel:hover {
-  background: rgba(255, 255, 255, 0.2);
-  color: var(--bg-surface);
-}
-
-.btn-danger {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border-radius: 9999px;
-  font-size: 12.5px;
-  font-weight: 600;
-  background: #ef4444;
-  color: var(--bg-surface);
-  border: none;
-  cursor: pointer;
-}
-
-.btn-danger:hover {
-  background: #dc2626;
-}
-
-.slide-up-enter-active,
-.slide-up-leave-active {
-  transition: background-color .18s, border-color .18s, color .18s;
-}
-
-.slide-up-enter-from,
-.slide-up-leave-to {
-  opacity: 0;
-  transform: translate(-50%, 20px);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .photo-list-row,
   .row-action-btn,
@@ -875,5 +483,3 @@ defineExpose({ clearSelection })
   }
 }
 </style>
-
-<style scoped src="../../styles/photo-curation.css"></style>

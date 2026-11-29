@@ -198,9 +198,6 @@
 .photo-panel :deep(.empty-photos-panel .upload-tile) { min-height: clamp(210px, 29vw, 340px); background: #f3f5ee; border-color: #9fad9a; }
 .photo-panel :deep(.upload-tile:not(.is-compact) strong) { font-size: 1.0625rem; }
 .photo-panel :deep(.upload-instruction), .photo-panel :deep(.upload-tile:not(.is-compact) small) { font-size: .875rem; }
-.list-dropzone { margin-bottom: 16px; min-height: 164px; }
-.list-empty { color: #526658; }
-
 .workspace-disclosures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px; margin-bottom: 16px; }
 .workspace-disclosures:has(> [open]) { grid-template-columns: 1fr; }
 .workspace-disclosure { min-width: 0; border: 1px solid #d8dfd3; border-radius: 8px; background: #fffefa; }

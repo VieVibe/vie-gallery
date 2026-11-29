@@ -169,9 +169,11 @@ test('the cover is visible while the first photo page and scene config are pendi
       return img?.complete && img.naturalWidth > 0 ? new URL(img.currentSrc).pathname : null
     }), { timeout: 5000 }).toBe('/fixtures/photo-4-small.svg')
     await expect(page.getByRole('button', { name: '开始浏览' })).toBeDisabled()
+    await expect(page.getByRole('status').filter({ hasText: '正在加载照片' })).toBeVisible({ timeout: 1500 })
     const firstCover = await cover.elementHandle()
     releaseDetails()
     await expect(page.getByRole('button', { name: '开始浏览' })).toBeEnabled()
+    await expect(page.getByRole('status').filter({ hasText: '正在加载照片' })).toHaveCount(0)
     expect(await cover.evaluate((image, original) => image === original, firstCover)).toBe(true)
     const photo = page.getByRole('button', { name: '查看照片 1：岸边' })
     await expect(photo.locator('img')).toHaveAttribute('src', '/fixtures/photo-0-small.svg')
@@ -179,6 +181,44 @@ test('the cover is visible while the first photo page and scene config are pendi
     await expect(page.getByRole('dialog').locator('.main-image')).toHaveAttribute('src', '/fixtures/photo-0.svg')
   } finally {
     releaseDetails()
+  }
+})
+
+test('a tall album cover keeps the first action in view on a short phone', async ({ page }) => {
+  await mockGallery(page, { defaultView: true })
+  await page.setViewportSize({ width: 320, height: 568 })
+  await page.route('**/api/public/g/effects-fixture', route => route.fulfill({ json: {
+    slug: 'effects-fixture', title: '从清晨的林间薄雾走到海边等落日与晚潮', visibility: 'PUBLIC', accessState: 'READY', photoCount: 12,
+    cover: { url: '/fixtures/photo-0.svg', width: 500, height: 1000 }
+  } }))
+  await page.goto('/g/effects-fixture')
+  const cover = page.locator('.album-cover img')
+  const start = page.getByRole('button', { name: '开始浏览' })
+  await expect(start).toBeEnabled()
+  await expect(cover).toHaveCSS('object-fit', 'contain')
+  const bounds = (await start.boundingBox())!
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(568)
+})
+
+test('albums without a dedicated cover show useful feedback while waiting for the first photos', async ({ page }) => {
+  await mockGallery(page, { defaultView: true })
+  let releasePhotos!: () => void
+  const pending = new Promise<void>(resolve => { releasePhotos = resolve })
+  await page.route('**/api/public/g/effects-fixture/photos?**', async route => {
+    await pending
+    await route.fallback()
+  })
+
+  try {
+    await page.goto('/g/effects-fixture', { waitUntil: 'domcontentloaded' })
+    await expect(page.getByRole('heading', { name: 'Effects fixture' })).toBeVisible({ timeout: 3000 })
+    await expect(page.getByRole('status').filter({ hasText: '正在加载照片' })).toBeVisible()
+    await expect(page.getByText('封面暂不可用')).toHaveCount(0)
+    releasePhotos()
+    await expect(page.getByRole('button', { name: '开始浏览' })).toBeEnabled()
+    await expect(page.locator('.album-cover img')).toHaveAttribute('src', '/fixtures/photo-0.svg')
+  } finally {
+    releasePhotos()
   }
 })
 
@@ -270,17 +310,18 @@ test('the thumbnail index fits a phone, keeps reading order and focuses newly lo
 })
 
 test('returning from spatial viewing restores the album layout and reading position', async ({ page }) => {
-  await mockGallery(page, { defaultView: true })
+  await mockGallery(page, { defaultView: true, count: 24 })
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.goto('/g/effects-fixture')
   await page.getByRole('button', { name: '查看全部' }).click()
+  const indexStart = await page.evaluate(() => scrollY)
   const thumbnailLayout = page.getByRole('button', { name: '缩略图', exact: true })
   await thumbnailLayout.click()
-  const photo = page.getByRole('button', { name: '查看照片 12：Sample 12' })
+  const photo = page.getByRole('button', { name: '查看照片 24：Sample 24' })
   await photo.scrollIntoViewIfNeeded()
   const position = await page.evaluate(() => scrollY)
-  expect(position).toBeGreaterThan(600)
+  expect(position).toBeGreaterThan(indexStart)
 
   const enter = page.getByRole('button', { name: '空间漫游', exact: true })
   const bounds = (await enter.boundingBox())!

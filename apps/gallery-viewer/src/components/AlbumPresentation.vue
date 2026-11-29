@@ -23,6 +23,10 @@ const emit = defineEmits<{
 
 const title = computed(() => props.gallery?.title?.trim() || '照片相册')
 const cover = computed(() => props.gallery?.cover)
+const coverRatio = computed(() => {
+  const dimensions = cover.value ?? props.photos[0]
+  return albumAspectRatio(dimensions?.width, dimensions?.height)
+})
 const coverDisplayUrl = computed(() => cover.value?.displayUrl ? galleryMediaUrl(cover.value.displayUrl) : null)
 const coverPreviewUrl = computed(() => cover.value?.previewUrl ? galleryMediaUrl(cover.value.previewUrl) : null)
 const responsiveCover = computed(() => {
@@ -35,7 +39,7 @@ const responsiveCover = computed(() => {
     src: display,
     preview,
     srcset: [preview + ' ' + previewWidth + 'w', display + ' ' + displayWidth + 'w'].join(', '),
-    sizes: `min(calc(100vw - 64px), calc(clamp(260px, 52svh, 580px) * ${coverRatio.value}))`
+    sizes: `(min-width: 860px) min(calc(62vw - 56px), 1000px, calc(clamp(220px, 50svh, 540px) * ${coverRatio.value})), min(calc(100vw - 52px), calc(clamp(180px, 38svh, 380px) * ${coverRatio.value}))`
   }
 })
 const coverSources = computed(() => {
@@ -43,10 +47,7 @@ const coverSources = computed(() => {
   return [coverDisplayUrl.value, coverPreviewUrl.value, cover.value?.url ? galleryMediaUrl(cover.value.url) : null,
     first?.previewUrl, first?.mediumUrl, first?.thumbnailUrl, first?.textureUrl]
 })
-const coverRatio = computed(() => {
-  const dimensions = cover.value ?? props.photos[0]
-  return albumAspectRatio(dimensions?.width, dimensions?.height)
-})
+const photosPending = computed(() => !props.photos.length && props.total > 0)
 const titleHeading = ref<HTMLElement | null>(null)
 const photoHeading = ref<HTMLElement | null>(null)
 
@@ -86,6 +87,7 @@ watch(() => props.photos.length, async (count, firstNew) => {
       <figure class="album-cover" :style="{ '--cover-ratio': coverRatio }">
         <div class="album-print">
           <AlbumImage
+            v-if="!photosPending || coverSources.some(Boolean)"
             :sources="coverSources"
             :alt="`${title}的封面`"
             :responsive="responsiveCover"
@@ -98,7 +100,10 @@ watch(() => props.photos.length, async (count, firstNew) => {
       <div class="album-intro">
         <div class="album-title-block">
           <h1 id="album-title" ref="titleHeading" tabindex="-1">{{ title }}</h1>
-          <p class="album-count">{{ total }} 张照片</p>
+          <div class="album-meta">
+            <p class="album-count">{{ total }} 张照片</p>
+            <span class="album-progress" role="status">{{ photosPending ? '正在加载照片…' : '' }}</span>
+          </div>
         </div>
         <div class="album-actions">
           <button class="album-start" type="button" :disabled="!photos.length" @click="emit('start')">
@@ -111,7 +116,7 @@ watch(() => props.photos.length, async (count, firstNew) => {
       </div>
     </section>
 
-    <section v-if="photos.length" id="album-photos" class="album-photos" aria-labelledby="album-photos-title">
+    <section v-if="photos.length" id="album-photos" class="album-photos" aria-labelledby="album-photos-title" :aria-busy="loadingMore">
       <header class="album-photos-heading">
         <h2 id="album-photos-title" ref="photoHeading" tabindex="-1">全部照片</h2>
         <div v-if="total > 1" class="album-layout" role="group" aria-label="照片排列方式" :class="{ compact }">
@@ -143,38 +148,45 @@ watch(() => props.photos.length, async (count, firstNew) => {
   margin-inline: auto;
   padding: clamp(14px, 2.1vw, 32px) clamp(16px, 3.4vw, 56px) 24px;
 }
+.album-opening {
+  display: grid;
+  align-items: center;
+  gap: clamp(18px, 3.4vw, 56px);
+  padding-bottom: clamp(22px, 4vw, 60px);
+  border-bottom: 1px solid #bdc8b9;
+}
 .album-cover {
-  --print-height: clamp(260px, 52svh, 580px);
+  --print-height: clamp(180px, 38svh, 380px);
   display: grid;
   place-items: center;
-  padding: clamp(18px, 3vw, 46px);
-  background: linear-gradient(105deg, #e4e8df, #d4dcd1 66%, #cbd5c9);
+  padding: 10px;
+  background: #e7ebe2;
+  box-shadow: inset 0 0 0 1px #d4ded0;
 }
 .album-print {
   position: relative;
   width: min(100%, calc(var(--print-height) * var(--cover-ratio)));
   aspect-ratio: var(--cover-ratio);
-  background: #e5e8df;
-  box-shadow: 0 1px 3px #26332926, 0 8px 17px -7px #24352754;
+  background: #dce4d9;
+  box-shadow: 0 1px 3px #26332926, 0 8px 20px -12px #24352765;
 }
 .album-intro {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  padding: clamp(20px, 2.8vw, 40px) 0;
-  border-bottom: 1px solid #bdc8b9;
+  display: grid;
+  gap: clamp(16px, 2vw, 30px);
+  min-width: 0;
 }
-.album-title-block { min-width: 0; }
 .album-intro h1 {
   color: #20392a;
-  font: 500 clamp(2.35rem, 4.5vw, 4.6rem)/1.15 var(--font-serif);
-  letter-spacing: -.045em;
+  font: 500 clamp(2.05rem, 4.25vw, 4.35rem)/1.14 var(--font-serif);
+  letter-spacing: -.035em;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-.album-count { margin-top: 10px; color: #526354; font-size: .875rem; font-variant-numeric: tabular-nums; }
-.album-actions { display: flex; flex-shrink: 0; align-items: center; gap: 10px; }
+.album-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; color: #526354; font-size: .875rem; }
+.album-count { font-variant-numeric: tabular-nums; }
+.album-progress { color: #365946; }
+.album-progress:empty { display: none; }
+.album-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .album-start, .album-index-link, .album-more, .album-footer button {
   display: inline-flex;
   align-items: center;
@@ -184,14 +196,14 @@ watch(() => props.photos.length, async (count, firstNew) => {
   font-size: .875rem;
   font-weight: 550;
 }
-.album-start { padding: 0 19px; border-radius: 100px; color: #fffefa; background: #254d38; }
+.album-start { padding: 0 18px; border-radius: 8px; color: #fffefa; background: #254d38; }
 .album-start:disabled { opacity: .58; }
 .album-start:hover:enabled { background: #193927; }
 .album-start svg { transition: transform .22s var(--ease-smooth); }
 .album-start:hover:enabled svg { transform: translateX(3px); }
-.album-index-link { padding: 0 16px; border: 1px solid #b7c3b5; border-radius: 100px; color: #344e3c; }
+.album-index-link { padding: 0 13px; border: 1px solid #b7c3b5; border-radius: 8px; color: #344e3c; }
 .album-index-link:hover, .album-more:hover:not([aria-disabled='true']) { background: #e4ebe1; }
-.album-photos { margin-top: clamp(36px, 5vw, 76px); }
+.album-photos { margin-top: clamp(26px, 3.6vw, 54px); }
 .album-photos-heading {
   display: flex;
   align-items: center;
@@ -250,12 +262,14 @@ watch(() => props.photos.length, async (count, firstNew) => {
 }
 .album-footer button { color: #314b39; }
 .album-footer button svg { transform: rotate(90deg); }
-@media (max-width: 680px) {
-  .album-intro { display: grid; gap: 18px; }
-  .album-cover { padding: 15px; }
-  .album-actions { gap: 8px; }
-  .album-layout button { padding: 0 9px; }
+@media (min-width: 860px) {
+  .album-opening { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .album-cover {
+    --print-height: clamp(220px, 50svh, 540px);
+    padding: clamp(16px, 2vw, 32px);
+  }
 }
+@media (max-width: 680px) { .album-layout button { padding: 0 9px; } }
 @media (prefers-reduced-motion: reduce) {
   .album-layout::before, .album-start svg { transition: none; }
   .album-start:hover:enabled svg { transform: none; }

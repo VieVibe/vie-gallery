@@ -12,7 +12,7 @@ async function mockWorkspace(page: Page, beforeOpen?: (page: Page) => Promise<vo
     ...Array.from({ length: extraPhotos }, (_, i) => ({
       id: `extra-${i}`, title: `作品 ${i + 5}`, status: 'READY', thumbnailUrl: portrait
     }))
-  ].map((photo, index) => ({ ...photo, galleryId, sortOrder: index, cover: false, width: 800, height: 2400, byteSize: 204800 }))
+  ].map((photo, index) => ({ ...photo, galleryId, sortOrder: index, cover: index === 0, width: 800, height: 2400, byteSize: 204800 }))
   const orders: string[][] = []
   await page.route('**/unavailable-photo.png', route => route.fulfill({ status: 404, body: '' }))
   await page.route('**/api/**', async route => {
@@ -106,6 +106,55 @@ test('a failed thumbnail has a fallback in both editing views', async ({ page })
   const row = page.locator('.photo-list-row').filter({ hasText: '暂时失联的作品' })
   await expect(row.getByTitle('缩略图不可用')).toBeVisible()
   await expect(row.locator('img')).toHaveCount(0)
+})
+
+test('switching layouts preserves the search, status filter and selected photo', async ({ page }) => {
+  await mockWorkspace(page)
+  const ready = page.getByRole('button', { name: /^已就绪/ })
+  const search = page.getByRole('searchbox', { name: '搜索照片标题' })
+  await ready.click()
+  await search.fill('张作品')
+  await page.locator('.photo-card').first().getByRole('button', { name: '选中照片' }).click()
+
+  await page.getByRole('button', { name: '列表视图' }).click()
+  await expect(search).toHaveValue('张作品')
+  await expect(ready).toHaveAttribute('aria-pressed', 'true')
+  const rows = page.locator('.photo-list-row')
+  await expect(rows).toHaveCount(2)
+  await expect(rows.filter({ hasText: '第一张作品' }).getByRole('button', { name: '取消选择' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.batch-selected-badge')).toHaveText('1')
+
+  await page.keyboard.press('g')
+  await expect(page.locator('.photo-card')).toHaveCount(2)
+  await expect(page.locator('.batch-selected-badge')).toHaveText('1')
+})
+
+test('filtered photo previews follow the results and the cover opens the full album', async ({ page }) => {
+  await mockWorkspace(page)
+  await page.getByRole('button', { name: /^已就绪/ }).click()
+  await page.locator('.photo-card').filter({ hasText: '第二张作品' }).click()
+  const dialog = page.getByRole('dialog', { name: '照片大图', exact: true })
+  await expect(dialog.locator('.index-total')).toHaveText('3')
+  await expect(dialog.getByRole('button', { name: '后移', exact: true })).toBeHidden()
+  await page.keyboard.press('ArrowRight')
+  await expect(dialog.locator('.photo-title')).toContainText('暂时失联的作品')
+  await expect(dialog.getByRole('button', { name: '下一张', exact: true })).toBeDisabled()
+  await page.keyboard.press('Escape')
+
+  await page.getByRole('button', { name: '查看相册封面' }).click()
+  await expect(dialog.locator('.photo-title')).toContainText('第一张作品')
+  await expect(dialog.locator('.index-total')).toHaveText('4')
+  await expect(dialog.getByRole('button', { name: '后移', exact: true })).toBeVisible()
+})
+
+test('clearing an empty photo search returns keyboard focus to the search field', async ({ page }) => {
+  await mockWorkspace(page)
+  const search = page.getByRole('searchbox', { name: '搜索照片标题' })
+  await search.fill('不存在的标题')
+  await expect(page.getByRole('heading', { name: '没有符合筛选条件的照片' })).toBeVisible()
+  await page.getByRole('button', { name: '清除筛选', exact: true }).click()
+  await expect(search).toBeFocused()
+  await expect(page.locator('.photo-card')).toHaveCount(4)
 })
 
 test('keyboard help traps focus, pauses workspace shortcuts and restores the trigger', async ({ page }) => {
