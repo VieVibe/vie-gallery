@@ -163,7 +163,7 @@ cd ../..
 bash test-mcp-flow.sh
 ```
 
-当前 M6/M6.5 和 M7.1/M7.2 的真实环境证据已记录；M7.3/M7.4/M7.5、完整集成测试、密码重置和备份恢复仍是个人相册 V1 上线前工作，详见 [`docs/personal-album-v1-plan.md`](docs/personal-album-v1-plan.md)。
+V1 Ready 与 M7.5 综合回归已完成；M7.3 性能与兼容仍有后续工作，M7.4 CDN 与社交预览尚未完成。阶段证据与剩余事项见 [`docs/v1-ready-signoff.md`](docs/v1-ready-signoff.md) 和 [`docs/personal-album-v1-next-tasks.md`](docs/personal-album-v1-next-tasks.md)。
 
 ## 文档入口
 

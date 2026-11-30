@@ -1,4 +1,5 @@
 import type { PhotoChoreography } from '@vie/gallery-contracts'
+import { ensembleCycle, ensemblePose, isEnsemblePreset } from './photoEnsemble'
 import { CatmullRomCurve3, MathUtils, Vector3 } from 'three'
 import { collectionChapter } from './collectionLayout'
 
@@ -209,14 +210,16 @@ function dragon(index: number, count: number, time: number, compact: boolean) {
 }
 
 export function choreographyHold(preset: PhotoChoreography) {
+  if (isEnsemblePreset(preset)) return ensembleCycle
   return preset === 'dragon' ? DRAGON_LAP : DURATION[preset] + HOLD_TIME
 }
 
 export function choreographyCycle(preset: PhotoChoreography) {
-  return choreographyHold(preset) + (preset === 'dragon' ? 0 : RETURN_TIME)
+  return choreographyHold(preset) + (preset === 'dragon' || isEnsemblePreset(preset) ? 0 : RETURN_TIME)
 }
 
 export function choreographyPose(preset: PhotoChoreography, index: number, count: number, time: number, compact: boolean, reduced: boolean) {
+  if (isEnsemblePreset(preset)) return ensemblePose(preset, index, count, time, compact, reduced)
   if (count === 1) return pose(0, 0, 0, 0, 0, 0, 4.8)
   if (preset === 'dragon') return dragon(index, count, reduced ? 0 : time, compact)
   const progress = Math.min(1, time / DURATION[preset])

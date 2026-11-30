@@ -39,7 +39,7 @@ const responsiveCover = computed(() => {
     src: display,
     preview,
     srcset: [preview + ' ' + previewWidth + 'w', display + ' ' + displayWidth + 'w'].join(', '),
-    sizes: `(min-width: 860px) min(calc(62vw - 56px), 1000px, calc(clamp(220px, 50svh, 540px) * ${coverRatio.value})), min(calc(100vw - 52px), calc(clamp(180px, 38svh, 380px) * ${coverRatio.value}))`
+    sizes: `(min-width: 860px) min(calc(100vw - 112px), calc(clamp(360px, 64svh, 680px) * ${coverRatio.value})), min(calc(100vw - 52px), calc(clamp(180px, 38svh, 380px) * ${coverRatio.value}))`
   }
 })
 const coverSources = computed(() => {
@@ -83,7 +83,7 @@ watch(() => props.photos.length, async (count, firstNew) => {
 
 <template>
   <main class="album-main">
-    <section class="album-opening" aria-labelledby="album-title">
+    <section class="album-opening" :class="{ 'long-title': title.length > 24 }" aria-labelledby="album-title">
       <figure class="album-cover" :style="{ '--cover-ratio': coverRatio }">
         <div class="album-print">
           <AlbumImage
@@ -263,11 +263,38 @@ watch(() => props.photos.length, async (count, firstNew) => {
 .album-footer button { color: #314b39; }
 .album-footer button svg { transform: rotate(90deg); }
 @media (min-width: 860px) {
-  .album-opening { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  .album-opening { position: relative; display: block; }
   .album-cover {
-    --print-height: clamp(220px, 50svh, 540px);
-    padding: clamp(16px, 2vw, 32px);
+    --print-height: clamp(360px, 64svh, 680px);
+    min-height: var(--print-height);
+    padding: 0;
+    background: #dce8dd;
   }
+  .album-print { box-shadow: none; }
+  .album-intro {
+    position: absolute;
+    left: 0;
+    bottom: clamp(22px, 4vw, 60px);
+    width: fit-content;
+    min-width: min(100%, 320px);
+    max-width: min(100%, 720px);
+    padding: clamp(26px, 4vw, 58px);
+    background: rgb(16, 45, 36);
+    border-radius: 0 14px 0 0;
+  }
+  .album-intro h1, .album-intro .album-meta, .album-intro .album-progress { color: #fffefa; }
+  .album-index-link { color: #fffefa; border-color: #f3f8edaa; }
+  .album-index-link:hover { color: #193c29; }
+  .album-opening.long-title .album-intro { position: static; width: 100%; max-width: none; padding: 28px 0 0; background: transparent; }
+  .album-opening.long-title .album-intro h1 { color: #20392a; }
+  .album-opening.long-title .album-intro :is(.album-meta, .album-progress) { color: #526354; }
+  .album-opening.long-title .album-index-link { color: #344e3c; border-color: #b7c3b5; }
+}
+@media (min-width: 860px) and (max-height: 560px) {
+  .album-opening .album-intro { position: static; width: 100%; max-width: none; padding: 28px 0 0; background: transparent; }
+  .album-opening .album-intro h1 { color: #20392a; }
+  .album-opening .album-intro :is(.album-meta, .album-progress) { color: #526354; }
+  .album-opening .album-index-link { color: #344e3c; border-color: #b7c3b5; }
 }
 @media (max-width: 680px) { .album-layout button { padding: 0 9px; } }
 @media (prefers-reduced-motion: reduce) {

@@ -368,3 +368,153 @@ test('the dragon reuses its spine while stationary and refreshes it after resume
   assert.ok(positions.version > still)
   stage.uninstall()
 })
+
+for (const arrangement of ['river-flow', 'nebula-flow']) {
+  test(`${arrangement} visits bounded groups without dropping photos and pauses without movement`, () => {
+    const { photos, context, stage } = fixture(390, 844, 53, false, arrangement)
+    assert.equal(photos.filter(photo => photo.visible).length, 24)
+    let active = 0
+    context.on('stage:change', ({ index }: { index: number }) => { active = index })
+    for (let frame = 0; frame < 850; frame++) stage.update(.05)
+    assert.equal(active, 24)
+    assert.equal(photos.filter(photo => photo.visible).length, 24)
+    context.emit('stage:autoplay', false)
+    const paused = photos.map(photo => photo.position.toArray())
+    for (let frame = 0; frame < 20; frame++) stage.update(.05)
+    assert.deepEqual(photos.map(photo => photo.position.toArray()), paused)
+    context.emit('stage:autoplay', true)
+    for (let frame = 0; frame < 810; frame++) stage.update(.05)
+    assert.equal(active, 48)
+    assert.equal(photos.filter(photo => photo.visible).length, 5)
+    stage.uninstall()
+  })
+  test(`${arrangement} waits for an incomplete next page before advancing`, () => {
+    const { photos, context, stage } = fixture(1440, 900, 50, false, arrangement, { hasMore: 'true', photoTotal: '53' })
+    let active = 0, requested = 0
+    context.on('stage:change', ({ index }: { index: number }) => { active = index })
+    context.on('stage:load-more', () => { requested++ })
+    for (let frame = 0; frame < 1750; frame++) stage.update(.05)
+    assert.equal(active, 24)
+    assert.ok(requested > 0)
+    const more = fixture(1440, 900, 53, false, arrangement)
+    photos.push(...more.photos.slice(50))
+    delete (context.renderer.domElement as HTMLCanvasElement).dataset.hasMore
+    context.emit('photos:loaded', photos)
+    for (let frame = 0; frame < 30; frame++) stage.update(.05)
+    assert.equal(active, 48)
+    assert.equal(photos.filter(photo => photo.visible).length, 5)
+    stage.uninstall()
+    more.stage.uninstall()
+  })
+}
+
+for (const arrangement of ['river-flow', 'nebula-flow']) {
+  test(`${arrangement} keeps the reduced-motion group in the viewport`, () => {
+    for (const [width, height] of [[390, 844], [1440, 900]]) {
+      const { photos, context, stage } = fixture(width!, height!, 24, true, arrangement)
+      assert.ok(photos.every(photo => fullyInFrame(photo, context.camera)), `${width}x${height}`)
+      const before = photos.map(photo => photo.position.toArray())
+      for (let i = 0; i < 40; i++) stage.update(.05)
+      assert.deepEqual(photos.map(photo => photo.position.toArray()), before)
+      stage.uninstall()
+    }
+  })
+  test(`${arrangement} waits when the next page total is unknown`, () => {
+    const { photos, context, stage } = fixture(1440, 900, 24, false, arrangement, { hasMore: 'true' })
+    let requested = 0
+    context.on('stage:load-more', () => { requested++ })
+    for (let i = 0; i < 850; i++) stage.update(.05)
+    const waiting = photos.map(photo => photo.position.toArray())
+    for (let i = 0; i < 100; i++) stage.update(.05)
+    assert.deepEqual(photos.map(photo => photo.position.toArray()), waiting)
+    assert.ok(requested > 0)
+    assert.ok(photos.every(photo => photo.visible))
+    stage.uninstall()
+  })
+}
+
+for (const arrangement of ['river-flow', 'nebula-flow']) {
+  test(`${arrangement} does not advance to a partially loaded group with unknown total`, () => {
+    const { context, stage } = fixture(1440, 900, 25, false, arrangement, { hasMore: 'true' })
+    let active = 0
+    context.on('stage:change', ({ index }: { index: number }) => { active = index })
+    for (let i = 0; i < 900; i++) stage.update(.05)
+    assert.equal(active, 0)
+    stage.uninstall()
+  })
+}
+
+for (const arrangement of ['river-flow', 'nebula-flow']) {
+  test(`${arrangement} allows dragging the viewpoint without navigating photos`, () => {
+    const { context, stage } = fixture(1440, 900, 24, false, arrangement)
+    const canvas = context.renderer.domElement
+    Object.assign(canvas, { setPointerCapture: () => {}, hasPointerCapture: () => true, releasePointerCapture: () => {} })
+    const input = (type: string, props: Record<string, unknown>) => Object.assign(new Event(type), props)
+    const original = context.camera.position.clone()
+    canvas.dispatchEvent(input('pointerdown', { button: 0, isPrimary: true, pointerId: 1, clientX: 100, clientY: 100 }))
+    canvas.dispatchEvent(input('pointermove', { pointerId: 1, clientX: 175, clientY: 120 }))
+    for (let frame = 0; frame < 30; frame++) stage.update(.05)
+    assert.ok(context.camera.position.distanceTo(original) > 1)
+    canvas.dispatchEvent(input('pointerup', { pointerId: 1 }))
+    stage.uninstall()
+  })
+}
+
+for (const arrangement of ['river-flow', 'nebula-flow']) {
+  test(`${arrangement} does not leave a final single photo stationary for a full 40 seconds`, () => {
+    const { context, stage } = fixture(1440, 900, 25, false, arrangement)
+    let active = 0
+    context.on('stage:change', ({ index }: { index: number }) => { active = index })
+    for (let i = 0; i < 850; i++) stage.update(.05)
+    assert.equal(active, 24)
+    for (let i = 0; i < 130; i++) stage.update(.05)
+    assert.equal(active, 0)
+    stage.uninstall()
+  })
+}
+
+for (const arrangement of ['river-flow', 'nebula-flow']) {
+  test(`${arrangement} crossfades chapters instead of abruptly replacing the whole group`, () => {
+    const { photos, context, stage } = fixture(1440, 900, 48, false, arrangement)
+    let active = 0
+    context.on('stage:change', ({ index }: { index: number }) => { active = index })
+    for (let i = 0; i < 900 && active === 0; i++) stage.update(.05)
+    assert.equal(active, 24)
+    assert.ok(photos.slice(0, 24).every(photo => photo.visible))
+    assert.ok(photos.slice(24).every(photo => photo.visible))
+    const oldOpacity = (photos[0]!.material as THREE.MeshStandardMaterial).opacity
+    const newOpacity = (photos[24]!.material as THREE.MeshStandardMaterial).opacity
+    assert.ok(oldOpacity > newOpacity)
+    for (let i = 0; i < 40; i++) stage.update(.05)
+    assert.ok(photos.slice(0, 24).every(photo => !photo.visible))
+    assert.ok(photos.slice(24).every(photo => photo.visible && (photo.material as THREE.MeshStandardMaterial).opacity === 1))
+    stage.uninstall()
+  })
+}
+
+test('switching to reduced motion during a group transition restores opaque materials', () => {
+  const { photos, context, stage } = fixture(1440, 900, 48, false, 'river-flow')
+  let active = 0
+  context.on('stage:change', ({ index }: { index: number }) => { active = index })
+  for (let i = 0; i < 900 && active === 0; i++) stage.update(.05)
+  context.reducedMotion = () => true
+  stage.update(.05)
+  assert.ok(photos.slice(0, 24).every(photo => !photo.visible))
+  assert.ok(photos.every(photo => {
+    const material = photo.material as THREE.MeshStandardMaterial
+    return material.opacity === 1 && !material.transparent && material.depthWrite
+  }))
+  stage.uninstall()
+})
+
+test('uninstall during a group transition restores all photo materials', () => {
+  const { photos, context, stage } = fixture(1440, 900, 48, false, 'river-flow')
+  let active = 0
+  context.on('stage:change', ({ index }: { index: number }) => { active = index })
+  for (let i = 0; i < 900 && active === 0; i++) stage.update(.05)
+  stage.uninstall()
+  assert.ok(photos.every(photo => {
+    const material = photo.material as THREE.MeshStandardMaterial
+    return material.opacity === 1 && !material.transparent && material.depthWrite
+  }))
+})

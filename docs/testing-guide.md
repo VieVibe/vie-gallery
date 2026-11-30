@@ -77,7 +77,7 @@ docker compose -f infra/docker-compose.yml down
 
 ### CI 质量门禁
 
-GitHub Actions workflow（`.github/workflows/quality.yml`）已配置，但**暂不绑定 push/PR 自动触发**（尚无生产服务器与域名）。需要时在仓库 **Actions → Quality → Run workflow** 手动执行。
+GitHub Actions workflow（`.github/workflows/quality.yml`）目前仅支持手动触发，不会自动阻断推送或生产部署。需要时在仓库 **Actions → Quality → Run workflow** 手动执行，并在推送生产相关更改前运行相应本地检查。
 
 日常开发在本地跑：
 

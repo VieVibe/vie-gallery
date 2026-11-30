@@ -200,6 +200,20 @@ onMounted(load)
     rotate(calc(var(--orbit-y) * 13deg));
 }
 
+
+.river-flow .style-miniature { background: radial-gradient(ellipse at 50% 35%, #f8fcf6, #cde5d8); }
+.river-flow .mini-photo {
+  width: 29px; height: 20px;
+  transform: translate(calc(-50% + var(--col) * var(--tile-step)), calc(-50% + var(--row) * 32px + var(--orbit-y) * 13px))
+    translateZ(calc(var(--orbit-x) * 25px)) rotate(calc(var(--orbit-y) * 11deg));
+}
+.nebula-flow .style-miniature { background: radial-gradient(ellipse at 50% 35%, #f8fcf8, #cbdedc); }
+.nebula-flow .mini-photo {
+  width: 28px; height: 20px;
+  transform: translate(calc(-50% + var(--orbit-x) * var(--orbit-radius) * .8), calc(-50% + var(--orbit-y) * 42px))
+    translateZ(calc(var(--orbit-y) * 30px)) rotate(calc(var(--orbit-x) * 13deg));
+}
+
 .style-name {
   display:flex;
   align-items:center;

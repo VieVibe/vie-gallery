@@ -192,6 +192,7 @@ const showPhotoDetails = computed(() => (stageActive.value && !theatre.value.act
 const sceneConfig = computed(() => viewer.viewerConfig.value)
 const collectionPreset = computed(() => sceneConfig.value ? resolveSpatialPreset(sceneConfig.value) : 'tide')
 const photoChoreography = computed(() => isPhotoChoreography(collectionPreset.value))
+const ensembleChoreography = computed(() => collectionPreset.value === 'river-flow' || collectionPreset.value === 'nebula-flow')
 const lockedShare = computed(() => hasShareToken || (!creatorPreview && !!collectionPreset.value))
 const styleChoices = computed(() => collectionPreset.value ? SPATIAL_PRESETS : CURATED_STYLES)
 const sceneStyle = computed<CSSProperties>(() => ({
@@ -611,7 +612,7 @@ function bindCanvasInteractions() {
       const hit = pickPhoto(pointer)
       if (!hit) {
         lastHoveredMesh = null
-        canvas.style.cursor = collectionPreset.value && !photoChoreography.value ? 'grab' : 'default'
+        canvas.style.cursor = collectionPreset.value && (!photoChoreography.value || ensembleChoreography.value) ? 'grab' : 'default'
         hoveredPhoto.value = null
         engine.getEventBus().emit('theatre:hover', null)
         return
@@ -856,7 +857,7 @@ function resetView() {
     <!-- 3. Admin 嵌入预览：草稿/未公开时仍渲染 WebGL 沙盒 -->
     <div v-else-if="isEmbedPreview() && viewMode === '3d' && (viewer.isReady.value || viewer.isEmpty.value)" class="gallery-viewport embed-preview">
       <div class="canvas-container">
-        <canvas ref="canvasRef" class="webgl-canvas" :class="{ 'choreography-canvas': photoChoreography }" data-presentation="preview" :data-has-more="viewer.hasMore.value || undefined" :data-photo-total="viewer.total.value" tabindex="0" :aria-label="photoChoreography ? '照片编排预览，按 Enter 查看当前照片。' : '展厅预览，拖动探索，按 Enter 查看当前照片。'"></canvas>
+        <canvas ref="canvasRef" class="webgl-canvas" :class="{ 'choreography-canvas': photoChoreography && !ensembleChoreography }" data-presentation="preview" :data-has-more="viewer.hasMore.value || undefined" :data-photo-total="viewer.total.value" tabindex="0" :aria-label="ensembleChoreography ? '照片编排预览，拖动探索，按 Enter 查看当前照片。' : photoChoreography ? '照片编排预览，按 Enter 查看当前照片。' : '展厅预览，拖动探索，按 Enter 查看当前照片。'"></canvas>
       </div>
     </div>
 
@@ -1016,7 +1017,7 @@ function resetView() {
 
       <!-- Mode 1: 3D Spatial WebGL Canvas -->
       <div v-if="viewMode === '3d'" class="canvas-container" :class="{ 'has-theatre-controls': showTheatreControls, 'is-theatre-active': theatre.active }">
-        <canvas ref="canvasRef" class="webgl-canvas" :class="{ 'filmstrip-canvas': stageActive && currentArrangement === 'filmstrip' && !theatre.active && !isImmersive, 'choreography-canvas': photoChoreography }" tabindex="0" :data-presentation="lockedShare ? 'locked' : undefined" :data-has-more="viewer.hasMore.value || undefined" :data-photo-total="viewer.total.value" :aria-label="photoChoreography ? '照片编排，可用左右方向键选图，Enter 查看大图。' : showPhotoDetails ? '照片空间，拖动、滚轮或左右方向键切换作品，Enter 查看大图。' : '照片空间，可拖动探索、滚动缩放。也可切换平面展览，用键盘逐张浏览照片。'"></canvas>
+        <canvas ref="canvasRef" class="webgl-canvas" :class="{ 'filmstrip-canvas': stageActive && currentArrangement === 'filmstrip' && !theatre.active && !isImmersive, 'choreography-canvas': photoChoreography && !ensembleChoreography }" tabindex="0" :data-presentation="lockedShare ? 'locked' : undefined" :data-has-more="viewer.hasMore.value || undefined" :data-photo-total="viewer.total.value" :aria-label="ensembleChoreography ? '照片编排，拖动探索，可用左右方向键选图，Enter 查看大图。' : photoChoreography ? '照片编排，可用左右方向键选图，Enter 查看大图。' : showPhotoDetails ? '照片空间，拖动、滚轮或左右方向键切换作品，Enter 查看大图。' : '照片空间，可拖动探索、滚动缩放。也可切换平面展览，用键盘逐张浏览照片。'"></canvas>
         <div v-if="!engineReady" class="scene-loading" role="status"><span class="scene-loading-line" aria-hidden="true"></span><span>正在布置展厅…</span><button type="button" @click="viewMode = '2d'">先看平面展览</button></div>
         <div v-else-if="!theatre.active" class="spatial-tips">
           <p v-if="photoChoreography">点击作品查看大图<span class="desktop-tip"> · 方向键选图</span></p>

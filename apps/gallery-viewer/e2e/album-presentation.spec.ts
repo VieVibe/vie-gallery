@@ -348,3 +348,59 @@ test('an expired private link during pagination returns to the share-link prompt
   await expect(page.getByRole('heading', { name: '请使用分享链接进入' })).toBeVisible({ timeout: 2500 })
   await expect(page.getByRole('button', { name: '查看照片 1：Sample 1' })).toHaveCount(0)
 })
+
+test('desktop album opens with an immersive cover while retaining readable controls', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockGallery(page, { defaultView: true })
+  await page.goto('/g/effects-fixture')
+  const opening = page.locator('.album-opening')
+  const cover = page.locator('.album-cover')
+  const intro = page.locator('.album-intro')
+  await expect(cover.locator('img')).toHaveCSS('object-fit', 'contain')
+  const [outer, image, text] = await Promise.all([opening.boundingBox(), cover.boundingBox(), intro.boundingBox()])
+  expect(image!.width).toBeGreaterThan(outer!.width * .9)
+  expect(text!.y).toBeLessThan(image!.y + image!.height)
+  await expect(page.getByRole('button', { name: '开始浏览', exact: true })).toBeVisible()
+})
+
+test('long album names remain in the document flow instead of escaping above the cover', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 600 })
+  await mockGallery(page, { defaultView: true })
+  const title = '山'.repeat(160)
+  await page.route('**/api/public/g/effects-fixture', route => route.fulfill({ json: {
+    slug: 'effects-fixture', title, visibility: 'PUBLIC', accessState: 'READY', photoCount: 12,
+    cover: { url: '/fixtures/photo-4.svg', width: 900, height: 600 }
+  } }))
+  await page.goto('/g/effects-fixture')
+  const heading = page.getByRole('heading', { name: title })
+  await expect(heading).toBeVisible()
+  const [image, headingBox] = await Promise.all([page.locator('.album-cover').boundingBox(), heading.boundingBox()])
+  expect(headingBox!.y).toBeGreaterThanOrEqual(image!.y)
+  await heading.scrollIntoViewIfNeeded()
+  await expect(page.getByRole('button', { name: '开始浏览', exact: true })).toBeVisible()
+})
+
+test('a light cover keeps desktop title text on an opaque dark surface', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockGallery(page, { defaultView: true })
+  await page.route('**/api/public/g/effects-fixture', route => route.fulfill({ json: {
+    slug: 'effects-fixture', title: '山'.repeat(24), visibility: 'PUBLIC', accessState: 'READY', photoCount: 12,
+    cover: { url: '/fixtures/photo-4.svg', width: 900, height: 600 }
+  } }))
+  await page.goto('/g/effects-fixture')
+  await expect(page.locator('.album-intro')).toHaveCSS('background-color', 'rgb(16, 45, 36)')
+  await expect(page.locator('.album-intro h1')).toHaveCSS('color', 'rgb(255, 254, 250)')
+})
+
+test('a medium-length title stays within a short desktop cover', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 400 })
+  await mockGallery(page, { defaultView: true })
+  const title = '山'.repeat(24)
+  await page.route('**/api/public/g/effects-fixture', route => route.fulfill({ json: {
+    slug: 'effects-fixture', title, visibility: 'PUBLIC', accessState: 'READY', photoCount: 12,
+    cover: { url: '/fixtures/photo-4.svg', width: 900, height: 600 }
+  } }))
+  await page.goto('/g/effects-fixture')
+  const [cover, intro] = await Promise.all([page.locator('.album-cover').boundingBox(), page.locator('.album-intro').boundingBox()])
+  expect(intro!.y).toBeGreaterThanOrEqual(cover!.y)
+})

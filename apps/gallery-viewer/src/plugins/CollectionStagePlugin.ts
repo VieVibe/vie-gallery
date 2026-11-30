@@ -5,6 +5,7 @@ import {
   COLLECTION_UNIT as unit, FOLD_BAY_SPACING, FOLD_FIRST_BAY_Z, FOLD_PHOTOS_PER_BAY,
   collectionChapter, collectionPose, foldCenter, foldPose, spaceBlades, spacePoint, tideColumns, tideDepth
 } from '../lib/collectionLayout'
+import { ENSEMBLE_GROUP_SIZE, isEnsemblePreset } from '../lib/photoEnsemble'
 import { CHOREOGRAPHY_GROUP_SIZE, choreographyCycle, choreographyHold, choreographyPose, dragonChapter, dragonSpine } from '../lib/photoChoreography'
 
 type Pose = { position: THREE.Vector3; rotation: THREE.Quaternion; scale: number }
@@ -36,6 +37,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
   private foldRequestedCount = 0
   private foldLoadCooldown = 0
   private choreographyLoadCooldown = 0
+  private ensembleTransition: { start: number; count: number; elapsed: number } | null = null
   private foldCopies = new Map<PhotoMesh, THREE.Mesh[]>()
   private time = 0
   private autoplay = false
@@ -109,9 +111,24 @@ export class CollectionStagePlugin implements ViewerPlugin {
     return Math.max(loaded, Number(this.canvas.dataset?.photoTotal) || 0)
   }
 
+  private choreographyGroupSize() {
+    return isEnsemblePreset(this.preset) ? ENSEMBLE_GROUP_SIZE : CHOREOGRAPHY_GROUP_SIZE
+  }
+
+  private clearEnsembleTransition() {
+    if (!this.ensembleTransition) return
+    this.ensembleTransition = null
+    for (const photo of this.context.photos) {
+      const material = photo.material as THREE.MeshStandardMaterial
+      material.opacity = 1
+      material.depthWrite = true
+      if (material.transparent) { material.transparent = false; material.needsUpdate = true }
+    }
+  }
+
   private chapterAt(index: number, count: number) {
     if (this.preset === 'dragon') return dragonChapter(index, count, this.totalPhotos(count))
-    return collectionChapter(index, count, isPhotoChoreography(this.preset) ? CHOREOGRAPHY_GROUP_SIZE : undefined)
+    return collectionChapter(index, count, isPhotoChoreography(this.preset) ? this.choreographyGroupSize() : undefined)
   }
 
   private setSelection(index: number, reposition: boolean, direction = 0) {
@@ -119,6 +136,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
     const count = this.context.photos.length
     const fold = this.preset === 'fold'
     const newChapter = this.chapterAt(index, count).start !== this.chapterAt(this.index, count).start
+    if (newChapter) this.clearEnsembleTransition()
     const wraps = fold && direction !== 0 && !this.canvas.dataset?.hasMore && Math.sign(index - this.index) !== direction
     if (fold && reposition) {
       const cycle = foldCycle(count)
@@ -187,6 +205,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
     const next = resolveSpatialPreset(this.context.config)
     if (!next || next === this.preset) return
     this.clearFoldCopies()
+    this.clearEnsembleTransition()
     this.from.clear()
     const nextTravel = Math.floor(this.index / FOLD_PHOTOS_PER_BAY)
     const offset = ((this.preset === 'fold' ? this.foldTravel : 0) - (next === 'fold' ? nextTravel : 0)) * FOLD_BAY_SPACING * unit
@@ -213,7 +232,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
   }
 
   private pointerDown = (event: PointerEvent) => {
-    if (event.button !== 0 || event.isPrimary === false || this.suspended || this.focus || isPhotoChoreography(this.preset)) return
+    if (event.button !== 0 || event.isPrimary === false || this.suspended || this.focus || (isPhotoChoreography(this.preset) && !isEnsemblePreset(this.preset))) return
     this.drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
     this.canvas.setPointerCapture(event.pointerId)
   }
@@ -241,7 +260,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
   }
 
   private wheel = (event: WheelEvent) => {
-    if (this.suspended || this.focus || isPhotoChoreography(this.preset)) return
+    if (this.suspended || this.focus || (isPhotoChoreography(this.preset) && !isEnsemblePreset(this.preset))) return
     event.preventDefault()
     const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY
     this.moveView(THREE.MathUtils.clamp(delta * .002, -.24, .24), 0)
@@ -280,8 +299,9 @@ export class CollectionStagePlugin implements ViewerPlugin {
       const halfWidth = dragon ? 7.35 : compact ? 4.93 : 6.2
       const halfHeight = dragon ? (compact ? 7.65 : 7.05) : 2.92
       const distance = Math.max(9.8, halfWidth / (aspect * tangent * .96) + 2, halfHeight / (tangent * usableHeight) + 2)
-      this.eye.set(dragon ? 2.1 : 0, dragon ? 1.65 : 1.22, distance)
-      this.look.set(0, (dragon ? 0 : .24) + centerY * tangent * distance, 0)
+      const ensemble = isEnsemblePreset(this.preset)
+      this.eye.set((dragon ? 2.1 : 0) + (ensemble ? this.orbit.x * 2 : 0), (dragon ? 1.65 : 1.22) + (ensemble ? this.orbit.y * 1.5 : 0), distance)
+      this.look.set(ensemble ? this.orbit.x : 0, (dragon ? 0 : .24) + centerY * tangent * distance + (ensemble ? this.orbit.y * .5 : 0), 0)
     } else if (this.preset === 'fold') {
       const factor = compact ? .74 : 1
       const setback = Math.max(9.8, 4.35 * factor / (aspect * tangent * .86), 2.75 / (tangent * usableHeight))
@@ -330,11 +350,11 @@ export class CollectionStagePlugin implements ViewerPlugin {
     const loaded = this.context.photos.length
     const next = chapter.start + chapter.count
     this.choreographyLoadCooldown -= dt
-    if (hasMore && loaded - chapter.start <= CHOREOGRAPHY_GROUP_SIZE * 2 && this.choreographyLoadCooldown <= 0) {
+    if (hasMore && loaded - chapter.start <= this.choreographyGroupSize() * 2 && this.choreographyLoadCooldown <= 0) {
       this.choreographyLoadCooldown = 8
       this.context.emit('stage:load-more')
     }
-    const cycle = choreographyCycle(preset)
+    const cycle = isEnsemblePreset(preset) && chapter.count === 1 ? 5 : choreographyCycle(preset)
     if (preset === 'dragon') {
       if (this.time + 1e-8 < cycle) return
       this.time = Math.max(0, this.time - cycle)
@@ -342,12 +362,19 @@ export class CollectionStagePlugin implements ViewerPlugin {
       if (next >= loaded && (hasMore || chapter.start === 0)) return
       if (hasMore && next + this.chapterAt(next, this.totalPhotos(loaded)).count > loaded) return
     } else {
+      const declaredTotal = Number(this.canvas.dataset?.photoTotal) || 0
+      const expectedNext = declaredTotal > loaded ? Math.min(next + this.choreographyGroupSize(), declaredTotal) : next + this.choreographyGroupSize()
+      if (hasMore && isEnsemblePreset(preset) && (next >= loaded || loaded < expectedNext)) {
+        this.time = Math.min(this.time, cycle)
+        return
+      }
       if (hasMore && next >= loaded) this.time = Math.min(this.time, choreographyHold(preset))
       if (this.time < cycle) return
       this.time = this.wakeTime = 0
     }
     const index = next < loaded ? next : 0
     if (index !== this.index) {
+      if (isEnsemblePreset(preset)) this.ensembleTransition = { start: chapter.start, count: chapter.count, elapsed: 0 }
       this.index = index
       this.reportIndex()
     }
@@ -446,6 +473,11 @@ export class CollectionStagePlugin implements ViewerPlugin {
         this.context.emit('stage:interaction')
       }
     }
+    if (reduced) this.clearEnsembleTransition()
+    if (this.ensembleTransition && this.autoplay && !reduced && !this.suspended && !this.drag && !this.focus) {
+      this.ensembleTransition.elapsed += dt
+      if (this.ensembleTransition.elapsed >= 1.2) this.clearEnsembleTransition()
+    }
     const count = fold ? photos.length : chapter.count
     if (!count) {
       this.guides.visible = false
@@ -484,13 +516,15 @@ export class CollectionStagePlugin implements ViewerPlugin {
     }
     for (let i = 0; i < photos.length; i++) {
       const photo = photos[i]
-      if (i >= preloadFrom && i < preloadFrom + CHOREOGRAPHY_GROUP_SIZE) photo.userData.prefetchTexture = true
+      if (i >= preloadFrom && i < preloadFrom + this.choreographyGroupSize()) photo.userData.prefetchTexture = true
       else if (photo.userData.prefetchTexture) delete photo.userData.prefetchTexture
-      const local = fold ? i : i - chapter.start
+      const outgoing = !!this.ensembleTransition && i >= this.ensembleTransition.start && i < this.ensembleTransition.start + this.ensembleTransition.count
+      const local = fold ? i : i - (outgoing ? this.ensembleTransition!.start : chapter.start)
+      const poseCount = outgoing ? this.ensembleTransition!.count : count
       const bays = window && this.foldBays(i, window)
       photo.visible = window && bays
         ? (bays.first >= window.nearBay && bays.first <= bays.last) || focus?.index === i
-        : local >= 0 && local < count
+        : outgoing || (local >= 0 && local < count)
       if (!photo.visible) {
         const copies = this.foldCopies.get(photo)
         if (copies) {
@@ -500,7 +534,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
         continue
       }
       const pose = window && bays ? foldPose(i, window.total, this.time, compact, bays.primary)
-        : choreography ? choreographyPose(choreography, local, count, this.time, compact, reduced)
+        : choreography ? choreographyPose(choreography, local, poseCount, outgoing ? 0 : this.time, compact, reduced)
           : collectionPose(this.preset, local, count, this.time, compact, zoom)
       this.position.set(pose.x * unit, pose.y * unit, pose.z * unit)
       this.rotation.setFromEuler(this.euler.set(pose.rx, pose.ry, pose.rz))
@@ -510,7 +544,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
       }
       const { width, height } = (photo.geometry as THREE.PlaneGeometry).parameters
       const fitLimit = count === 1 && !fold ? 5.5 : 2.12
-      let scale = choreography ? pose.size * unit / Math.max(width, height / (count === 1 ? .94 : .70))
+      let scale = choreography ? pose.size * unit / Math.max(width, height / (poseCount === 1 ? .94 : .70))
         : Math.min(pose.size * unit / Math.sqrt(width * height), fitLimit * unit / Math.max(width, height))
       if (i === this.index && count > 1 && !bays && !choreography) scale *= 1.04
       if (window && bays) {
@@ -540,12 +574,15 @@ export class CollectionStagePlugin implements ViewerPlugin {
       }
       photo.userData.layoutScale = photo.scale.x
       const material = photo.material as THREE.MeshStandardMaterial
-      material.opacity = 1
+      const fade = this.ensembleTransition ? THREE.MathUtils.smoothstep(this.ensembleTransition.elapsed, 0, 1.2) : 1
+      material.opacity = outgoing ? 1 - fade : fade
+      const transparent = material.opacity < 1
+      material.depthWrite = !transparent
       material.color.set(material.map ? '#000000' : '#d3e0d1')
       material.emissiveIntensity = i === focus?.index ? 1 : 1 - .24 * zoom
-      if (material.toneMapped || material.transparent) {
+      if (material.toneMapped || material.transparent !== transparent) {
         material.toneMapped = false
-        material.transparent = false
+        material.transparent = transparent
         material.needsUpdate = true
       }
     }
@@ -655,6 +692,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
   }
 
   uninstall() {
+    this.clearEnsembleTransition()
     this.cancelDrag()
     for (const [name, handler] of this.events) this.context.off(name, handler)
     this.canvas.removeEventListener('pointerdown', this.pointerDown)

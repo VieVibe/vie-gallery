@@ -187,7 +187,7 @@
 }
 .is-collection .composition-dock { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-radius: 8px; background: #edf4eb; padding: 3px; }
 .is-collection .composition-dock button { gap: 4px; padding-inline: 4px; color: #35523f; border-radius: 6px; }
-.is-collection .composition-dock svg { width: 19px; flex: 0 0 19px; }
+.is-collection .composition-dock svg { display: none; }
 .webgl-canvas.choreography-canvas { cursor: default; }
 .is-collection .composition-dock button:hover:not(:disabled) { background: #dcebdd; }
 .is-collection .composition-dock button[aria-pressed='true'] { background: #d4e7d6; color: #224b34; }
@@ -215,13 +215,13 @@
   .is-collection .immersive-button { top: 90px; right: 70px; }
   .is-collection .exhibition-heading { max-width: calc(100% - 152px); }
   .is-collection .spatial-controls { padding: 8px 10px; }
-  .is-collection .composition-dock { grid-auto-flow: row; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .is-collection .composition-dock { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(68px, 1fr)); grid-template-rows: repeat(2, minmax(44px, auto)); overflow-x: auto; overscroll-behavior-inline: contain; }
 }
 @media (max-height: 560px) {
   .is-collection .exhibition-heading { top: 77px; }
 }
 @media (max-height: 560px) and (min-width: 530px) {
-  .is-collection .composition-dock { grid-auto-flow: column; grid-template-columns: none; }
+  .is-collection .composition-dock { grid-auto-flow: column; grid-template-columns: none; grid-template-rows: none; grid-auto-columns: minmax(68px, 1fr); overflow-x: auto; }
   .is-collection .spatial-controls:has(.load-more-floating) { grid-template-columns: minmax(0, 1fr) auto; }
   .is-collection .spatial-controls :is(.spatial-style-row, .pagination-error) { grid-column: 1 / -1; }
   .is-collection .load-more-floating { grid-column: 2; grid-row: 1; }

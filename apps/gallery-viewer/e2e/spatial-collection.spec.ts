@@ -48,7 +48,7 @@ test('a creator preview opens from its cover and can switch to each choreography
   await page.goto('/g/effects-fixture?preview=creator-fixture')
   await page.getByRole('button', { name: '开始浏览' }).click()
   const dock = page.getByRole('navigation', { name: '展示风格' })
-  await expect(dock.getByRole('button')).toHaveText(['潮汐', '折廊', '空间', '破阵重组', '连锁翻面', '双扇开合', '照片龙'])
+  await expect(dock.getByRole('button')).toHaveText(['潮汐', '折廊', '空间', '破阵重组', '连锁翻面', '双扇开合', '照片龙', '时光河流', '星云之舞'])
   const dockRows = () => dock.getByRole('button').evaluateAll(buttons => new Set(buttons.map(button => button.getBoundingClientRect().top)).size)
   expect(await dockRows()).toBe(1)
   await expect(dock.getByRole('button', { name: '潮汐' })).toHaveAttribute('aria-pressed', 'true')
@@ -63,6 +63,15 @@ test('a creator preview opens from its cover and can switch to each choreography
     await expect.poll(() => page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__?.snapshot().renderedPhotos.ready)).toBe(12)
     await expect(page.locator('.stage-counter span').first()).toHaveText('02')
   }
+  for (const [name, arrangement] of [['时光河流', 'river-flow'], ['星云之舞', 'nebula-flow']]) {
+    await dock.getByRole('button', { name, exact: true }).click()
+    await expect(dock.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__?.snapshot().requested.layout.params?.arrangement)).toBe(arrangement)
+    await expect.poll(() => page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__?.snapshot().renderedPhotos.ready)).toBe(24)
+    await expect(page.locator('canvas.webgl-canvas')).toHaveAttribute('aria-label', /拖动/)
+    await page.locator('canvas.webgl-canvas').hover({ position: { x: 15, y: 250 } })
+    await expect(page.locator('canvas.webgl-canvas')).toHaveCSS('cursor', 'grab')
+  }
   for (const name of ['折廊', '空间', '潮汐']) {
     await dock.getByRole('button', { name, exact: true }).click()
     await expect(dock.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
@@ -70,6 +79,12 @@ test('a creator preview opens from its cover and can switch to each choreography
   }
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await dockRows()).toBe(2)
+  const orderedRows = await dock.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().top))
+  expect(orderedRows.slice(0, 5).every(top => top === orderedRows[0])).toBe(true)
+  expect(orderedRows[5]).toBeGreaterThan(orderedRows[4]!)
+  await page.setViewportSize({ width: 530, height: 375 })
+  expect(await dockRows()).toBe(1)
+  expect(await dock.getByRole('button').evaluateAll(buttons => buttons.every(button => button.scrollWidth <= button.clientWidth))).toBe(true)
   await page.setViewportSize({ width: 667, height: 375 })
   expect(await dockRows()).toBe(1)
   expect((await page.locator('.spatial-controls').boundingBox())?.y).toBeGreaterThanOrEqual(210)
