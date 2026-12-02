@@ -8,6 +8,8 @@ SERVER_USER="ubuntu"
 SERVER_HOST="43.130.250.22"
 DEPLOY_PATH="/home/ubuntu/vie-gallery"
 
+ssh ${SERVER_USER}@${SERVER_HOST} 'bash -s' < infra/check-docker-engine.sh
+
 echo "1. 构建前端..."
 cd apps/gallery-admin
 npm install
@@ -40,6 +42,7 @@ scp infra/docker-compose.production.yml ${SERVER_USER}@${SERVER_HOST}:${DEPLOY_P
 scp infra/nginx-admin.conf ${SERVER_USER}@${SERVER_HOST}:${DEPLOY_PATH}/infra/
 scp infra/nginx-viewer.conf ${SERVER_USER}@${SERVER_HOST}:${DEPLOY_PATH}/infra/
 scp infra/nginx-prod-ssl.conf ${SERVER_USER}@${SERVER_HOST}:${DEPLOY_PATH}/infra/
+scp infra/check-docker-engine.sh ${SERVER_USER}@${SERVER_HOST}:${DEPLOY_PATH}/infra/
 
 # 传输 Docker 镜像
 scp /tmp/vie-gallery-api.tar.gz ${SERVER_USER}@${SERVER_HOST}:${DEPLOY_PATH}/
@@ -48,6 +51,7 @@ echo "6. 加载 Docker 镜像并启动服务..."
 ssh ${SERVER_USER}@${SERVER_HOST} << 'EOF'
 set -e
 cd /home/ubuntu/vie-gallery
+bash infra/check-docker-engine.sh
 docker load < vie-gallery-api.tar.gz
 rm vie-gallery-api.tar.gz
 cd infra

@@ -25,6 +25,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -403,6 +404,43 @@ class PublicAccessFacadeTest {
         assertEquals("https://cdn.test/medium/" + photo.id(), result.items().get(0).mediumUrl());
     }
 
+    @Test
+    void downloadPermissionComesOnlyFromTheTopLevelBoolean() {
+        DownloadFixture fixture = new DownloadFixture(false);
+        Gallery gallery = fixture.addGallery(GalleryVisibility.PUBLIC, null, "public-gallery");
+        Photo photo = fixture.addReadyPhoto(gallery, "photo");
+        fixture.addMediumVariant(photo);
+
+        fixture.publishConfig(gallery, "{\"extension\":{\"visitorAllowDownload\":true},\"visitorAllowDownload\":false}");
+        assertNull(fixture.facade.listPublicPhotos(gallery.slug(), null, null, 0, 10).items().get(0).mediumUrl());
+
+        fixture.publishConfig(gallery, "{\"extension\":{\"visitorAllowDownload\":false},\"visitorAllowDownload\":true}");
+        assertEquals("https://cdn.test/medium/" + photo.id(),
+                fixture.facade.listPublicPhotos(gallery.slug(), null, null, 0, 10).items().get(0).mediumUrl());
+
+        fixture.publishConfig(gallery, "{\"visitorAllowDownload\":true} trailing");
+        assertNull(fixture.facade.listPublicPhotos(gallery.slug(), null, null, 0, 10).items().get(0).mediumUrl());
+    }
+
+    @Test
+    void photoPagesLoadObjectsAndRenditionsInBatches() {
+        DownloadFixture fixture = new DownloadFixture(true);
+        Gallery gallery = fixture.addGallery(GalleryVisibility.PUBLIC, null, "public-gallery");
+        Photo first = fixture.addReadyPhoto(gallery, "first");
+        Photo second = fixture.addReadyPhoto(gallery, "second");
+        fixture.addMediumVariant(first);
+        fixture.addMediumVariant(second);
+
+        PublicPhotoPage page = fixture.facade.listPublicPhotos(gallery.slug(), null, null, 0, 10);
+
+        assertEquals(2, page.items().size());
+        assertTrue(page.items().stream().allMatch(item -> item.mediumUrl() != null));
+        assertEquals(1, fixture.storage.batchLookups);
+        assertEquals(0, fixture.storage.singleLookups);
+        assertEquals(1, fixture.variantBatchLookups);
+        assertEquals(0, fixture.variantSingleLookups);
+    }
+
     private static List<String> titles(PublicPhotoPage page) {
         return page.items().stream().map(PublicPhotoView::title).toList();
     }
@@ -641,6 +679,8 @@ class PublicAccessFacadeTest {
 
     private static final class StorageStore implements StorageObjectRepository {
         final Map<UUID, StorageObject> values = new HashMap<>();
+        int singleLookups;
+        int batchLookups;
 
         public StorageObject save(StorageObject object) {
             values.put(object.id(), object);
@@ -648,7 +688,14 @@ class PublicAccessFacadeTest {
         }
 
         public Optional<StorageObject> findById(UUID tenantId, UUID objectId) {
+            singleLookups++;
             return Optional.ofNullable(values.get(objectId)).filter(object -> object.tenantId().equals(tenantId));
+        }
+
+        public List<StorageObject> findByIds(UUID tenantId, List<UUID> objectIds) {
+            batchLookups++;
+            return objectIds.stream().map(values::get).filter(Objects::nonNull)
+                    .filter(object -> object.tenantId().equals(tenantId)).toList();
         }
 
         public int markReady(UUID tenantId, UUID objectId, String thumbnailKey, Integer width, Integer height) {
@@ -713,6 +760,8 @@ class PublicAccessFacadeTest {
         final PhotoStore photos = new PhotoStore();
         final StorageStore storage = new StorageStore();
         final Map<String, PhotoAssetVariant> variants = new HashMap<>();
+        int variantSingleLookups;
+        int variantBatchLookups;
         final Map<UUID, ViewerConfigVersion> published = new HashMap<>();
         final PublicAccessFacade facade;
 
@@ -720,8 +769,15 @@ class PublicAccessFacadeTest {
             PhotoAssetVariantRepository assetVariants = new PhotoAssetVariantRepository() {
                 public PhotoAssetVariant upsert(PhotoAssetVariant variant) { return variant; }
                 public List<PhotoAssetVariant> findByPhoto(UUID tenantId, UUID photoId) {
+                    variantSingleLookups++;
                     return variants.values().stream()
                             .filter(variant -> variant.tenantId().equals(tenantId) && variant.photoId().equals(photoId))
+                            .toList();
+                }
+                public List<PhotoAssetVariant> findByPhotos(UUID tenantId, List<UUID> photoIds) {
+                    variantBatchLookups++;
+                    return variants.values().stream()
+                            .filter(variant -> variant.tenantId().equals(tenantId) && photoIds.contains(variant.photoId()))
                             .toList();
                 }
                 public Optional<PhotoAssetVariant> findReadyByPhotoAndKind(UUID tenantId, UUID photoId, VariantKind kind) {
@@ -763,11 +819,15 @@ class PublicAccessFacadeTest {
             Gallery gallery = new Gallery(UUID.randomUUID(), tenantId, slug, slug + " title", visibility,
                     passwordHash, null, false, CREATED_AT);
             galleries.values.put(gallery.id(), gallery);
+            publishConfig(gallery, "{\"visitorAllowDownload\":" + allowDownloadDefault + "}");
+            return gallery;
+        }
+
+        void publishConfig(Gallery gallery, String configJson) {
             published.put(gallery.id(), new ViewerConfigVersion(
                     UUID.randomUUID(), tenantId, gallery.id(), 1L,
-                    "{\"visitorAllowDownload\":" + allowDownloadDefault + "}",
+                    configJson,
                     "minimal", 1, CREATED_AT, null, null, null, null, null, null, null));
-            return gallery;
         }
 
         Photo addReadyPhoto(Gallery gallery, String title) {

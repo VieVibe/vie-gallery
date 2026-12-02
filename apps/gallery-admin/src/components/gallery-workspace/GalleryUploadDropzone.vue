@@ -11,7 +11,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (event: 'files', files: FileList | File[]): void
-  (event: 'invalid', detail: { message: string; count: number }): void
+  (event: 'invalid', detail: { message: string; files: InvalidEntry[] }): void
+  (event: 'busy'): void
 }>()
 
 interface InvalidEntry {
@@ -21,7 +22,6 @@ interface InvalidEntry {
 
 const isDragOver = ref(false)
 const input = ref<HTMLInputElement | null>(null)
-const MAX_FILES = 50
 const MAX_FILE_SIZE = 50 * 1024 * 1024
 const ACCEPTED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp'])
 
@@ -49,35 +49,35 @@ function partitionFiles(files: FileList | File[]): { valid: File[]; invalid: Inv
 
 function emitSelection(files: FileList | File[]) {
   const { valid, invalid } = partitionFiles(files)
-  const ignored = Math.max(0, valid.length - MAX_FILES)
-  const accepted = valid.slice(0, MAX_FILES)
-
-  const parts: string[] = []
   const firstInvalid = invalid[0]
-  if (invalid.length === 1 && firstInvalid) parts.push(firstInvalid.reason)
-  else if (invalid.length > 1 && firstInvalid) parts.push(`${invalid.length} 张文件不符合要求（如 ${firstInvalid.name}）`)
-  if (ignored > 0) parts.push(`超出单次 ${MAX_FILES} 张上限，已忽略 ${ignored} 张`)
-  const message = parts.join('；')
-
-  if (message) emit('invalid', { message, count: invalid.length + ignored })
-  if (accepted.length) emit('files', accepted)
+  if (firstInvalid) {
+    const message = invalid.length === 1 ? firstInvalid.reason : `${invalid.length} 个文件不符合要求（如 ${firstInvalid.name}）`
+    emit('invalid', { message, files: invalid })
+  }
+  if (valid.length) emit('files', valid)
 }
 
 function handleInput(event: Event) {
   const target = event.target as HTMLInputElement
-  if (target.files?.length) emitSelection(target.files)
+  if (target.files?.length) {
+    if (props.uploading) emit('busy')
+    else emitSelection(target.files)
+  }
   target.value = ''
 }
 
 function handleDrop(event: DragEvent) {
   isDragOver.value = false
-  if (event.dataTransfer?.files?.length) emitSelection(event.dataTransfer.files)
+  if (!event.dataTransfer?.files?.length) return
+  if (props.uploading) emit('busy')
+  else emitSelection(event.dataTransfer.files)
 }
 
 function handlePaste(event: ClipboardEvent) {
-  if (props.uploading) return
   const files = event.clipboardData?.files
-  if (files?.length) emitSelection(files)
+  if (!files?.length) return
+  if (props.uploading) emit('busy')
+  else emitSelection(files)
 }
 
 onMounted(() => document.addEventListener('paste', handlePaste))
@@ -92,7 +92,7 @@ onUnmounted(() => document.removeEventListener('paste', handlePaste))
     :tabindex="uploading ? -1 : 0"
     :aria-disabled="uploading"
     aria-label="上传照片"
-    @dragover.prevent="isDragOver = true"
+    @dragover.prevent="!uploading && (isDragOver = true)"
     @dragleave.prevent="isDragOver = false"
     @drop.prevent="handleDrop"
     @click="!uploading && chooseFiles()"
@@ -107,7 +107,7 @@ onUnmounted(() => document.removeEventListener('paste', handlePaste))
       <template v-else>
         <strong>添加照片</strong>
         <span class="upload-instruction">拖拽到这里，或点击选择照片</span>
-        <small>JPG / PNG / WebP，单张不超过 50MB</small>
+        <small>JPG / PNG / WebP，单张不超过 50MB，可一次选择多张</small>
       </template>
     </template>
     <div v-else class="upload-progress" role="status" @click.stop>

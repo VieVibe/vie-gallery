@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { ViewerConfigVersion } from '@vie/gallery-contracts'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, RouterLink, useRoute, useRouter } from 'vue-router'
 import { useToast } from '../composables/useToast'
 import { useAuth } from '../composables/useAuth'
 import { useGalleryWorkspace, type UploadEntry, type UploadFileResult, type WorkspacePhoto } from '../composables/useGalleryWorkspace'
@@ -17,6 +17,7 @@ import BrandMark from '../components/BrandMark.vue'
 import ConfirmModal from '../components/ConfirmModal.vue'
 import LightboxModal from '../components/LightboxModal.vue'
 import GalleryUploadDropzone from '../components/gallery-workspace/GalleryUploadDropzone.vue'
+import GalleryUploadNotices from '../components/gallery-workspace/GalleryUploadNotices.vue'
 import GalleryPhotoGrid from '../components/gallery-workspace/GalleryPhotoGrid.vue'
 import GalleryPhotoList from '../components/gallery-workspace/GalleryPhotoList.vue'
 import PhotoThumbnail from '../components/gallery-workspace/PhotoThumbnail.vue'
@@ -60,6 +61,10 @@ const spatialOpened = ref(false)
 const showAlbumOptions = ref(false)
 const albumOptionsTrigger = ref<HTMLButtonElement | null>(null)
 const albumTitle = ref<HTMLHeadingElement | null>(null)
+const photoPanelTitle = ref<HTMLHeadingElement | null>(null)
+const errorTitle = ref<HTMLHeadingElement | null>(null)
+const returnToAlbumButton = ref<HTMLButtonElement | null>(null)
+const workspaceBody = ref<HTMLElement | null>(null)
 const toolbarStart = ref<HTMLElement | null>(null)
 const toolbarPinned = ref(false)
 
@@ -73,6 +78,12 @@ watch(toolbarStart, (start, _, onCleanup) => {
   onCleanup(() => observer.disconnect())
 })
 
+watch(toolbarPinned, (pinned, wasPinned) => {
+  if (!pinned && wasPinned && document.activeElement === returnToAlbumButton.value) {
+    void nextTick(() => photoPanelTitle.value?.focus({ preventScroll: true }))
+  }
+})
+
 function returnToAlbum() {
   albumTitle.value?.focus({ preventScroll: true })
   albumTitle.value?.scrollIntoView({ block: 'start' })
@@ -84,6 +95,7 @@ const photoViewMode = ref<'grid' | 'list'>('grid')
 const photoSearch = ref<HTMLInputElement | null>(null)
 const dropzoneRef = ref<{ chooseFiles: () => void } | null>(null)
 const failedUploadFiles = ref<UploadFileResult[]>([])
+const invalidUploadFiles = ref<{ name: string; reason: string }[]>([])
 const userMenuOpen = ref(false)
 const showLightbox = ref(false)
 const lightboxPhotoId = ref<string | null>(null)
@@ -98,6 +110,8 @@ const showShareModal = ref(false)
 const visitorAllowDownload = ref(false)
 const previewOpening = ref(false)
 let mounted = true
+let logoutConfirmed = false
+let albumVisit = 0
 const { root: shortcutsModalRoot } = useModalFocus(showShortcutsModal, {
   onEscape: () => { showShortcutsModal.value = false }
 })
@@ -132,24 +146,31 @@ const publicationBlocked = computed(() => {
 })
 
 watch(galleryId, () => {
+  albumVisit += 1
   spatialOpened.value = false
   styleSaving.value = false
   showAlbumOptions.value = false
   showShareModal.value = false
   failedUploadFiles.value = []
+  invalidUploadFiles.value = []
   showLightbox.value = false
   clearSelection()
   clearFilters()
-})
+}, { flush: 'sync' })
 
 watch(lightboxIndex, index => {
   if (index === -1) showLightbox.value = false
 })
 
-watch(() => workspace.error.value, (err) => {
+watch(() => workspace.error.value, async (err) => {
+  const restoreFocus = !!err && !!workspaceBody.value?.contains(document.activeElement)
   if (err?.kind === 'unauthorized') {
     clearUser()
     router.push({ name: 'overview' })
+  }
+  if (restoreFocus) {
+    await nextTick()
+    errorTitle.value?.focus({ preventScroll: true })
   }
 })
 
@@ -158,11 +179,25 @@ function resetPhotoFilters() {
   photoSearch.value?.focus()
 }
 
-// 上传进行中关闭/刷新页面时给出浏览器级提醒。
+function confirmLeavingUploads() {
+  if (workspace.uploading.value) {
+    const unconfirmed = failedUploadFiles.value.length ? '还有未确认上传的照片，离开后需要重新选择文件才能继续。' : ''
+    return window.confirm(`照片仍在上传。离开后，尚未开始的照片不会继续上传，正在上传的照片可能未完成。${unconfirmed}确定离开？`)
+  }
+  if (failedUploadFiles.value.length) {
+    return window.confirm('还有未确认上传的照片。离开后需要重新选择文件才能继续，确定离开？')
+  }
+  return true
+}
+
+onBeforeRouteLeave(() => logoutConfirmed || confirmLeavingUploads())
+onBeforeRouteUpdate((to, from) => to.params.id === from.params.id || confirmLeavingUploads())
+
+// 关闭或刷新时，浏览器会显示其标准的离开确认。
 function handleBeforeUnload(event: BeforeUnloadEvent) {
-  if (!workspace.uploading.value) return
+  if (!workspace.uploading.value && !failedUploadFiles.value.length) return
   event.preventDefault()
-  event.returnValue = '照片正在上传，离开将中断上传。'
+  event.returnValue = ''
 }
 
 onMounted(() => {
@@ -247,9 +282,15 @@ function openLightbox(photo: WorkspacePhoto, fromCollection = true) {
 }
 
 async function handleLogout() {
-  await logout()
-  toast.info('已安全退出登录')
-  router.push('/')
+  if (!confirmLeavingUploads()) return
+  logoutConfirmed = true
+  try {
+    await logout()
+    toast.info('已安全退出登录')
+    await router.push('/')
+  } finally {
+    logoutConfirmed = false
+  }
 }
 
 function openPublishMetadata() {
@@ -309,13 +350,14 @@ async function confirmUnpublish() {
 }
 
 function handleUpload(files: FileList | File[]) {
-  return submitUploads(Array.from(files, file => ({ file, idempotencyKey: crypto.randomUUID() })))
+  return submitUploads(Array.from(files, (file, index) => ({ file, idempotencyKey: crypto.randomUUID(), selectionIndex: index + 1 })))
 }
 
 async function submitUploads(entries: UploadEntry[]) {
   if (!canPhotoWrite.value || workspace.uploading.value) return
   const uploadingGallery = galleryId.value
-  const isSameAlbum = () => mounted && galleryId.value === uploadingGallery
+  const uploadingVisit = albumVisit
+  const isSameAlbum = () => mounted && galleryId.value === uploadingGallery && albumVisit === uploadingVisit
   try {
     const summary = await workspace.uploadFiles(entries, async () => {
       if (!isSameAlbum()) return
@@ -326,7 +368,7 @@ async function submitUploads(entries: UploadEntry[]) {
     const failedFiles = summary.results.filter(result => !result.ok)
     if (failedFiles.length) {
       failedUploadFiles.value.push(...failedFiles)
-      toast.warning(`已加入队列 ${summary.succeeded} 张，${failedFiles.length} 张上传失败（${failedFiles[0]?.message || '网络异常'}）。`)
+      toast.warning(`已加入队列 ${summary.succeeded} 张，${failedFiles.length} 张未确认上传，请查看明细。`)
     } else if (summary.succeeded > 0) {
       toast.success(`已加入队列 ${summary.succeeded} 张照片，正在后台处理。`)
     }
@@ -345,8 +387,28 @@ async function handleRetryFailedUploads() {
   await submitUploads(retrying)
 }
 
-function handleInvalidSelection(detail: { message: string; count: number }) {
+async function handleRetryFailedUpload(entry: UploadFileResult) {
+  if (!canPhotoWrite.value || workspace.uploading.value) return
+  failedUploadFiles.value = failedUploadFiles.value.filter(item => item.idempotencyKey !== entry.idempotencyKey)
+  await submitUploads([entry])
+}
+
+function dismissFailedUpload(entry: UploadFileResult) {
+  failedUploadFiles.value = failedUploadFiles.value.filter(item => item.idempotencyKey !== entry.idempotencyKey)
+}
+
+function handleInvalidSelection(detail: { message: string; files: { name: string; reason: string }[] }) {
+  invalidUploadFiles.value.push(...detail.files)
   toast.warning(`${detail.message}。`)
+}
+
+function handleBusySelection() {
+  toast.info('照片正在上传，请等待完成后再添加。')
+}
+
+function focusUploadNoticeFallback() {
+  const visibleToolbarTarget = toolbarPinned.value ? returnToAlbumButton.value : photoPanelTitle.value
+  ;(errorTitle.value || visibleToolbarTarget || photoPanelTitle.value)?.focus({ preventScroll: true })
 }
 
 async function handleRetryTask(task: UploadTask) {
@@ -601,22 +663,44 @@ async function reloadGalleryAccess() {
 
     <div v-if="authLoading" class="workspace-state" role="status">正在验证登录状态…</div>
     <div v-else-if="!currentUser" class="workspace-state">
-      <h1>请先登录</h1>
+      <h1 ref="errorTitle" tabindex="-1">请先登录</h1>
       <button class="btn btn-primary" type="button" @click="goToOverview">返回登录</button>
+      <GalleryUploadNotices
+        :invalid-files="invalidUploadFiles"
+        :failed-files="failedUploadFiles"
+        :uploading="workspace.uploading.value"
+        :can-retry="false"
+        @clear-invalid="invalidUploadFiles = []"
+        @retry-all="handleRetryFailedUploads"
+        @retry="handleRetryFailedUpload"
+        @dismiss="dismissFailedUpload"
+        @focus-fallback="focusUploadNoticeFallback"
+      />
     </div>
     <div v-else-if="workspace.error.value" class="workspace-state" role="alert">
-      <h1>加载相册失败</h1>
+      <h1 ref="errorTitle" tabindex="-1">加载相册失败</h1>
       <p>{{ workspace.error.value.message }}</p>
       <div class="state-actions">
         <button class="btn btn-secondary" type="button" @click="goToOverview">返回相册列表</button>
         <button class="btn btn-primary" type="button" @click="reloadGalleryAccess">重新加载</button>
       </div>
+      <GalleryUploadNotices
+        :invalid-files="invalidUploadFiles"
+        :failed-files="failedUploadFiles"
+        :uploading="workspace.uploading.value"
+        :can-retry="canPhotoWrite"
+        @clear-invalid="invalidUploadFiles = []"
+        @retry-all="handleRetryFailedUploads"
+        @retry="handleRetryFailedUpload"
+        @dismiss="dismissFailedUpload"
+        @focus-fallback="focusUploadNoticeFallback"
+      />
     </div>
     <div v-else-if="workspace.gallery.value?.id !== galleryId" class="workspace-state workspace-loading" role="status">
       <p>正在打开相册…</p>
       <div class="loading-tiles" aria-hidden="true"><span v-for="i in 4" :key="i"></span></div>
     </div>
-    <div v-else-if="workspace.gallery.value" class="workspace-body">
+    <div v-else-if="workspace.gallery.value" ref="workspaceBody" class="workspace-body">
       <RouterLink to="/" class="workspace-back"><Icon name="arrow-left" :size="16" />我的相册</RouterLink>
 
       <section class="workspace-heading" aria-labelledby="workspace-album-title">
@@ -726,8 +810,8 @@ async function reloadGalleryAccess() {
         <div ref="toolbarStart" class="toolbar-start" aria-hidden="true"></div>
         <div class="photo-toolbar" :class="{ 'is-pinned': toolbarPinned }">
           <div class="photo-toolbar-title">
-            <button v-if="toolbarPinned" class="return-to-album" type="button" aria-label="返回相册操作" title="返回相册操作" @click="returnToAlbum"><Icon name="arrow-up" :size="17" /></button>
-            <h2 id="workspace-photos-title">照片 <span class="photo-total">{{ workspace.photos.value.length }}</span></h2>
+            <button v-if="toolbarPinned" ref="returnToAlbumButton" class="return-to-album" type="button" aria-label="返回相册操作" title="返回相册操作" @click="returnToAlbum"><Icon name="arrow-up" :size="17" /></button>
+            <h2 id="workspace-photos-title" ref="photoPanelTitle" tabindex="-1">照片 <span class="photo-total">{{ workspace.photos.value.length }}</span></h2>
           </div>
           <div class="photo-tools">
             <GalleryUploadDropzone
@@ -739,6 +823,7 @@ async function reloadGalleryAccess() {
               :status-text="workspace.uploadStatusText.value"
               @files="handleUpload"
               @invalid="handleInvalidSelection"
+              @busy="handleBusySelection"
             />
             <div v-if="workspace.photos.value.length" class="view-toggle" role="group" aria-label="照片视图">
               <button class="view-btn" :class="{ active: photoViewMode === 'grid' }" type="button" :aria-pressed="photoViewMode === 'grid'" aria-label="网格视图" title="网格视图（G）" @click="photoViewMode = 'grid'">
@@ -754,15 +839,17 @@ async function reloadGalleryAccess() {
           </div>
         </div>
 
-        <div v-if="failedUploadFiles.length" class="workspace-notice is-error">
-          <details class="upload-failures">
-            <summary>{{ failedUploadFiles.length }} 张照片未确认上传</summary>
-            <ul>
-              <li v-for="entry in failedUploadFiles" :key="entry.idempotencyKey">{{ entry.file.name }} · {{ entry.message }}</li>
-            </ul>
-          </details>
-          <button class="notice-action" type="button" :disabled="workspace.uploading.value" @click="handleRetryFailedUploads">重试上传</button>
-        </div>
+        <GalleryUploadNotices
+          :invalid-files="invalidUploadFiles"
+          :failed-files="failedUploadFiles"
+          :uploading="workspace.uploading.value"
+          :can-retry="canPhotoWrite"
+          @clear-invalid="invalidUploadFiles = []"
+          @retry-all="handleRetryFailedUploads"
+          @retry="handleRetryFailedUpload"
+          @dismiss="dismissFailedUpload"
+          @focus-fallback="focusUploadNoticeFallback"
+        />
         <div class="photo-curation">
           <div v-if="statusCounts.ALL" class="photo-filter-toolbar">
             <label class="photo-search-field">
@@ -834,6 +921,7 @@ async function reloadGalleryAccess() {
               :status-text="workspace.uploadStatusText.value"
               @files="handleUpload"
               @invalid="handleInvalidSelection"
+              @busy="handleBusySelection"
             />
           </div>
           <div v-else class="photo-empty">

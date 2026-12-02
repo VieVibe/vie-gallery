@@ -1,5 +1,6 @@
 /** Lazy factories used by the viewer engine without eagerly re-exporting effects. */
 export const pluginRegistry = {
+  PhotoFocusCue: () => import('./PhotoFocusCuePlugin').then(m => new m.PhotoFocusCuePlugin()),
   PhotoSurface: () => import('./PhotoSurfacePlugin').then(m => new m.PhotoSurfacePlugin()),
   SpatialStage: () => import('./SpatialStagePlugin').then(m => new m.SpatialStagePlugin()),
   CollectionStage: () => import('./CollectionStagePlugin').then(m => new m.CollectionStagePlugin()),
@@ -20,6 +21,7 @@ export function preloadCorePlugins(): Promise<void> {
     import('./LayoutPlugin'),
     import('./LightingPlugin'),
     import('./PhotoFadePlugin'),
+    import('./PhotoFocusCuePlugin'),
     import('./BackgroundPlugin')
   ]).then(() => undefined).catch(error => {
     corePluginsReady = null

@@ -1,12 +1,18 @@
 package cn.vie.vibe.gallery.application;
 
 import cn.vie.vibe.gallery.domain.*;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * 公开访问门面，处理公开展示和密码解锁逻辑。
@@ -14,6 +20,7 @@ import java.util.UUID;
 public class PublicAccessFacade {
     private static final int MAX_PAGE_SIZE = 100;
     private static final Duration SHARE_LINK_TOUCH_INTERVAL = Duration.ofMinutes(5);
+    private static final ObjectMapper CONFIG_MAPPER = new ObjectMapper().enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS);
 
     private final GalleryRepository galleryRepository;
     private final ShareLinkRepository shareLinkRepository;
@@ -228,9 +235,23 @@ public class PublicAccessFacade {
                 pageSize
         );
 
-        boolean allowDownload = !photos.isEmpty() && allowVisitorDownload(gallery);
+        if (photos.isEmpty()) return new PublicPhotoPage(List.of(), page, pageSize, total);
+
+        Map<UUID, StorageObject> objects = storageObjectRepository.findByIds(gallery.tenantId(),
+                        photos.stream().map(Photo::storageObjectId).distinct().toList()).stream()
+                .collect(Collectors.toMap(StorageObject::id, object -> object));
+        List<UUID> readyPhotoIds = photos.stream()
+                .filter(photo -> objects.containsKey(photo.storageObjectId())
+                        && objects.get(photo.storageObjectId()).status() == StorageObjectStatus.READY)
+                .map(Photo::id).toList();
+        Map<UUID, List<PhotoAssetVariant>> variants = assetVariants == null || readyPhotoIds.isEmpty()
+                ? Map.of()
+                : assetVariants.findByPhotos(gallery.tenantId(), readyPhotoIds).stream()
+                        .collect(Collectors.groupingBy(PhotoAssetVariant::photoId));
+        boolean allowDownload = allowVisitorDownload(gallery);
         List<PublicPhotoView> items = photos.stream()
-                .map(photo -> toPublicPhoto(gallery, photo, allowDownload))
+                .map(photo -> toPublicPhoto(photo, objects.get(photo.storageObjectId()),
+                        variants.getOrDefault(photo.id(), List.of()), allowDownload))
                 .flatMap(Optional::stream)
                 .toList();
 
@@ -257,16 +278,13 @@ public class PublicAccessFacade {
 
     static boolean parseVisitorAllowDownload(String configJson) {
         if (configJson == null || configJson.isBlank()) return false;
-        String marker = "\"visitorAllowDownload\"";
-        int keyIndex = configJson.indexOf(marker);
-        if (keyIndex < 0) return false;
-        int colon = configJson.indexOf(':', keyIndex + marker.length());
-        if (colon < 0) return false;
-        int cursor = colon + 1;
-        while (cursor < configJson.length() && Character.isWhitespace(configJson.charAt(cursor))) {
-            cursor++;
+        try {
+            JsonNode root = CONFIG_MAPPER.readTree(configJson);
+            return root != null && root.isObject() && root.path("visitorAllowDownload").isBoolean()
+                    && root.path("visitorAllowDownload").booleanValue();
+        } catch (JsonProcessingException exception) {
+            return false;
         }
-        return configJson.regionMatches(true, cursor, "true", 0, 4);
     }
 
     private Gallery findGallery(String slug, String previewToken) {
@@ -317,12 +335,13 @@ public class PublicAccessFacade {
                 });
     }
 
-    private Optional<PublicPhotoView> toPublicPhoto(Gallery gallery, Photo photo, boolean allowDownload) {
-        return storageObjectRepository.findById(gallery.tenantId(), photo.storageObjectId())
+    private Optional<PublicPhotoView> toPublicPhoto(Photo photo, StorageObject storageObject,
+                                                    List<PhotoAssetVariant> photoVariants, boolean allowDownload) {
+        return Optional.ofNullable(storageObject)
                 .filter(object -> object.status() == StorageObjectStatus.READY)
                 .map(object -> {
                     String key = object.thumbnailKey() != null ? object.thumbnailKey() : object.objectKey();
-                    List<PhotoAssetVariant> variants = readyVariants(photo);
+                    List<PhotoAssetVariant> variants = readyVariants(photo, photoVariants);
                     return new PublicPhotoView(
                             photo.title(),
                             objectStoragePort.createReadUrl(key, ObjectStoragePort.DEFAULT_READ_URL_TTL).toString(),
@@ -338,7 +357,11 @@ public class PublicAccessFacade {
 
     private List<PhotoAssetVariant> readyVariants(Photo photo) {
         if (assetVariants == null) return List.of();
-        return assetVariants.findByPhoto(photo.tenantId(), photo.id()).stream()
+        return readyVariants(photo, assetVariants.findByPhoto(photo.tenantId(), photo.id()));
+    }
+
+    private List<PhotoAssetVariant> readyVariants(Photo photo, List<PhotoAssetVariant> variants) {
+        return variants.stream()
                 .filter(variant -> variant.status() == VariantStatus.READY && variant.storageObjectId().equals(photo.storageObjectId()))
                 .toList();
     }

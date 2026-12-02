@@ -116,7 +116,7 @@ GET  /api/public/g/{slug}/viewer-config
 
 ## 本地启动
 
-要求：Docker Compose、Java 17、Node.js 18+、npm、curl；ImageMagick 仅用于 CLI 测试生成测试图片。
+要求：Docker Compose、Java 17、Node.js 20+、npm、curl；ImageMagick 仅用于 CLI 测试生成测试图片。
 
 ```bash
 # 构建后端（从仓库根目录）
@@ -145,6 +145,8 @@ bash start-frontend.sh
 | MinIO Console | <http://localhost:9001> | 对象存储控制台 |
 
 如果修改 `infra/.env`，同步设置 `API_BASE`、`ADMIN_UI`、`VIEWER_UI` 或让脚本读取对应环境变量。
+
+生产部署要求 Docker Engine 28 或更新版本，以确保仅绑定本机的服务端口不能被同网段主机访问。生产 Nginx 应直接面向访客；如需放在 CDN 或负载均衡器后，须先配置可信代理的真实客户端地址。数据库、Redis、API 和管理控制台仅监听本机，远程维护需通过安全隧道。
 
 ## 测试与验收
 

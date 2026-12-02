@@ -36,6 +36,13 @@ public class MyBatisPhotoAssetVariantRepository implements PhotoAssetVariantRepo
     }
 
     @Override
+    public List<PhotoAssetVariant> findByPhotos(UUID tenantId, List<UUID> photoIds) {
+        if (photoIds.isEmpty()) return List.of();
+        return mapper.findByPhotos(tenantId.toString(), photoIds.stream().map(UUID::toString).toList())
+                .stream().map(this::toDomain).toList();
+    }
+
+    @Override
     public Optional<PhotoAssetVariant> findReadyByPhotoAndKind(UUID tenantId, UUID photoId, VariantKind kind) {
         Map<String, Object> row = mapper.findReady(tenantId.toString(), photoId.toString(), kind.name());
         return row == null ? Optional.empty() : Optional.of(toDomain(row));

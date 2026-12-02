@@ -187,6 +187,469 @@ test('retrying a lost upload receipt reuses its key and only resends the unconfi
   expect(attempts.first[2]).not.toBe(attempts.first[0])
 })
 
+test('all valid photos in a selection larger than 50 reach the upload queue', async ({ page }) => {
+  await mockWorkspace(page, { hasConfigDraft: true })
+  const keys: string[] = []
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/photos')) {
+      keys.push(request.headers()['idempotency-key'])
+    }
+  })
+  await page.goto(`/app/galleries/${GALLERY_ID}`)
+  await page.locator('input[type="file"]').setInputFiles(Array.from({ length: 51 }, (_, index) => ({
+    name: `photo-${index}.png`, mimeType: 'image/png', buffer: Buffer.from(`image-${index}`)
+  })))
+  await expect.poll(() => keys.length, { timeout: 7000 }).toBe(51)
+  expect(new Set(keys).size).toBe(51)
+  await expect(page.getByText('已加入队列 51 张照片，正在后台处理。')).toBeVisible()
+})
+
+test('invalid selected files remain visible until the user clears the notice', async ({ page }) => {
+  await mockWorkspace(page, { hasConfigDraft: true })
+  await page.goto(`/app/galleries/${GALLERY_ID}`)
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: 'valid.png', mimeType: 'image/png', buffer: Buffer.from('image') },
+    { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') },
+    { name: 'archive.pdf', mimeType: 'application/pdf', buffer: Buffer.from('pdf') }
+  ])
+  await page.getByText('2 个文件未上传', { exact: true }).click({ timeout: 3000 })
+  await expect(page.getByText('notes.txt 不是支持的 JPG、PNG 或 WebP 图片', { exact: true })).toBeVisible()
+  await expect(page.getByText('archive.pdf 不是支持的 JPG、PNG 或 WebP 图片')).toBeVisible()
+  await expect(page.getByText('已加入队列 1 张照片，正在后台处理。')).toBeVisible()
+  await page.getByRole('button', { name: '清除未上传文件提醒' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByText('2 个文件未上传', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '照片 1' })).toBeFocused()
+})
+
+test('unconfirmed photos can be retried or dismissed individually', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockWorkspace(page, { hasConfigDraft: true })
+  const attempts = { first: [] as string[], second: [] as string[] }
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/photos$`), async route => {
+    const request = route.request()
+    if (request.method() !== 'POST') return route.fallback()
+    const file = request.postDataBuffer()!.includes('first-image') ? 'first' : 'second'
+    attempts[file].push(request.headers()['idempotency-key'])
+    if (attempts[file].length === 1) return route.abort('connectionreset')
+    return route.fallback()
+  })
+  await page.goto(`/app/galleries/${GALLERY_ID}`)
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: 'first.png', mimeType: 'image/png', buffer: Buffer.from('first-image') },
+    { name: 'second.png', mimeType: 'image/png', buffer: Buffer.from('second-image') }
+  ])
+  await expect(page.getByText('已加入队列 0 张，2 张未确认上传，请查看明细。')).toBeVisible({ timeout: 3000 })
+  await page.getByText('2 张照片未确认上传', { exact: true }).click()
+  await expect(page.getByText('忽略提醒不会删除已上传的照片；重新选择文件上传可能产生重复。')).toBeVisible({ timeout: 3000 })
+  await page.screenshot({ path: testInfo.outputPath('upload-feedback-mobile.png'), fullPage: true })
+  await page.getByRole('button', { name: '重试上传 first.png' }).click()
+  await expect(page.getByText('1 张照片未确认上传', { exact: true })).toBeVisible()
+  await expect.poll(() => attempts.first.length).toBe(2)
+  expect(attempts.first[1]).toBe(attempts.first[0])
+  expect(attempts.second).toHaveLength(1)
+  await page.getByRole('button', { name: '忽略 second.png 的上传提醒' }).click()
+  await expect(page.getByText('1 张照片未确认上传', { exact: true })).toHaveCount(0)
+})
+
+test('leaving during an upload requires confirmation and a dropped file is not silently ignored', async ({ page }) => {
+  await mockWorkspace(page, { hasConfigDraft: true })
+  let releaseUploads!: () => void
+  const pendingUploads = new Promise<void>(resolve => { releaseUploads = resolve })
+  let started = 0
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/photos$`), async route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    started++
+    await pendingUploads
+    return route.fallback()
+  })
+  try {
+    await page.goto(`/app/galleries/${GALLERY_ID}`)
+    await page.locator('input[type="file"]').setInputFiles(Array.from({ length: 4 }, (_, index) => ({
+      name: `photo-${index}.png`, mimeType: 'image/png', buffer: Buffer.from('image')
+    })))
+    await expect.poll(() => started).toBe(3)
+    const transfer = await page.evaluateHandle(() => {
+      const data = new DataTransfer()
+      data.items.add(new File(['extra'], 'extra.png', { type: 'image/png' }))
+      return data
+    })
+    await page.getByRole('button', { name: '上传照片' }).dispatchEvent('drop', { dataTransfer: transfer })
+    await expect(page.getByText('照片正在上传，请等待完成后再添加。')).toBeVisible({ timeout: 3000 })
+    let confirmation = ''
+    page.once('dialog', async dialog => { confirmation = dialog.message(); await dialog.dismiss() })
+    await page.getByRole('link', { name: '我的相册' }).click()
+    await expect.poll(() => confirmation, { timeout: 3000 }).toContain('照片仍在上传')
+    await expect(page).toHaveURL(new RegExp(`/app/galleries/${GALLERY_ID}$`))
+    page.once('dialog', dialog => dialog.accept())
+    await page.getByRole('link', { name: '我的相册' }).click()
+    await expect(page).toHaveURL(/\/$/)
+  } finally {
+    releaseUploads()
+  }
+})
+
+test('cancelling logout during upload keeps the session and queue intact', async ({ page }) => {
+  await mockWorkspace(page, { hasConfigDraft: true })
+  let releaseUpload!: () => void
+  const pendingUpload = new Promise<void>(resolve => { releaseUpload = resolve })
+  let started = false
+  let logoutCalls = 0
+  await page.route('**/api/auth/logout', route => { logoutCalls++; return route.fulfill({ status: 204 }) })
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/photos$`), async route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    started = true
+    await pendingUpload
+    return route.fallback()
+  })
+  try {
+    await page.goto(`/app/galleries/${GALLERY_ID}`)
+    await page.locator('input[type="file"]').setInputFiles({
+      name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('image')
+    })
+    await expect.poll(() => started).toBe(true)
+    let confirmation = ''
+    page.once('dialog', async dialog => { confirmation = dialog.message(); await dialog.dismiss() })
+    await page.getByRole('button', { name: '账户菜单' }).click()
+    await page.getByRole('button', { name: '退出登录' }).click()
+    await expect.poll(() => confirmation, { timeout: 3000 }).toContain('照片仍在上传')
+    expect(logoutCalls).toBe(0)
+    await expect(page).toHaveURL(new RegExp(`/app/galleries/${GALLERY_ID}$`))
+  } finally {
+    releaseUpload()
+  }
+})
+
+test('changing albums stops the old queue and preserves a new upload', async ({ page }) => {
+  await mockWorkspace(page, { hasConfigDraft: true })
+  const otherGalleryId = '33333333-3333-4333-8333-333333333333'
+  let releaseOld!: () => void
+  let releaseNew!: () => void
+  const oldPending = new Promise<void>(resolve => { releaseOld = resolve })
+  const newPending = new Promise<void>(resolve => { releaseNew = resolve })
+  let oldStarted = 0
+  let newStarted = 0
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/photos$`), async route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    oldStarted++
+    await oldPending
+    return route.fallback()
+  })
+  await page.route(new RegExp(`/api/galleries/${otherGalleryId}$`), route =>
+    route.fulfill({ json: { ...draftGallery, id: otherGalleryId, name: '第二个相册' } }))
+  await page.route(new RegExp(`/api/galleries/${otherGalleryId}/photos$`), async route => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: [{ ...readyPhoto, galleryId: otherGalleryId }] })
+    newStarted++
+    await newPending
+    return route.fulfill({ status: 202, json: { items: [{ accepted: true, photoId: 'new-photo', taskId: 'new-task' }] } })
+  })
+  try {
+    await page.goto(`/app/galleries/${GALLERY_ID}`)
+    await page.locator('input[type="file"]').setInputFiles(Array.from({ length: 4 }, (_, index) => ({
+      name: `old-${index}.png`, mimeType: 'image/png', buffer: Buffer.from('image')
+    })))
+    await expect.poll(() => oldStarted).toBe(3)
+    page.once('dialog', dialog => dialog.accept())
+    await page.evaluate(async id => {
+      const app = (document.querySelector('#app') as HTMLElement & { __vue_app__: { config: { globalProperties: { $router: { push: (path: string) => Promise<unknown> } } } } }).__vue_app__
+      await app.config.globalProperties.$router.push(`/galleries/${id}`)
+    }, otherGalleryId)
+    await expect(page.getByRole('heading', { name: '第二个相册' })).toBeVisible()
+    await page.locator('input[type="file"]').setInputFiles({ name: 'new.png', mimeType: 'image/png', buffer: Buffer.from('new') })
+    await expect.poll(() => newStarted, { timeout: 3000 }).toBe(1)
+    releaseOld()
+    await page.waitForTimeout(500)
+    expect(oldStarted).toBe(3)
+    await expect(page.getByRole('button', { name: '上传照片' })).toHaveAttribute('aria-disabled', 'true')
+    releaseNew()
+    await expect(page.getByText('已加入队列 1 张照片，正在后台处理。')).toBeVisible()
+  } finally {
+    releaseOld()
+    releaseNew()
+  }
+})
+
+test('returning to an album does not revive the previous visit’s upload result', async ({ page }) => {
+  await mockWorkspace(page, { hasConfigDraft: true })
+  const otherGalleryId = '33333333-3333-4333-8333-333333333333'
+  let releaseUploads!: () => void
+  const pendingUploads = new Promise<void>(resolve => { releaseUploads = resolve })
+  let started = 0
+  let completed = 0
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/photos$`), async route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    started++
+    await pendingUploads
+    completed++
+    return route.fallback()
+  })
+  await page.route(new RegExp(`/api/galleries/${otherGalleryId}$`), route =>
+    route.fulfill({ json: { ...draftGallery, id: otherGalleryId, name: '第二个相册' } }))
+  await page.route(new RegExp(`/api/galleries/${otherGalleryId}/photos$`), route => route.fulfill({ json: [] }))
+  async function changeAlbum(id: string) {
+    await page.evaluate(async target => {
+      const app = (document.querySelector('#app') as HTMLElement & { __vue_app__: { config: { globalProperties: { $router: { push: (path: string) => Promise<unknown> } } } } }).__vue_app__
+      await app.config.globalProperties.$router.push(`/galleries/${target}`)
+    }, id)
+  }
+  try {
+    await page.goto(`/app/galleries/${GALLERY_ID}`)
+    await page.locator('input[type="file"]').setInputFiles(Array.from({ length: 4 }, (_, index) => ({
+      name: `old-${index}.png`, mimeType: 'image/png', buffer: Buffer.from('image')
+    })))
+    await expect.poll(() => started).toBe(3)
+    page.once('dialog', dialog => dialog.accept())
+    await changeAlbum(otherGalleryId)
+    await changeAlbum(GALLERY_ID)
+    await expect(page.getByRole('heading', { name: '首发布空间' })).toBeVisible()
+    await page.evaluate(() => {
+      const messages: string[] = []
+      ;(window as unknown as { uploadToastLog: string[] }).uploadToastLog = messages
+      new MutationObserver(() => {
+        document.querySelectorAll('.toast-message').forEach(node => messages.push(node.textContent || ''))
+      }).observe(document.body, { childList: true, subtree: true })
+    })
+    releaseUploads()
+    await expect.poll(() => completed).toBe(3)
+    await page.waitForTimeout(3000)
+    const messages = await page.evaluate(() => (window as unknown as { uploadToastLog: string[] }).uploadToastLog)
+    expect(messages).not.toContain('已加入队列 3 张照片，正在后台处理。')
+    expect(started).toBe(3)
+  } finally {
+    releaseUploads()
+  }
+})
+
+test('unconfirmed uploads warn before leaving and can be explicitly dismissed', async ({ page }) => {
+  await mockWorkspace(page, { hasConfigDraft: true })
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/photos$`), route =>
+    route.request().method() === 'POST' ? route.abort('connectionreset') : route.fallback())
+  await page.goto(`/app/galleries/${GALLERY_ID}`)
+  await page.locator('input[type="file"]').setInputFiles({ name: 'shore.png', mimeType: 'image/png', buffer: Buffer.from('image') })
+  await page.getByText('1 张照片未确认上传', { exact: true }).click()
+  expect(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true)
+  let confirmation = ''
+  page.once('dialog', async dialog => { confirmation = dialog.message(); await dialog.dismiss() })
+  await page.getByRole('link', { name: '我的相册' }).click()
+  expect(confirmation).toContain('未确认上传')
+  await expect(page).toHaveURL(new RegExp(`/app/galleries/${GALLERY_ID}$`))
+  await page.getByRole('button', { name: '忽略 shore.png 的上传提醒' }).click()
+  expect(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(false)
+  await page.getByRole('link', { name: '我的相册' }).click()
+  await expect(page).toHaveURL(/\/$/)
+})
+
+test('leaving warns about both an active upload and earlier unconfirmed files', async ({ page }) => {
+  await mockWorkspace(page, { hasConfigDraft: true })
+  let releaseUpload!: () => void
+  const pendingUpload = new Promise<void>(resolve => { releaseUpload = resolve })
+  let attempts = 0
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/photos$`), async route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    attempts++
+    if (attempts === 1) return route.abort('connectionreset')
+    await pendingUpload
+    return route.fallback()
+  })
+  try {
+    await page.goto(`/app/galleries/${GALLERY_ID}`)
+    await page.locator('input[type="file"]').setInputFiles({ name: 'first.png', mimeType: 'image/png', buffer: Buffer.from('first') })
+    await expect(page.getByText('1 张照片未确认上传', { exact: true })).toBeVisible()
+    await page.locator('input[type="file"]').setInputFiles({ name: 'second.png', mimeType: 'image/png', buffer: Buffer.from('second') })
+    await expect.poll(() => attempts).toBe(2)
+    let confirmation = ''
+    page.once('dialog', async dialog => { confirmation = dialog.message(); await dialog.dismiss() })
+    await page.getByRole('link', { name: '我的相册' }).click()
+    expect(confirmation).toContain('照片仍在上传')
+    expect(confirmation).toContain('未确认上传')
+    await expect(page).toHaveURL(new RegExp(`/app/galleries/${GALLERY_ID}$`))
+  } finally {
+    releaseUpload()
+  }
+})
+
+test('upload issues remain available when refreshing the album fails', async ({ page }) => {
+  await mockWorkspace(page, { hasConfigDraft: true })
+  let uploadAttempted = false
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}$`), route =>
+    uploadAttempted ? route.fulfill({ status: 503, json: { message: '相册暂时无法加载' } }) : route.fallback())
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/photos$`), route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    uploadAttempted = true
+    return route.abort('connectionreset')
+  })
+  await page.goto(`/app/galleries/${GALLERY_ID}`)
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: 'shore.png', mimeType: 'image/png', buffer: Buffer.from('image') },
+    { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') }
+  ])
+  await expect(page.getByRole('heading', { name: '加载相册失败' })).toBeVisible()
+  await page.getByText('1 个文件未上传', { exact: true }).click({ timeout: 3000 })
+  await expect(page.getByText('notes.txt 不是支持的 JPG、PNG 或 WebP 图片', { exact: true })).toBeVisible()
+  await page.getByText('1 张照片未确认上传', { exact: true }).click()
+  await expect(page.getByText(/shore.png · 网络连接异常/)).toBeVisible()
+  await page.getByRole('button', { name: '清除未上传文件提醒' }).click()
+  await page.getByRole('button', { name: '忽略 shore.png 的上传提醒' }).click()
+  await expect(page.getByText('1 张照片未确认上传', { exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '加载相册失败' })).toBeFocused()
+})
+
+test('same-named failures have distinct actions and keep keyboard focus', async ({ page }) => {
+  await mockWorkspace(page, { hasConfigDraft: true })
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/photos$`), route =>
+    route.request().method() === 'POST' ? route.abort('connectionreset') : route.fallback())
+  await page.goto(`/app/galleries/${GALLERY_ID}`)
+  const images = await page.evaluate(() => ['red', 'blue'].map(color => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 4
+    const context = canvas.getContext('2d')!
+    context.fillStyle = color
+    context.fillRect(0, 0, 4, 4)
+    return canvas.toDataURL('image/png').split(',')[1]
+  }))
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: 'camera.png', mimeType: 'image/png', buffer: Buffer.from(images[0], 'base64') },
+    { name: 'camera.png', mimeType: 'image/png', buffer: Buffer.from(images[1], 'base64') }
+  ])
+  await page.getByText('2 张照片未确认上传', { exact: true }).click()
+  const first = page.getByRole('button', { name: '忽略 camera.png 的上传提醒，第 1 项' })
+  const second = page.getByRole('button', { name: '忽略 camera.png 的上传提醒，第 2 项' })
+  await expect(first).toBeVisible({ timeout: 3000 })
+  await expect(second).toBeVisible()
+  await expect(page.getByText(/^第 1 项 ·/)).toBeVisible()
+  await expect(page.getByText(/^第 2 项 ·/)).toBeVisible()
+  const firstPreview = page.getByRole('img', { name: '第 1 项照片预览' })
+  const secondPreview = page.getByRole('img', { name: '第 2 项照片预览' })
+  await expect(firstPreview).toBeVisible()
+  await expect(secondPreview).toBeVisible()
+  await expect.poll(() => firstPreview.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
+  expect(await firstPreview.getAttribute('src')).not.toBe(await secondPreview.getAttribute('src'))
+  await expect(firstPreview).toHaveCSS('object-fit', 'contain')
+  await first.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: '重试上传 camera.png，第 1 项' })).toBeFocused()
+  await page.getByRole('button', { name: '忽略 camera.png 的上传提醒，第 1 项' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: '照片 1' })).toBeFocused()
+})
+
+test('unconfirmed files retain their selection order and original positions', async ({ page }) => {
+  await mockWorkspace(page, { hasConfigDraft: true })
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/photos$`), async route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    const body = route.request().postDataBuffer()!
+    if (body.includes('second-file')) {
+      await new Promise(resolve => setTimeout(resolve, 250))
+      return route.abort('connectionreset')
+    }
+    if (body.includes('third-file')) return route.abort('connectionreset')
+    return route.fallback()
+  })
+  await page.goto(`/app/galleries/${GALLERY_ID}`)
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: 'first.png', mimeType: 'image/png', buffer: Buffer.from('first-file') },
+    { name: 'second.png', mimeType: 'image/png', buffer: Buffer.from('second-file') },
+    { name: 'third.png', mimeType: 'image/png', buffer: Buffer.from('third-file') }
+  ])
+  await page.getByText('2 张照片未确认上传', { exact: true }).click()
+  const rows = page.locator('.upload-failures li')
+  await expect(rows.nth(0)).toContainText('second.png')
+  await expect(rows.nth(0)).toContainText('选择时第 2 张')
+  await expect(rows.nth(1)).toContainText('third.png')
+  await expect(rows.nth(1)).toContainText('选择时第 3 张')
+})
+
+test('unconfirmed upload notices remain accessible after a session expires', async ({ page }) => {
+  await mockWorkspace(page, { hasConfigDraft: true })
+  let uploadAttempted = false
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}$`), route =>
+    uploadAttempted ? route.fulfill({ status: 401, json: { message: '请先登录' } }) : route.fallback())
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/photos$`), route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    uploadAttempted = true
+    return route.abort('connectionreset')
+  })
+  await page.goto(`/app/galleries/${GALLERY_ID}`)
+  page.once('dialog', dialog => dialog.dismiss())
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: 'shore.png', mimeType: 'image/png', buffer: Buffer.from('image') },
+    { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('notes') }
+  ])
+  await expect(page.getByRole('heading', { name: '请先登录' })).toBeVisible()
+  await page.getByText('1 个文件未上传', { exact: true }).click({ timeout: 3000 })
+  await expect(page.getByText('notes.txt 不是支持的 JPG、PNG 或 WebP 图片', { exact: true })).toBeVisible()
+  await page.getByText('1 张照片未确认上传', { exact: true }).click()
+  await expect(page.getByRole('button', { name: '重试上传', exact: true })).toBeDisabled()
+  await page.getByRole('button', { name: '忽略 shore.png 的上传提醒' }).click()
+  await expect(page.getByText('1 张照片未确认上传', { exact: true })).toHaveCount(0)
+})
+
+test('focus follows the last retry into the album error screen', async ({ page }) => {
+  await mockWorkspace(page, { hasConfigDraft: true })
+  let attempts = 0
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}$`), route =>
+    attempts >= 2 ? route.fulfill({ status: 503, json: { message: '相册暂时无法加载' } }) : route.fallback())
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/photos$`), async route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    attempts++
+    if (attempts === 2) await new Promise(resolve => setTimeout(resolve, 200))
+    return route.abort('connectionreset')
+  })
+  await page.goto(`/app/galleries/${GALLERY_ID}`)
+  await page.locator('input[type="file"]').setInputFiles({ name: 'shore.png', mimeType: 'image/png', buffer: Buffer.from('image') })
+  await page.getByText('1 张照片未确认上传', { exact: true }).click()
+  await page.getByRole('button', { name: '重试上传 shore.png' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: '照片 1' })).toBeFocused()
+  await expect(page.getByRole('heading', { name: '加载相册失败' })).toBeFocused()
+})
+
+test('focus follows a remaining upload action into the album error screen', async ({ page }) => {
+  await mockWorkspace(page, { hasConfigDraft: true })
+  let attempts = 0
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}$`), route =>
+    attempts >= 3 ? route.fulfill({ status: 503, json: { message: '相册暂时无法加载' } }) : route.fallback())
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/photos$`), async route => {
+    if (route.request().method() !== 'POST') return route.fallback()
+    attempts++
+    if (attempts === 3) await new Promise(resolve => setTimeout(resolve, 200))
+    return route.abort('connectionreset')
+  })
+  await page.goto(`/app/galleries/${GALLERY_ID}`)
+  await page.locator('input[type="file"]').setInputFiles([
+    { name: 'first.png', mimeType: 'image/png', buffer: Buffer.from('first') },
+    { name: 'second.png', mimeType: 'image/png', buffer: Buffer.from('second') }
+  ])
+  await page.getByText('2 张照片未确认上传', { exact: true }).click()
+  await page.getByRole('button', { name: '重试上传 first.png' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('button', { name: '忽略 second.png 的上传提醒' })).toBeFocused()
+  await expect(page.getByRole('heading', { name: '加载相册失败' })).toBeFocused()
+})
+
+test('keyboard focus returns to the visible pinned toolbar after a bulk retry', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 600 })
+  await mockWorkspace(page, { hasConfigDraft: true })
+  await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/photos$`), route =>
+    route.request().method() === 'POST' ? route.abort('connectionreset') : route.fallback())
+  await page.goto(`/app/galleries/${GALLERY_ID}`)
+  await page.locator('input[type="file"]').setInputFiles(Array.from({ length: 10 }, (_, index) => ({
+    name: `photo-${index}.png`, mimeType: 'image/png', buffer: Buffer.from('image')
+  })))
+  await page.getByText('10 张照片未确认上传', { exact: true }).click()
+  const retry = page.getByRole('button', { name: '重试上传', exact: true })
+  await retry.scrollIntoViewIfNeeded()
+  const returnButton = page.getByRole('button', { name: '返回相册操作' })
+  await expect(returnButton).toBeVisible()
+  await retry.focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(() => page.evaluate(() => {
+    const focused = document.activeElement as HTMLElement | null
+    return focused?.id === 'workspace-photos-title' || focused?.getAttribute('aria-label') === '返回相册操作'
+  })).toBe(true)
+  await expect(page.locator(':focus')).toBeVisible()
+})
+
 test('an incomplete upload receipt offers retry without leaving a queued task', async ({ page }) => {
   await mockWorkspace(page, { hasConfigDraft: true })
   await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/photos$`), route =>

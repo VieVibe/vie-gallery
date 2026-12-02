@@ -68,6 +68,9 @@ jobs:
           chmod 600 ~/.ssh/id_rsa
           ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts
 
+      - name: Check production Docker version
+        run: ssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} 'bash -s' < infra/check-docker-engine.sh
+
       - name: Create deployment directories
         run: |
           ssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} "mkdir -p ~/vie-gallery/{admin,viewer,site,infra}"
@@ -86,6 +89,7 @@ jobs:
           scp infra/nginx-admin.conf ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}:~/vie-gallery/infra/
           scp infra/nginx-viewer.conf ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}:~/vie-gallery/infra/
           scp infra/nginx-prod-ssl.conf ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}:~/vie-gallery/infra/
+          scp infra/check-docker-engine.sh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }}:~/vie-gallery/infra/
 
       - name: Transfer API Docker image
         run: |
@@ -96,6 +100,7 @@ jobs:
           ssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} << 'ENDSSH'
           set -e
           cd ~/vie-gallery
+          bash infra/check-docker-engine.sh
 
           # Load Docker image
           docker load < vie-gallery-api.tar.gz

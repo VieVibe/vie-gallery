@@ -29,6 +29,7 @@ export interface WorkspaceError {
 export interface UploadEntry {
   file: File
   idempotencyKey: string
+  selectionIndex: number
 }
 
 export interface UploadFileResult extends UploadEntry {
@@ -162,7 +163,8 @@ export function useGalleryWorkspace(
     const batchId = crypto.randomUUID()
     const totalBytes = entries.reduce((sum, entry) => sum + entry.file.size, 0) || 1
     const uploadedBytes = new Array<number>(entries.length).fill(0)
-    const results: UploadFileResult[] = []
+    const resultsByIndex: Array<UploadFileResult | undefined> = new Array(entries.length)
+    let completedCount = 0
 
     uploading.value = true
     uploadProgress.value = 0
@@ -172,7 +174,7 @@ export function useGalleryWorkspace(
       if (version !== uploadVersion) return
       const done = uploadedBytes.reduce((sum, value) => sum + value, 0)
       uploadProgress.value = Math.min(99, Math.round((done / totalBytes) * 100))
-      uploadStatusText.value = `正在上传 ${results.length}/${entries.length} 张…`
+      uploadStatusText.value = `正在上传 ${completedCount}/${entries.length} 张…`
     }
 
     // 逐文件上传：单个请求只带一张图，避免大批量塞进一个请求触发超时，
@@ -181,7 +183,8 @@ export function useGalleryWorkspace(
     async function worker() {
       while (cursor < entries.length && version === uploadVersion) {
         const index = cursor++
-        const { file, idempotencyKey } = entries[index]
+        const entry = entries[index]
+        const { file, idempotencyKey } = entry
         const form = new FormData()
         form.append('files', file)
         try {
@@ -199,23 +202,23 @@ export function useGalleryWorkspace(
           const payload = await response.json().catch(() => null) as { items?: UploadItem[] } | null
           const item = payload?.items?.[0]
           if (item && item.accepted === false) {
-            results.push({
-              file,
-              idempotencyKey,
+            resultsByIndex[index] = {
+              ...entry,
               ok: false,
               errorCode: item.error?.code || 'REJECTED',
               message: item.error?.message || '文件未被接受'
-            })
+            }
           } else if (item?.accepted === true && item.photoId && item.taskId) {
-            results.push({ file, idempotencyKey, ok: true, photoId: item.photoId, taskId: item.taskId })
+            resultsByIndex[index] = { ...entry, ok: true, photoId: item.photoId, taskId: item.taskId }
           } else {
             throw new Error('未收到完整的上传回执，请重试。')
           }
         } catch (cause) {
           const message = cause instanceof TypeError ? '网络连接异常，请重试。'
             : cause instanceof Error ? cause.message : '照片上传失败，请重试。'
-          results.push({ file, idempotencyKey, ok: false, errorCode: message.includes('超时') ? 'TIMEOUT' : 'NETWORK', message })
+          resultsByIndex[index] = { ...entry, ok: false, errorCode: message.includes('超时') ? 'TIMEOUT' : 'NETWORK', message }
         }
+        completedCount += 1
         uploadedBytes[index] = Math.max(uploadedBytes[index], file.size)
         reportProgress()
       }
@@ -224,11 +227,12 @@ export function useGalleryWorkspace(
     const workerCount = Math.min(UPLOAD_CONCURRENCY, entries.length)
     await Promise.all(Array.from({ length: workerCount }, () => worker()))
 
+    const results = resultsByIndex.filter((result): result is UploadFileResult => result !== undefined)
     const succeededResults = results.filter(result => result.ok)
     const failedResults = results.filter(result => !result.ok)
     if (version === uploadVersion) {
       uploadProgress.value = 100
-      uploadStatusText.value = failedResults.length === 0 ? '已加入处理队列' : `${failedResults.length} 张上传失败`
+      uploadStatusText.value = failedResults.length === 0 ? '已加入处理队列' : `${failedResults.length} 张未确认上传`
     }
 
     try {
@@ -236,9 +240,11 @@ export function useGalleryWorkspace(
     } finally {
       if (version === uploadVersion) {
         await new Promise(resolve => setTimeout(resolve, 300))
-        uploading.value = false
-        uploadProgress.value = 0
-        uploadStatusText.value = ''
+        if (version === uploadVersion) {
+          uploading.value = false
+          uploadProgress.value = 0
+          uploadStatusText.value = ''
+        }
       }
     }
 
@@ -376,6 +382,12 @@ export function useGalleryWorkspace(
     return setPublished(false)
   }
 
+  watch(id, () => {
+    uploadVersion += 1
+    uploading.value = false
+    uploadProgress.value = 0
+    uploadStatusText.value = ''
+  }, { flush: 'sync' })
   watch([id, isEnabled], reload, { immediate: true })
   onUnmounted(() => {
     requestVersion += 1

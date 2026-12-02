@@ -26,6 +26,18 @@ test('new visitors see the chosen cover and can start reading without starting W
   await expect(start).toBeFocused()
 })
 
+test.describe('touch-first album discovery', () => {
+  test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } })
+
+  test('a visible open cue explains that a photo can be viewed before it is tapped', async ({ page }) => {
+    await mockGallery(page, { defaultView: true })
+    await page.goto('/g/effects-fixture')
+    const cue = page.locator('.photo-card').first().locator('.open-photo')
+    await expect(cue).toBeVisible()
+    await expect.poll(() => cue.evaluate(element => Number.parseFloat(getComputedStyle(element).opacity))).toBeGreaterThan(.5)
+  })
+})
+
 test('visitors can read photos before the authored scene arrives and only load WebGL on demand', async ({ page }) => {
   await mockGallery(page, { defaultView: true, config: {
     layout: { mode: 'helix', params: { composition: 'curated', arrangement: 'fold' } },
@@ -277,6 +289,31 @@ test('the enlarged photo reader continues across the next page of an album', asy
   await expect(dialog.getByRole('button', { name: '下一张' })).toBeDisabled()
 })
 
+test('the reader makes a pending next page explicit instead of leaving the next control inert', async ({ page }) => {
+  await mockGallery(page, { count: 51, defaultView: true })
+  let releaseNextPage!: () => void
+  const nextPage = new Promise<void>(resolve => { releaseNextPage = resolve })
+  await page.route('**/api/public/g/effects-fixture/photos?**', async route => {
+    if (new URL(route.request().url()).searchParams.get('page') !== '1') return route.fallback()
+    await nextPage
+    await route.fallback()
+  })
+
+  try {
+    await page.goto('/g/effects-fixture')
+    await page.getByRole('button', { name: '查看照片 50：Sample 50' }).click()
+    const dialog = page.getByRole('dialog')
+    const next = dialog.getByRole('button', { name: '下一张' })
+    await next.click()
+    await expect(dialog.getByText('正在加载下一张…')).toBeVisible()
+    await expect(next).toBeDisabled()
+    releaseNextPage()
+    await expect(dialog).toHaveAccessibleName('Sample 51')
+  } finally {
+    releaseNextPage()
+  }
+})
+
 test('the thumbnail index fits a phone, keeps reading order and focuses newly loaded photos', async ({ page }) => {
   await mockGallery(page, { count: 51, defaultView: true })
   await page.setViewportSize({ width: 320, height: 720 })
@@ -307,6 +344,30 @@ test('the thumbnail index fits a phone, keeps reading order and focuses newly lo
   expect(await page.evaluate(() => scrollY)).toBe(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
   await expect(page).toHaveURL(/#s=visitor-link$/)
+})
+
+test('the album page control pauses input while loading and restores keyboard reading to the new work', async ({ page }) => {
+  await mockGallery(page, { count: 51, defaultView: true })
+  let releaseNextPage!: () => void
+  const nextPage = new Promise<void>(resolve => { releaseNextPage = resolve })
+  await page.route('**/api/public/g/effects-fixture/photos?**', async route => {
+    if (new URL(route.request().url()).searchParams.get('page') !== '1') return route.fallback()
+    await nextPage
+    await route.fallback()
+  })
+
+  try {
+    await page.goto('/g/effects-fixture')
+    const more = page.locator('button.album-more')
+    await more.focus()
+    await page.keyboard.press('Enter')
+    await expect(more).toHaveText('正在加载…')
+    await expect(more).toHaveAttribute('disabled', '')
+    releaseNextPage()
+    await expect(page.getByRole('button', { name: '查看照片 51：Sample 51' })).toBeFocused()
+  } finally {
+    releaseNextPage()
+  }
 })
 
 test('returning from spatial viewing restores the album layout and reading position', async ({ page }) => {

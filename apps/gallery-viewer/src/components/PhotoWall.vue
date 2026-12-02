@@ -72,7 +72,7 @@ defineExpose({ focusPhoto })
   outline-offset: 4px;
   overflow: hidden;
   background: #e4e8df;
-  transition: outline-color .25s ease;
+  transition: outline-color .25s ease, transform .2s var(--ease-smooth);
 }
 .open-photo {
   position: absolute;
@@ -93,6 +93,16 @@ defineExpose({ focusPhoto })
   .photo-card:hover .photo-frame { outline-color: #9ca897; }
   .photo-card:hover .open-photo { opacity: 1; transform: none; }
 }
+@media (hover: none) and (pointer: coarse) {
+  .open-photo {
+    opacity: .82;
+    transform: none;
+    background: #fffefae8;
+    box-shadow: 0 1px 7px #203b2926;
+  }
+  .compact .open-photo { right: 6px; bottom: 6px; width: 25px; height: 25px; }
+}
+.photo-card:active .photo-frame { outline-color: #78927c; transform: scale(.985); }
 .photo-card:focus-visible .open-photo { opacity: 1; transform: none; }
 .photo-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
 .photo-credit { display: flex; align-items: baseline; gap: 10px; padding-top: 9px; color: #344637; line-height: 1.45; }
@@ -111,5 +121,6 @@ defineExpose({ focusPhoto })
 @media (prefers-reduced-motion: reduce) {
   .photo-frame, .open-photo { transition: none; }
   .open-photo { transform: none; }
+  .photo-card:active .photo-frame { transform: none; }
 }
 </style>

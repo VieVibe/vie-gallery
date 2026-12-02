@@ -56,6 +56,12 @@ public class MyBatisStorageObjectRepository implements StorageObjectRepository {
     }
 
     @Override
+    public List<StorageObject> findByIds(UUID tenantId, List<UUID> objectIds) {
+        if (objectIds.isEmpty()) return List.of();
+        return m.byIds(tenantId.toString(), objectIds.stream().map(UUID::toString).toList()).stream().map(this::d).toList();
+    }
+
+    @Override
     public int markReady(UUID t, UUID i, String k, Integer w, Integer h) {
         return m.ready(t.toString(), i.toString(), k, w, h);
     }

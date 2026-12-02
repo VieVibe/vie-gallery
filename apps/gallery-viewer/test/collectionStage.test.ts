@@ -126,6 +126,8 @@ for (const count of [1, 2]) {
 
 test('Fold opens the photograph from the copy the visitor clicked', () => {
   const { photos: [photo], context, stage } = fixture(390, 844, 1)
+  let focused: PhotoMesh | null = null
+  context.on('photo:focus', ({ photo }: { photo: PhotoMesh }) => { focused = photo })
   for (let frame = 0; frame < 72; frame++) stage.update(.05)
   const copy = photo!.userData.presentation?.find(surface => surface.parent === context.scene && surface.position.z > photo!.position.z)
   assert.ok(copy)
@@ -133,6 +135,7 @@ test('Fold opens the photograph from the copy the visitor clicked', () => {
   context.emit('stage:focus', { index: 0, surface: copy })
   stage.update(0)
   assert.equal(photo!.position.z, z)
+  assert.equal(focused, photo, 'stage focus shares the photo-focus feedback contract')
   stage.uninstall()
 })
 

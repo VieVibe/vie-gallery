@@ -12,6 +12,11 @@ public interface StorageObjectRepository {
 
     Optional<StorageObject> findById(UUID tenantId, UUID objectId);
 
+    default List<StorageObject> findByIds(UUID tenantId, List<UUID> objectIds) {
+        return objectIds.stream().distinct().map(id -> findById(tenantId, id))
+                .flatMap(Optional::stream).toList();
+    }
+
     int markReady(UUID tenantId, UUID objectId, String thumbnailKey, Integer width, Integer height);
 
     int markFailed(UUID tenantId, UUID objectId);

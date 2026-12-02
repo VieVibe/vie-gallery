@@ -329,6 +329,7 @@ export class ViewerEngine {
     const wanted = new Map<string, boolean>([
       ['Layout', effective.layout.params?.composition !== 'curated'],
       ['PhotoFade', effective.layout.params?.composition !== 'curated'],
+      ['PhotoFocusCue', true],
       ['SpatialStage', effective.layout.params?.composition === 'curated' && !collection],
       ['CollectionStage', collection], ['Lighting', true], ['Background', !collection || isPhotoChoreography(spatialPreset)],
       ['PhotoSurface', effective.effects.photo.style !== 'none' && effective.effects.photo.intensity! > 0],

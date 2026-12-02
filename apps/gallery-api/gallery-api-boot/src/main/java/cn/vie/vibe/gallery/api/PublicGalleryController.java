@@ -134,7 +134,7 @@ public class PublicGalleryController {
             HttpSession session,
             HttpServletRequest httpRequest
     ) {
-        String identity = slug + "|" + clientIp(httpRequest);
+        String identity = slug + "|" + httpRequest.getRemoteAddr();
         rateLimiter.assertUnlockAllowed(identity);
         cn.vie.vibe.gallery.application.PublicUnlockSession unlock;
         try {
@@ -155,15 +155,6 @@ public class PublicGalleryController {
         session.setMaxInactiveInterval(PUBLIC_SESSION_TTL_SECONDS);
 
         return new UnlockResponse(true, expiresAt);
-    }
-
-    private static String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            return (comma >= 0 ? forwarded.substring(0, comma) : forwarded).trim();
-        }
-        return request.getRemoteAddr();
     }
 
     /**

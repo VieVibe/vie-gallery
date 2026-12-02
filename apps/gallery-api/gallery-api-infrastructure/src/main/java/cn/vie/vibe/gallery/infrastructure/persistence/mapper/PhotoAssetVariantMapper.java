@@ -28,6 +28,11 @@ public interface PhotoAssetVariantMapper {
     @Select("SELECT " + COLUMNS + " FROM photo_asset_variant WHERE tenant_id=UUID_TO_BIN(#{tenantId}) AND photo_id=UUID_TO_BIN(#{photoId}) ORDER BY variant_kind")
     List<Map<String, Object>> findByPhoto(@Param("tenantId") String tenantId, @Param("photoId") String photoId);
 
+    @Select({"<script>", "SELECT " + COLUMNS + " FROM photo_asset_variant WHERE tenant_id=UUID_TO_BIN(#{tenantId}) AND photo_id IN",
+            "<foreach item='id' collection='ids' open='(' separator=',' close=')'>UUID_TO_BIN(#{id})</foreach>",
+            "ORDER BY variant_kind", "</script>"})
+    List<Map<String, Object>> findByPhotos(@Param("tenantId") String tenantId, @Param("ids") List<String> ids);
+
     @Select("SELECT " + COLUMNS + " FROM photo_asset_variant WHERE tenant_id=UUID_TO_BIN(#{tenantId}) AND photo_id=UUID_TO_BIN(#{photoId}) AND variant_kind=#{kind} AND status='READY' LIMIT 1")
     Map<String, Object> findReady(@Param("tenantId") String tenantId, @Param("photoId") String photoId, @Param("kind") String kind);
 

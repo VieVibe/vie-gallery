@@ -172,6 +172,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
 
   private openPhoto = ({ index, surface }: { index: number; surface?: THREE.Mesh }) => {
     if (this.suspended || this.focus || !Number.isInteger(index) || !this.context.photos[index]) return
+    this.context.emit('photo:focus', { photo: this.context.photos[index] })
     this.setSelection(index, false)
     const bay = this.preset === 'fold' && surface
       ? Math.round((FOLD_FIRST_BAY_Z - surface.getWorldPosition(this.position).z / unit) / FOLD_BAY_SPACING)

@@ -30,6 +30,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify production Docker version guard
+        run: bash scripts/test-docker-engine-check.sh
+
       - name: Verify frontend and docs
         run: npm run verify
 

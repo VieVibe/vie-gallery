@@ -47,6 +47,7 @@ const isOpen = computed(() => props.show && !!photo.value)
 const totalPhotos = computed(() => Math.max(props.photos.length, props.total ?? 0))
 const canAdvance = computed(() => props.currentIndex + 1 < totalPhotos.value)
 const nextPageNeeded = computed(() => canAdvance.value && props.currentIndex + 1 === props.photos.length)
+const nextDisabled = computed(() => !canAdvance.value || (nextPageNeeded.value && props.loadingMore))
 const titleId = useId()
 const helpId = useId()
 const status = ref<'loading' | 'ready' | 'error'>('loading')
@@ -403,7 +404,7 @@ function fallbackPreview(event: Event, thumbnailUrl?: string | null) {
           <span v-else-if="status === 'loading'" class="loading-label">正在加载照片…</span>
           <span v-else-if="status === 'ready'" class="sr-only">照片已加载</span>
         </div>
-        <button type="button" class="nav-btn next-btn" :disabled="!canAdvance" aria-label="下一张" @click="select(currentIndex + 1)">
+        <button type="button" class="nav-btn next-btn" :disabled="nextDisabled" aria-label="下一张" @click="select(currentIndex + 1)">
           <Icon name="arrow-right" :size="24" />
         </button>
       </div>

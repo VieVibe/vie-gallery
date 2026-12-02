@@ -7,6 +7,7 @@ set -e
 echo "🔧 开始修复 502 错误..."
 
 cd ~/vie-gallery/infra
+bash check-docker-engine.sh
 
 echo "📋 检查当前容器状态..."
 docker compose -f docker-compose.production.yml ps

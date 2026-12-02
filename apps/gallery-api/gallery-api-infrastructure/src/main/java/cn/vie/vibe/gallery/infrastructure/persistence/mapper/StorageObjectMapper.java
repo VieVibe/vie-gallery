@@ -14,6 +14,10 @@ public interface StorageObjectMapper {
     @Select("SELECT " + COLUMNS + " FROM storage_object WHERE tenant_id=UUID_TO_BIN(#{tenant}) AND id=UUID_TO_BIN(#{id}) AND deleted_at IS NULL")
     Map<String, Object> byId(@Param("tenant") String t, @Param("id") String id);
 
+    @Select({"<script>", "SELECT " + COLUMNS + " FROM storage_object WHERE tenant_id=UUID_TO_BIN(#{tenant}) AND deleted_at IS NULL AND id IN",
+            "<foreach item='id' collection='ids' open='(' separator=',' close=')'>UUID_TO_BIN(#{id})</foreach>", "</script>"})
+    List<Map<String, Object>> byIds(@Param("tenant") String tenant, @Param("ids") List<String> ids);
+
     @Update("UPDATE storage_object SET thumbnail_key=#{key},width=#{width},height=#{height},status='READY',updated_at=UTC_TIMESTAMP(6) WHERE tenant_id=UUID_TO_BIN(#{tenant}) AND id=UUID_TO_BIN(#{id})")
     int ready(@Param("tenant") String t, @Param("id") String id, @Param("key") String k, @Param("width") Integer w, @Param("height") Integer h);
 

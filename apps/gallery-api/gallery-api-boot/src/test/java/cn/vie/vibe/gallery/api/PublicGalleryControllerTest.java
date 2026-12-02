@@ -13,8 +13,13 @@ import cn.vie.vibe.gallery.domain.PublicAccessState;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -88,6 +93,39 @@ class PublicGalleryControllerTest {
 
         assertEquals("RATE_LIMITED", exception.code());
         verify(access, never()).unlockGallery(any(), any(), any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void changingForwardedHeadersCannotEvadeTheUnlockRateLimit() {
+        PublicAccessFacade access = mock(PublicAccessFacade.class);
+        when(access.unlockGallery(eq(SLUG), any(), eq("wrong")))
+                .thenThrow(new PublicAccessException(PublicAccessException.PASSWORD_INVALID, "The password is incorrect"));
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> values = mock(ValueOperations.class);
+        Map<String, Long> counts = new HashMap<>();
+        when(redis.opsForValue()).thenReturn(values);
+        when(values.get(anyString())).thenAnswer(call -> {
+            Long count = counts.get(call.getArgument(0));
+            return count == null ? null : count.toString();
+        });
+        when(values.increment(anyString())).thenAnswer(call -> counts.merge(call.getArgument(0), 1L, Long::sum));
+        RedisRateLimiter limiter = new RedisRateLimiter(redis, 5, Duration.ofMinutes(15), 5, Duration.ofMinutes(15));
+        PublicGalleryController controller = new PublicGalleryController(access, mock(GalleryViewerConfigFacade.class), limiter);
+
+        for (int i = 0; i < 5; i++) {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.setRemoteAddr("203.0.113.7");
+            request.addHeader("X-Forwarded-For", "198.51.100." + i);
+            assertThrows(PublicAccessException.class, () -> controller.unlock(SLUG, null,
+                    new PublicGalleryController.UnlockRequest("wrong"), new MockHttpSession(), request));
+        }
+        MockHttpServletRequest last = new MockHttpServletRequest();
+        last.setRemoteAddr("203.0.113.7");
+        last.addHeader("X-Forwarded-For", "198.51.100.99");
+        DomainException blocked = assertThrows(DomainException.class, () -> controller.unlock(SLUG, null,
+                new PublicGalleryController.UnlockRequest("wrong"), new MockHttpSession(), last));
+        assertEquals("RATE_LIMITED", blocked.code());
     }
 
     @Test

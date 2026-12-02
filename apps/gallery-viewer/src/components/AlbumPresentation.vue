@@ -54,6 +54,7 @@ const photoHeading = ref<HTMLElement | null>(null)
 const compact = defineModel<boolean>('compact', { default: false })
 const moreButton = ref<HTMLButtonElement | null>(null)
 const photoWall = ref<InstanceType<typeof PhotoWall> | null>(null)
+let keyboardLoadPending = false
 
 function scrollBehavior() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
@@ -71,13 +72,23 @@ function showCover() {
 
 function loadMore() {
   if (props.loadingMore) return
+  keyboardLoadPending = document.activeElement === moreButton.value
   emit('load-more')
 }
 
 watch(() => props.photos.length, async (count, firstNew) => {
-  if (count <= firstNew || document.activeElement !== moreButton.value) return
+  if (count <= firstNew || !keyboardLoadPending) return
+  keyboardLoadPending = false
   await nextTick()
   photoWall.value?.focusPhoto(firstNew)
+})
+
+watch(() => props.loadingMore, async (loading, wasLoading) => {
+  if (loading || !wasLoading || !keyboardLoadPending) return
+  await nextTick()
+  if (!props.error) return
+  keyboardLoadPending = false
+  moreButton.value?.focus({ preventScroll: true })
 })
 </script>
 
@@ -130,7 +141,7 @@ watch(() => props.photos.length, async (count, firstNew) => {
       </header>
       <PhotoWall id="album-wall" ref="photoWall" :photos="photos" :compact="compact" @select="emit('select', $event)" @first-photo-rendered="emit('first-photo-rendered')" />
       <p v-if="error" class="album-error" role="alert">{{ error }}</p>
-      <button v-if="photos.length < total" ref="moreButton" type="button" class="album-more" :aria-disabled="loadingMore" @click="loadMore">
+      <button v-if="photos.length < total" ref="moreButton" type="button" class="album-more" :disabled="loadingMore" @click="loadMore">
         {{ loadingMore ? '正在加载…' : error ? '重试加载照片' : `加载更多 · 还有 ${total - photos.length} 张` }}
       </button>
     </section>
@@ -202,7 +213,7 @@ watch(() => props.photos.length, async (count, firstNew) => {
 .album-start svg { transition: transform .22s var(--ease-smooth); }
 .album-start:hover:enabled svg { transform: translateX(3px); }
 .album-index-link { padding: 0 13px; border: 1px solid #b7c3b5; border-radius: 8px; color: #344e3c; }
-.album-index-link:hover, .album-more:hover:not([aria-disabled='true']) { background: #e4ebe1; }
+.album-index-link:hover, .album-more:hover:not(:disabled) { background: #e4ebe1; }
 .album-photos { margin-top: clamp(26px, 3.6vw, 54px); }
 .album-photos-heading {
   display: flex;
@@ -247,7 +258,7 @@ watch(() => props.photos.length, async (count, firstNew) => {
 .album-layout button[aria-pressed='true'] { color: #193c29; font-weight: 650; }
 .album-error { margin-top: 24px; color: #943d2c; text-align: center; }
 .album-more { display: flex; width: fit-content; margin: 32px auto 0; padding: 0 20px; border: 1px solid #a7b7a6; border-radius: 100px; color: #284c38; }
-.album-more[aria-disabled='true'] { opacity: .65; cursor: wait; }
+.album-more:disabled { opacity: .65; cursor: wait; }
 .album-footer {
   display: flex;
   align-items: center;
