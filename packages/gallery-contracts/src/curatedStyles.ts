@@ -18,7 +18,9 @@ const CHOREOGRAPHY_PRESETS = [
   { id: 'fans', label: '双扇开合', caption: '由一叠展开为两扇，再摊成双页', color: '#f5eadb', secondaryColor: '#d9c6ad' },
   { id: 'dragon', label: '照片龙', caption: '扇形龙头领游，照片沿 S 形曲线依次跟随', color: '#eaf4ef', secondaryColor: '#b8d3c9' },
   { id: 'river-flow', label: '时光河流', caption: '照片汇成流动的光带，舒展与交织', color: '#f2f8f2', secondaryColor: '#d0e7d9' },
-  { id: 'nebula-flow', label: '星云之舞', caption: '照片聚成星群，在空间中旋转与舒展', color: '#edf7f3', secondaryColor: '#cbdedc' }
+  { id: 'nebula-flow', label: '星云之舞', caption: '照片聚成星群，在空间中旋转与舒展', color: '#edf7f3', secondaryColor: '#cbdedc' },
+  { id: 'bloom-garden', label: '光影花园', caption: '照片如花瓣层层绽放，旋转后再次相聚', color: '#fbf4ee', secondaryColor: '#e6d8d5' },
+  { id: 'double-helix', label: '双螺旋', caption: '两股照片流前后交织，盘旋舒展', color: '#eff6f8', secondaryColor: '#cadde5' }
 ] as const
 export type PhotoChoreography = typeof CHOREOGRAPHY_PRESETS[number]['id']
 

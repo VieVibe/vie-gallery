@@ -90,7 +90,7 @@ test('quick composition saves Photo Dragon and restores it on reload', async ({ 
   await page.locator('.workspace-spatial > summary').click()
   const picker = page.locator('.quick-styles')
   await expect(picker).toContainText('访客进入空间漫游时将看到发布的场景。')
-  await expect(picker.getByRole('button')).toHaveCount(9)
+  await expect(picker.getByRole('button')).toHaveCount(11)
   await expect(picker.getByRole('button', { name: /^潮汐/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(picker.getByRole('button', { pressed: true })).toHaveCount(1)
   await picker.getByRole('button', { name: /^折廊/ }).click()
@@ -112,13 +112,13 @@ test('the new ensemble compositions save and survive reload', async ({ page }) =
   await page.goto('/app/galleries/studio')
   await page.locator('.workspace-spatial > summary').click()
   const picker = page.locator('.quick-styles')
-  for (const [name, arrangement] of [['时光河流', 'river-flow'], ['星云之舞', 'nebula-flow']]) {
+  for (const [name, arrangement] of [['时光河流', 'river-flow'], ['星云之舞', 'nebula-flow'], ['光影花园', 'bloom-garden'], ['双螺旋', 'double-helix']]) {
     await picker.getByRole('button', { name: new RegExp(`^${name}`) }).click()
     await expect.poll(() => data.draft().layout.params.arrangement).toBe(arrangement)
   }
   await page.reload()
   await page.locator('.workspace-spatial > summary').click()
-  await expect(picker.getByRole('button', { name: /^星云之舞/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(picker.getByRole('button', { name: /^双螺旋/ })).toHaveAttribute('aria-pressed', 'true')
   expect(data.errors).toEqual([])
 })
 
@@ -140,7 +140,7 @@ test('the creator preview switches live to a photo choreography', async ({ page 
   const data = await studio(page, 'tide')
   await page.goto('/app/galleries/studio/config')
   const choices = page.getByRole('region', { name: '默认 3D 展示效果' })
-  await expect(choices.getByRole('button')).toHaveCount(9)
+  await expect(choices.getByRole('button')).toHaveCount(11)
   await expect(page.getByRole('tab', { name: '下载权限' })).toBeVisible()
   const preview = page.frameLocator('iframe[title="展厅实时预览"]')
   await expect(preview.locator('.viewer-app-root')).toHaveClass(/is-collection/)
@@ -151,7 +151,7 @@ test('the creator preview switches live to a photo choreography', async ({ page 
   await choices.getByRole('button', { name: /^照片龙/ }).click()
   await expect.poll(() => data.draft().layout.params.arrangement).toBe('dragon')
   await expect.poll(() => canvas.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__?.snapshot().requested.layout.params?.arrangement)).toBe('dragon')
-  for (const [name, arrangement] of [['时光河流', 'river-flow'], ['星云之舞', 'nebula-flow']]) {
+  for (const [name, arrangement] of [['时光河流', 'river-flow'], ['星云之舞', 'nebula-flow'], ['光影花园', 'bloom-garden'], ['双螺旋', 'double-helix']]) {
     await choices.getByRole('button', { name: new RegExp(`^${name}`) }).click()
     await expect.poll(() => data.draft().layout.params.arrangement).toBe(arrangement)
     await expect.poll(() => canvas.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__?.snapshot().requested.layout.params?.arrangement)).toBe(arrangement)

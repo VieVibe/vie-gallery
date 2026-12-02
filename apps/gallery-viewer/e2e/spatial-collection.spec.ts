@@ -48,7 +48,7 @@ test('a creator preview opens from its cover and can switch to each choreography
   await page.goto('/g/effects-fixture?preview=creator-fixture')
   await page.getByRole('button', { name: '开始浏览' }).click()
   const dock = page.getByRole('navigation', { name: '展示风格' })
-  await expect(dock.getByRole('button')).toHaveText(['潮汐', '折廊', '空间', '破阵重组', '连锁翻面', '双扇开合', '照片龙', '时光河流', '星云之舞'])
+  await expect(dock.getByRole('button')).toHaveText(['潮汐', '折廊', '空间', '破阵重组', '连锁翻面', '双扇开合', '照片龙', '时光河流', '星云之舞', '光影花园', '双螺旋'])
   const dockRows = () => dock.getByRole('button').evaluateAll(buttons => new Set(buttons.map(button => button.getBoundingClientRect().top)).size)
   expect(await dockRows()).toBe(1)
   await expect(dock.getByRole('button', { name: '潮汐' })).toHaveAttribute('aria-pressed', 'true')
@@ -63,7 +63,7 @@ test('a creator preview opens from its cover and can switch to each choreography
     await expect.poll(() => page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__?.snapshot().renderedPhotos.ready)).toBe(12)
     await expect(page.locator('.stage-counter span').first()).toHaveText('02')
   }
-  for (const [name, arrangement] of [['时光河流', 'river-flow'], ['星云之舞', 'nebula-flow']]) {
+  for (const [name, arrangement] of [['时光河流', 'river-flow'], ['星云之舞', 'nebula-flow'], ['光影花园', 'bloom-garden'], ['双螺旋', 'double-helix']]) {
     await dock.getByRole('button', { name, exact: true }).click()
     await expect(dock.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
     await expect.poll(() => page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__?.snapshot().requested.layout.params?.arrangement)).toBe(arrangement)
@@ -80,8 +80,8 @@ test('a creator preview opens from its cover and can switch to each choreography
   await page.setViewportSize({ width: 390, height: 844 })
   expect(await dockRows()).toBe(2)
   const orderedRows = await dock.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect().top))
-  expect(orderedRows.slice(0, 5).every(top => top === orderedRows[0])).toBe(true)
-  expect(orderedRows[5]).toBeGreaterThan(orderedRows[4]!)
+  expect(orderedRows.slice(0, 6).every(top => top === orderedRows[0])).toBe(true)
+  expect(orderedRows[6]).toBeGreaterThan(orderedRows[5]!)
   await page.setViewportSize({ width: 530, height: 375 })
   expect(await dockRows()).toBe(1)
   expect(await dock.getByRole('button').evaluateAll(buttons => buttons.every(button => button.scrollWidth <= button.clientWidth))).toBe(true)
@@ -90,6 +90,25 @@ test('a creator preview opens from its cover and can switch to each choreography
   expect((await page.locator('.spatial-controls').boundingBox())?.y).toBeGreaterThanOrEqual(210)
   await page.getByRole('button', { name: '查看当前作品' }).click()
   await expect(page.getByRole('dialog')).toHaveClass(/light-scene/)
+  expect(errors).toEqual([])
+})
+
+test('the new compositions remain selectable in a narrow creator preview', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const { errors } = await mockGallery(page, { defaultView: true, config: {
+    layout: { mode: 'grid', params: { composition: 'curated', arrangement: 'tide' } }
+  } })
+  await page.goto('/g/effects-fixture?preview=creator-fixture')
+  await page.getByRole('button', { name: '开始浏览' }).click()
+  const dock = page.getByRole('navigation', { name: '展示风格' })
+  for (const [name, arrangement] of [['光影花园', 'bloom-garden'], ['双螺旋', 'double-helix']]) {
+    const option = dock.getByRole('button', { name, exact: true })
+    await option.click()
+    await expect(option).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__?.snapshot().requested.layout.params?.arrangement)).toBe(arrangement)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   expect(errors).toEqual([])
 })
 
@@ -113,6 +132,53 @@ test('a published choreography can be paused and opened on mobile', async ({ pag
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
   expect(errors).toEqual([])
 })
+
+for (const arrangement of ['bloom-garden', 'double-helix']) {
+  test(`${arrangement} keeps a shared mobile scene usable within the texture budget`, async ({ page }, info) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const { errors } = await mockGallery(page, { count: 53, config: {
+      layout: { mode: 'helix', params: { composition: 'curated', arrangement } },
+      camera: { autoRotate: true }
+    } })
+    await page.goto('/g/effects-fixture#s=shared-fixture')
+    await expect.poll(() => page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__?.snapshot().renderedPhotos.ready)).toBe(24)
+    const textures = await page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__!.snapshot().textures)
+    expect(textures.resident).toBeLessThanOrEqual(textures.budget.resident)
+    expect(textures.bytes).toBeLessThanOrEqual(textures.budget.bytes)
+    expect(textures.active).toBeLessThanOrEqual(textures.budget.concurrent)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+    await expect(page.getByRole('navigation', { name: '展示风格' })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: '暂停动效' })).toBeHidden()
+    await page.screenshot({ path: info.outputPath(`${arrangement}-mobile.png`) })
+    await page.getByRole('button', { name: '查看当前作品' }).click()
+    await expect(page.getByRole('dialog')).toBeVisible()
+    await page.keyboard.press('Escape')
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.screenshot({ path: info.outputPath(`${arrangement}-desktop.png`) })
+    expect(errors).toEqual([])
+  })
+
+  test(`${arrangement} animates and stays still when paused`, async ({ page }, info) => {
+    const { errors } = await mockGallery(page, { count: 24, config: {
+      layout: { mode: 'helix', params: { composition: 'curated', arrangement } },
+      camera: { autoRotate: true, rotateSpeed: 2 }
+    } })
+    await page.goto('/g/effects-fixture#s=shared-fixture')
+    await expect.poll(() => page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__?.snapshot().renderedPhotos.ready)).toBe(24)
+    const canvas = page.locator('canvas.webgl-canvas')
+    const opening = await canvas.screenshot()
+    await page.waitForTimeout(3000)
+    const moving = await canvas.screenshot({ path: info.outputPath(`${arrangement}-moving.png`) })
+    expect(moving.equals(opening)).toBe(false)
+    await page.getByRole('button', { name: '暂停动效' }).click()
+    await page.waitForTimeout(300)
+    const paused = await canvas.screenshot()
+    await page.waitForTimeout(400)
+    expect((await canvas.screenshot()).equals(paused)).toBe(true)
+    expect(errors).toEqual([])
+  })
+}
 
 test('autoplay preloads the next choreography group before showing it', async ({ page }) => {
   await mockGallery(page, { count: 24, config: {

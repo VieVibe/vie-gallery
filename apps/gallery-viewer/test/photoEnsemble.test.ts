@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { applySpatialPreset, createRecommendedViewerConfig, isPhotoChoreography, resolveSpatialPreset } from '@vie/gallery-contracts'
 import { ensembleCycle, ensemblePose } from '../src/lib/photoEnsemble'
 
-for (const preset of ['river-flow', 'nebula-flow'] as const) {
+for (const preset of ['river-flow', 'nebula-flow', 'bloom-garden', 'double-helix'] as const) {
   test(`${preset} is a saved spatial choreography and preserves the original configuration`, () => {
     const original = createRecommendedViewerConfig()
     const result = applySpatialPreset(original, preset)
@@ -28,5 +28,24 @@ for (const preset of ['river-flow', 'nebula-flow'] as const) {
       }
       assert.equal(positions.size, count)
     }
+  })
+}
+
+for (const preset of ['bloom-garden', 'double-helix'] as const) {
+  test(`${preset} changes formation in depth and returns smoothly to its opening`, () => {
+    const frame = (time: number) => Array.from({ length: 24 }, (_, index) => ensemblePose(preset, index, 24, time, false, false))
+    const opening = frame(0)
+    const separation = (a: ReturnType<typeof frame>, b: ReturnType<typeof frame>) => a.reduce((sum, pose, index) => {
+      const other = b[index]!
+      return sum + Math.hypot(pose.x - other.x, pose.y - other.y, pose.z - other.z)
+    }, 0) / a.length
+    assert.ok(separation(opening, frame(2)) > .2, 'the formation starts moving promptly')
+    assert.ok(separation(opening, frame(10)) > 1, 'the group forms a different shape')
+    assert.ok(separation(frame(10), frame(21)) > .8, 'the group continues into another shape')
+    const middle = frame(10)
+    assert.ok(Math.max(...middle.map(pose => pose.z)) - Math.min(...middle.map(pose => pose.z)) > 1.5)
+    assert.ok(separation(frame(ensembleCycle - .01), opening) < .02, 'the cycle has no visible jump')
+    const existing = Array.from({ length: 24 }, (_, index) => ensemblePose('nebula-flow', index, 24, 0, false, false))
+    assert.ok(separation(opening, existing) > 1, 'the new formation differs from the existing nebula')
   })
 }

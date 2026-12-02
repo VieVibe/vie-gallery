@@ -213,6 +213,18 @@ onMounted(load)
   transform: translate(calc(-50% + var(--orbit-x) * var(--orbit-radius) * .8), calc(-50% + var(--orbit-y) * 42px))
     translateZ(calc(var(--orbit-y) * 30px)) rotate(calc(var(--orbit-x) * 13deg));
 }
+.bloom-garden .style-miniature { background: radial-gradient(ellipse at 50% 35%, #fffaf5, #e6d8d5); }
+.bloom-garden .mini-photo {
+  width: 27px; height: 19px;
+  transform: translate(calc(-50% + var(--orbit-x) * var(--orbit-radius) * .7), calc(-50% + var(--orbit-y) * 38px))
+    translateZ(calc(var(--orbit-x) * 20px)) rotate(calc(var(--orbit-y) * 20deg));
+}
+.double-helix .style-miniature { background: radial-gradient(ellipse at 50% 35%, #f8fcfd, #cadde5); }
+.double-helix .mini-photo {
+  width: 29px; height: 20px;
+  transform: translate(calc(-50% + var(--col) * var(--tile-step)), calc(-50% + var(--row) * var(--orbit-y) * 58px))
+    translateZ(calc(var(--row) * var(--orbit-x) * 50px)) rotate(calc(var(--row) * var(--orbit-x) * 24deg));
+}
 
 .style-name {
   display:flex;

@@ -192,7 +192,8 @@ const showPhotoDetails = computed(() => (stageActive.value && !theatre.value.act
 const sceneConfig = computed(() => viewer.viewerConfig.value)
 const collectionPreset = computed(() => sceneConfig.value ? resolveSpatialPreset(sceneConfig.value) : 'tide')
 const photoChoreography = computed(() => isPhotoChoreography(collectionPreset.value))
-const ensembleChoreography = computed(() => collectionPreset.value === 'river-flow' || collectionPreset.value === 'nebula-flow')
+const ensembleChoreography = computed(() => collectionPreset.value === 'river-flow' || collectionPreset.value === 'nebula-flow'
+  || collectionPreset.value === 'bloom-garden' || collectionPreset.value === 'double-helix')
 const lockedShare = computed(() => hasShareToken || (!creatorPreview && !!collectionPreset.value))
 const styleChoices = computed(() => collectionPreset.value ? SPATIAL_PRESETS : CURATED_STYLES)
 const sceneStyle = computed<CSSProperties>(() => ({

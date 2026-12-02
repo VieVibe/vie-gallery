@@ -297,7 +297,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
     const centerY = (top - bottom) / height
     const tide = this.preset === 'tide'
     if (choreography) {
-      const halfWidth = dragon ? 7.35 : compact ? 4.93 : 6.2
+      const halfWidth = dragon ? 7.35 : compact ? (this.preset === 'bloom-garden' && count > 1 ? 3.65 : 4.93) : 6.2
       const halfHeight = dragon ? (compact ? 7.65 : 7.05) : 2.92
       const distance = Math.max(9.8, halfWidth / (aspect * tangent * .96) + 2, halfHeight / (tangent * usableHeight) + 2)
       const ensemble = isEnsemblePreset(this.preset)

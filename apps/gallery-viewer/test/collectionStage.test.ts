@@ -372,7 +372,7 @@ test('the dragon reuses its spine while stationary and refreshes it after resume
   stage.uninstall()
 })
 
-for (const arrangement of ['river-flow', 'nebula-flow']) {
+for (const arrangement of ['river-flow', 'nebula-flow', 'bloom-garden', 'double-helix']) {
   test(`${arrangement} visits bounded groups without dropping photos and pauses without movement`, () => {
     const { photos, context, stage } = fixture(390, 844, 53, false, arrangement)
     assert.equal(photos.filter(photo => photo.visible).length, 24)
@@ -411,7 +411,7 @@ for (const arrangement of ['river-flow', 'nebula-flow']) {
   })
 }
 
-for (const arrangement of ['river-flow', 'nebula-flow']) {
+for (const arrangement of ['river-flow', 'nebula-flow', 'bloom-garden', 'double-helix']) {
   test(`${arrangement} keeps the reduced-motion group in the viewport`, () => {
     for (const [width, height] of [[390, 844], [1440, 900]]) {
       const { photos, context, stage } = fixture(width!, height!, 24, true, arrangement)
@@ -436,7 +436,73 @@ for (const arrangement of ['river-flow', 'nebula-flow']) {
   })
 }
 
-for (const arrangement of ['river-flow', 'nebula-flow']) {
+test('the flower formation makes use of a narrow screen without clipping photographs', () => {
+  const { photos, context, stage } = fixture(390, 844, 24, true, 'bloom-garden')
+  const edges = photos.flatMap(photo => {
+    const { width } = (photo.geometry as THREE.PlaneGeometry).parameters
+    photo.updateMatrixWorld(true)
+    return [-1, 1].map(side => new THREE.Vector3(side * width / 2, 0, 0).applyMatrix4(photo.matrixWorld).project(context.camera).x)
+  })
+  assert.ok((Math.max(...edges) - Math.min(...edges)) / 2 > .65, 'the group should fill most of the phone width')
+  assert.ok(photos.every(photo => fullyInFrame(photo, context.camera)))
+  stage.uninstall()
+})
+
+for (const arrangement of ['bloom-garden', 'double-helix']) {
+  test(`${arrangement} frames mixed and extreme photo proportions in reduced motion`, () => {
+    for (const count of [0, 1, 2, 9, 24]) {
+      const { photos, context, stage } = fixture(390, 844, count, true, arrangement)
+      photos.forEach((photo, index) => {
+        const [width, height] = [[80, 12], [12, 60], [80, 60]][index % 3]!
+        photo.geometry = new THREE.PlaneGeometry(width, height)
+      })
+      stage.update(0)
+      assert.ok(photos.every(photo => fullyInFrame(photo, context.camera)), `${count} photos`)
+      stage.uninstall()
+    }
+  })
+
+  test(`${arrangement} keeps a substantial group in view throughout the mobile animation`, () => {
+    const { photos, context, stage } = fixture(320, 740, 24, false, arrangement)
+    for (let frame = 0; frame < 800; frame++) {
+      stage.update(.05)
+      if (frame % 10 === 0) {
+        assert.ok(photos.filter(photo => inFrame(photo, context.camera)).length >= 12, `too few photos in view at ${frame / 20}s`)
+      }
+    }
+    stage.uninstall()
+  })
+}
+
+test('each portrait remains reachable among landscape photos in the still double helix', () => {
+  for (const reduced of [true, false]) for (const width of [320, 390]) {
+    for (let count = 2; count <= 24; count++) {
+      const { photos, context, stage } = fixture(width, 844, count, reduced, 'double-helix')
+      if (!reduced) context.emit('stage:autoplay', false)
+      const ray = new THREE.Raycaster()
+      const portraitGeometry = new THREE.PlaneGeometry(30, 60)
+      for (const portrait of photos) {
+        const originalGeometry = portrait.geometry
+        portrait.geometry = portraitGeometry
+        stage.update(0)
+        context.scene.updateMatrixWorld(true)
+        let visible = 0
+        for (let x = 0; x < 5; x++) for (let y = 0; y < 5; y++) {
+          const point = new THREE.Vector3(((x + .5) / 5 - .5) * 30, ((y + .5) / 5 - .5) * 60, 0)
+            .applyMatrix4(portrait.matrixWorld).project(context.camera)
+          ray.setFromCamera(new THREE.Vector2(point.x, point.y), context.camera)
+          if (ray.intersectObjects(photos, false)[0]?.object === portrait) visible++
+        }
+        assert.ok(visible >= 3, `${count} photos, portrait ${portrait.userData.index + 1}, width ${width}, reduced ${reduced}`)
+        portrait.geometry = originalGeometry
+      }
+      portraitGeometry.dispose()
+      stage.uninstall()
+    }
+  }
+})
+
+for (const arrangement of ['river-flow', 'nebula-flow', 'bloom-garden', 'double-helix']) {
   test(`${arrangement} does not advance to a partially loaded group with unknown total`, () => {
     const { context, stage } = fixture(1440, 900, 25, false, arrangement, { hasMore: 'true' })
     let active = 0
@@ -447,7 +513,7 @@ for (const arrangement of ['river-flow', 'nebula-flow']) {
   })
 }
 
-for (const arrangement of ['river-flow', 'nebula-flow']) {
+for (const arrangement of ['river-flow', 'nebula-flow', 'bloom-garden', 'double-helix']) {
   test(`${arrangement} allows dragging the viewpoint without navigating photos`, () => {
     const { context, stage } = fixture(1440, 900, 24, false, arrangement)
     const canvas = context.renderer.domElement
@@ -463,7 +529,7 @@ for (const arrangement of ['river-flow', 'nebula-flow']) {
   })
 }
 
-for (const arrangement of ['river-flow', 'nebula-flow']) {
+for (const arrangement of ['river-flow', 'nebula-flow', 'bloom-garden', 'double-helix']) {
   test(`${arrangement} does not leave a final single photo stationary for a full 40 seconds`, () => {
     const { context, stage } = fixture(1440, 900, 25, false, arrangement)
     let active = 0
@@ -476,7 +542,7 @@ for (const arrangement of ['river-flow', 'nebula-flow']) {
   })
 }
 
-for (const arrangement of ['river-flow', 'nebula-flow']) {
+for (const arrangement of ['river-flow', 'nebula-flow', 'bloom-garden', 'double-helix']) {
   test(`${arrangement} crossfades chapters instead of abruptly replacing the whole group`, () => {
     const { photos, context, stage } = fixture(1440, 900, 48, false, arrangement)
     let active = 0

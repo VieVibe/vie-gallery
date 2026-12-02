@@ -185,7 +185,7 @@
   color: var(--text-main);
   box-shadow: 0 10px 32px #31564012;
 }
-.is-collection .composition-dock { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-radius: 8px; background: #edf4eb; padding: 3px; }
+.is-collection .composition-dock { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(72px, 1fr); overflow-x: auto; overscroll-behavior-inline: contain; border-radius: 8px; background: #edf4eb; padding: 3px; }
 .is-collection .composition-dock button { gap: 4px; padding-inline: 4px; color: #35523f; border-radius: 6px; }
 .is-collection .composition-dock svg { display: none; }
 .webgl-canvas.choreography-canvas { cursor: default; }
@@ -215,7 +215,7 @@
   .is-collection .immersive-button { top: 90px; right: 70px; }
   .is-collection .exhibition-heading { max-width: calc(100% - 152px); }
   .is-collection .spatial-controls { padding: 8px 10px; }
-  .is-collection .composition-dock { grid-auto-flow: row; grid-template-columns: repeat(5, minmax(68px, 1fr)); grid-template-rows: repeat(2, minmax(44px, auto)); overflow-x: auto; overscroll-behavior-inline: contain; }
+  .is-collection .composition-dock { grid-auto-flow: row; grid-template-columns: repeat(6, minmax(68px, 1fr)); grid-template-rows: repeat(2, minmax(44px, auto)); }
 }
 @media (max-height: 560px) {
   .is-collection .exhibition-heading { top: 77px; }

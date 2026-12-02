@@ -33,6 +33,8 @@ export const PHOTO_ARRANGEMENTS = [
   { id: 'dragon', label: '照片龙', mode: 'helix', caption: '扇形龙头引领照片沿 S 形曲线游动' },
   { id: 'river-flow', label: '时光河流', mode: 'helix', caption: '照片汇成流动的光带，舒展与交织' },
   { id: 'nebula-flow', label: '星云之舞', mode: 'helix', caption: '照片聚成星群，在空间中旋转与舒展' },
+  { id: 'bloom-garden', label: '光影花园', mode: 'helix', caption: '照片如花瓣层层绽放，旋转后再次相聚' },
+  { id: 'double-helix', label: '双螺旋', mode: 'helix', caption: '两股照片流前后交织，盘旋舒展' },
   { id: 'book', label: '巨幅翻页', mode: 'helix', caption: '像翻阅画册一样，让故事一页页展开' },
   { id: 'tunnel', label: '时空长廊', mode: 'helix', caption: '沿着纵深光廊，走进下一段回忆' },
   { id: 'ribbon', label: '扭转丝带', mode: 'helix', caption: '照片沿流动的曲线，轻盈舒展' },
