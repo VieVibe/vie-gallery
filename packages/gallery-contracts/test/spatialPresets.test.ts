@@ -19,10 +19,17 @@ test('choosing a spatial scene applies daylight and preserves the download permi
   assert.equal(previous.background?.color, '#18251f')
 })
 
-test('each photo choreography round-trips as a saved spatial preset', () => {
-  for (const arrangement of ['burst', 'domino', 'fans', 'dragon', 'bloom-garden', 'double-helix']) {
-    const result = normalizeViewerConfig({ layout: { params: { composition: 'curated', arrangement } } })
+test('the four current compositions and earlier spatial presets keep their published arrangement IDs', () => {
+  const arrangements = [
+    'river-flow', 'nebula-flow', 'bloom-garden', 'double-helix',
+    'tide', 'fold', 'space', 'burst', 'domino', 'fans', 'dragon'
+  ]
+  for (const arrangement of arrangements) {
+    const raw = { layout: { params: { composition: 'curated', arrangement } } }
+    const result = normalizeViewerConfig(raw)
     assert.deepEqual(result.issues, [])
-    assert.equal(resolveSpatialPreset(normalizeViewerConfig(JSON.parse(serializeViewerConfig(result.config))).config), arrangement)
+    const saved = JSON.parse(serializeViewerConfig(result.config))
+    assert.equal(resolveSpatialPreset(normalizeViewerConfig(saved).config), arrangement)
+    assert.equal(resolveSpatialPreset(normalizeViewerConfig(saved, 'legacy').config), arrangement)
   }
 })
