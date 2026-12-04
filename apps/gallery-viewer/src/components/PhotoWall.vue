@@ -53,12 +53,12 @@ defineExpose({ focusPhoto })
 </template>
 
 <style scoped>
-.photo-wall { display: grid; gap: clamp(28px, 4.5vw, 68px); }
+.photo-wall { display: grid; gap: clamp(24px, 3.5vw, 56px); }
 .photo-row {
   display: grid;
   grid-template-columns: var(--columns);
   align-items: start;
-  gap: clamp(14px, 2vw, 30px);
+  gap: clamp(12px, 1.8vw, 24px);
   width: min(100%, var(--row-width));
   margin-inline: auto;
 }
@@ -71,22 +71,23 @@ defineExpose({ focusPhoto })
   outline: 1px solid transparent;
   outline-offset: 4px;
   overflow: hidden;
-  background: #e4e8df;
+  border-radius: 9px;
+  background: #edf6f4;
   transition: outline-color .25s ease, transform .2s var(--ease-smooth);
 }
 .open-photo {
   position: absolute;
-  right: 8px;
-  bottom: 8px;
+  right: 10px;
+  top: 10px;
   display: grid;
   place-items: center;
-  width: 29px;
-  height: 29px;
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
-  color: #274533;
-  background: #fffefa;
+  color: #1c5948;
+  background: #fff;
   opacity: 0;
-  transform: translateY(4px);
+  transform: translateY(-4px);
   transition: opacity .18s, transform .2s var(--ease-smooth);
 }
 @media (hover: hover) {
@@ -100,7 +101,7 @@ defineExpose({ focusPhoto })
     background: #fffefae8;
     box-shadow: 0 1px 7px #203b2926;
   }
-  .compact .open-photo { right: 6px; bottom: 6px; width: 25px; height: 25px; }
+  .compact .open-photo { right: 6px; top: 6px; width: 25px; height: 25px; }
 }
 .photo-card:active .photo-frame { outline-color: #78927c; transform: scale(.985); }
 .photo-card:focus-visible .open-photo { opacity: 1; transform: none; }
@@ -111,6 +112,7 @@ defineExpose({ focusPhoto })
 .photo-wall.compact { grid-template-columns: repeat(auto-fill, minmax(min(155px, 100%), 1fr)); align-items: start; gap: 20px clamp(10px, 1.5vw, 22px); }
 .compact .photo-row { display: contents; }
 .compact .photo-frame { aspect-ratio: 16/11; }
+.compact .photo-frame :deep(img) { object-fit: cover; }
 .compact .photo-caption { font-size: .8125rem; }
 .compact .photo-credit { gap: 6px; }
 @media (max-width: 640px) {

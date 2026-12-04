@@ -410,7 +410,7 @@ test('an expired private link during pagination returns to the share-link prompt
   await expect(page.getByRole('button', { name: '查看照片 1：Sample 1' })).toHaveCount(0)
 })
 
-test('desktop album opens with an immersive cover while retaining readable controls', async ({ page }) => {
+test('desktop album gives the cover most of the opening and keeps controls beside it', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockGallery(page, { defaultView: true })
   await page.goto('/g/effects-fixture')
@@ -419,7 +419,8 @@ test('desktop album opens with an immersive cover while retaining readable contr
   const intro = page.locator('.album-intro')
   await expect(cover.locator('img')).toHaveCSS('object-fit', 'contain')
   const [outer, image, text] = await Promise.all([opening.boundingBox(), cover.boundingBox(), intro.boundingBox()])
-  expect(image!.width).toBeGreaterThan(outer!.width * .9)
+  expect(image!.width).toBeGreaterThan(outer!.width * .64)
+  expect(text!.x + text!.width).toBeLessThan(image!.x)
   expect(text!.y).toBeLessThan(image!.y + image!.height)
   await expect(page.getByRole('button', { name: '开始浏览', exact: true })).toBeVisible()
 })
@@ -441,16 +442,17 @@ test('long album names remain in the document flow instead of escaping above the
   await expect(page.getByRole('button', { name: '开始浏览', exact: true })).toBeVisible()
 })
 
-test('a light cover keeps desktop title text on an opaque dark surface', async ({ page }) => {
+test('a portrait cover keeps the album title beside the photo', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockGallery(page, { defaultView: true })
   await page.route('**/api/public/g/effects-fixture', route => route.fulfill({ json: {
     slug: 'effects-fixture', title: '山'.repeat(24), visibility: 'PUBLIC', accessState: 'READY', photoCount: 12,
-    cover: { url: '/fixtures/photo-4.svg', width: 900, height: 600 }
+    cover: { url: '/fixtures/photo-0.svg', width: 600, height: 900 }
   } }))
   await page.goto('/g/effects-fixture')
-  await expect(page.locator('.album-intro')).toHaveCSS('background-color', 'rgb(16, 45, 36)')
-  await expect(page.locator('.album-intro h1')).toHaveCSS('color', 'rgb(255, 254, 250)')
+  const [cover, intro] = await Promise.all([page.locator('.album-cover').boundingBox(), page.locator('.album-intro').boundingBox()])
+  expect(intro!.x + intro!.width).toBeLessThan(cover!.x)
+  await expect(page.getByRole('button', { name: '开始浏览', exact: true })).toBeInViewport()
 })
 
 test('a medium-length title stays within a short desktop cover', async ({ page }) => {
@@ -464,4 +466,5 @@ test('a medium-length title stays within a short desktop cover', async ({ page }
   await page.goto('/g/effects-fixture')
   const [cover, intro] = await Promise.all([page.locator('.album-cover').boundingBox(), page.locator('.album-intro').boundingBox()])
   expect(intro!.y).toBeGreaterThanOrEqual(cover!.y)
+  await expect(page.getByRole('button', { name: '开始浏览', exact: true })).toBeInViewport()
 })

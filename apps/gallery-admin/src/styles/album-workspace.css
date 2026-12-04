@@ -1,7 +1,7 @@
 .album-workspace {
   min-height: 100dvh;
-  color: #213329;
-  background: #f5f5ef;
+  color: var(--text-primary);
+  background: var(--bg-app);
 }
 .workspace-nav {
   position: relative;
@@ -12,8 +12,8 @@
   gap: 16px;
   min-height: 68px;
   padding: 8px max(24px, calc((100% - 1240px) / 2));
-  border-bottom: 1px solid #d8dfd3;
-  background: #fdfdf8;
+  border-bottom: 1px solid var(--border-strong);
+  background: #fff;
 }
 .workspace-brand, .workspace-user-chip {
   display: inline-flex;
@@ -85,9 +85,10 @@
   gap: clamp(16px, 2vw, 28px);
   margin: 8px 0 16px;
   padding: clamp(22px, 3vw, 40px);
-  border-radius: 12px;
-  background: #233e30;
-  color: #fffdf4;
+  border: 1px solid #deebe8;
+  border-radius: 16px;
+  background: #f3faf8;
+  color: var(--text-primary);
 }
 .workspace-cover {
   position: relative;
@@ -95,8 +96,8 @@
   aspect-ratio: 1;
   flex: none;
   overflow: hidden;
-  border: 1px solid #69806c;
-  border-radius: 6px;
+  border: 1px solid #b7cec3;
+  border-radius: 9px;
 }
 .workspace-cover > span:last-child {
   position: absolute; left: 6px; bottom: 6px; padding: 2px 6px;
@@ -105,8 +106,8 @@
 .workspace-title { flex: 1; min-width: 0; }
 .workspace-title h1 {
   margin: 0;
-  color: #fffdf4;
-  font: 500 clamp(2rem, 4.5vw, 3.75rem)/1.13 Georgia, 'Songti SC', 'SimSun', serif;
+  color: var(--text-primary);
+  font: 700 clamp(1.75rem, 3.8vw, 3.4rem)/1.2 var(--font-sans);
   letter-spacing: -.035em;
   overflow-wrap: anywhere;
   scroll-margin-top: 24px;
@@ -125,7 +126,7 @@
   font-weight: 600;
 }
 .workspace-status.is-published { border-color: #ccdece; color: #24523c; background: #e6efe4; }
-.workspace-visibility { display: inline-flex; gap: 5px; align-items: center; color: #d8e2d2; font-size: .875rem; }
+.workspace-visibility { display: inline-flex; gap: 5px; align-items: center; color: #355d4f; font-size: .875rem; }
 .workspace-actions, .photo-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .workspace-actions { flex: 0 0 auto; }
 .workspace-button {
@@ -139,10 +140,10 @@
   font-size: .875rem;
   white-space: nowrap;
 }
-.workspace-button.secondary { border-color: #7b917e; color: #f9f9ed; background: #2e4938; }
-.workspace-button.secondary:hover:not(:disabled) { background: #405b46; }
-.workspace-button.primary { border-color: #e0e9cc; color: #233a2b; background: #e0e9cc; }
-.workspace-button.primary:hover:not(:disabled) { background: #f0f5e4; }
+.workspace-button.secondary { border-color: var(--border-strong); color: var(--brand-deep); background: #fff; }
+.workspace-button.secondary:hover:not(:disabled) { background: var(--mint-soft-strong); }
+.workspace-button.primary { border-color: transparent; color: var(--primary-ink); background: var(--primary-fill); }
+.workspace-button.primary:hover:not(:disabled) { background: var(--primary-fill-hover); }
 .workspace-button:disabled { opacity: .52; }
 .workspace-button.icon-button { width: 44px; padding: 0; }
 
@@ -169,9 +170,9 @@
 .photo-panel {
   --panel-inset: clamp(14px, 2.5vw, 28px);
   padding: 0 var(--panel-inset) var(--panel-inset);
-  border: 1px solid #d8dfd3;
-  border-radius: 10px;
-  background: #fffefa;
+  border: 1px solid #d7e4de;
+  border-radius: 14px;
+  background: #fff;
 }
 .toolbar-start { height: 1px; }
 .photo-toolbar {
@@ -179,21 +180,21 @@
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
   gap: 4px 12px; margin: 0 calc(-1 * var(--panel-inset)) 14px;
   padding: 10px var(--panel-inset); border-bottom: 1px solid #dde3d7;
-  border-radius: 10px 10px 0 0; background: #fffefa;
+  border-radius: 14px 14px 0 0; background: #fff;
 }
 .photo-toolbar.is-pinned { border-radius: 0; box-shadow: 0 5px 14px #18302012; }
 .photo-toolbar-title { display: flex; align-items: center; gap: 7px; }
 .photo-toolbar h2 { display: flex; align-items: center; gap: 7px; margin: 0; color: #20352a; font-size: 1.25rem; font-weight: 650; }
 .return-to-album { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 5px; background: #eef2e9; color: #244b38; }
 .return-to-album:hover { background: #dde7d9; }
-.photo-total { padding: 2px 7px; border-radius: 4px; background: #edf1e8; color: #445a49; font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.photo-total { padding: 2px 7px; border-radius: 4px; background: var(--mint-soft-strong); color: var(--brand-deep); font-size: .8125rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .photo-panel :deep(.photo-card), .photo-panel :deep(.photo-list-row), .photo-panel :deep(button), .photo-panel :deep(input) { scroll-margin-block: 92px; }
 .view-toggle { display: flex; gap: 2px; padding: 2px; border: 1px solid #d8dfd3; border-radius: 6px; }
 .view-btn { display: grid; place-items: center; width: 44px; min-height: 44px; color: #526658; border-radius: 4px; }
 .view-btn:hover { background: #eef2e9; color: #244b38; }
-.view-btn.active { background: #304f3c; color: #fffefa; }
+.view-btn.active { background: var(--mint-soft-strong); color: var(--brand-deep); }
 .shortcut-mark { font-weight: 650; }
-.photo-panel :deep(.empty-photos-panel .upload-tile) { min-height: clamp(210px, 29vw, 340px); background: #f3f5ee; border-color: #9fad9a; }
+.photo-panel :deep(.empty-photos-panel .upload-tile) { min-height: clamp(210px, 29vw, 340px); background: #f4faf9; border-color: #a7c8be; }
 .photo-panel :deep(.upload-tile:not(.is-compact) strong) { font-size: 1.0625rem; }
 .photo-panel :deep(.upload-instruction), .photo-panel :deep(.upload-tile:not(.is-compact) small) { font-size: .875rem; }
 .workspace-disclosures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 8px; margin-bottom: 16px; }
@@ -224,7 +225,7 @@
 .loading-tiles span { aspect-ratio: 4/3; border-radius: 6px; background: #e5eadf; animation: workspace-load 1.4s ease-in-out infinite alternate; }
 @keyframes workspace-load { to { opacity: .5; } }
 .album-workspace :is(summary,button,a):focus-visible { outline: 2px solid #456e48; outline-offset: 2px; }
-.workspace-heading :is(button,h1):focus-visible { outline: 2px solid #dfedbd; outline-offset: 3px; }
+.workspace-heading :is(button,h1):focus-visible { outline: 2px solid #1c5948; outline-offset: 3px; }
 .workspace-heading .workspace-menu button:focus-visible { outline-color: #456e48; outline-offset: -2px; }
 .workspace-disclosure > :deep(section), .workspace-disclosure > :deep(.quick-styles) { margin: 12px; }
 .disclosure-status { display: inline-flex; flex-wrap: wrap; gap: 6px 10px; color: #6d5636; font-size: .8125rem; font-weight: 500; }

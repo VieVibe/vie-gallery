@@ -9,6 +9,7 @@ import { useToast } from '../composables/useToast'
 import { useAuth } from '../composables/useAuth'
 import Icon from '../components/Icon.vue'
 import BrandMark from '../components/BrandMark.vue'
+import EffectShowcase from '../components/EffectShowcase.vue'
 import WorkspaceSwitcher from '../components/WorkspaceSwitcher.vue'
 import { openCreatorPreview } from '../lib/preview'
 import { useModalFocus } from '../composables/useModalFocus'
@@ -491,21 +492,12 @@ async function handleDeleteGallery() {
 </script>
 
 <template>
-  <!-- Fullscreen Immersive Login / Register (Guest Mode) -->
-  <div v-if="!currentUser" class="auth-immersive">
-    <div class="auth-scene">
-      <div class="auth-brand-mark"><BrandMark :size="30" /><span>阳光明媚</span></div>
-      <div class="auth-story">
-        <h2>让每一张照片，<br />拥有自己的空间。</h2>
-        <p>整理作品，布置展厅，把值得记住的瞬间分享出去。</p>
-        <div class="auth-story-path" aria-label="创作流程"><span>上传作品</span><Icon name="arrow-right" :size="15" /><span>布置展厅</span><Icon name="arrow-right" :size="15" /><span>发布分享</span></div>
-      </div>
-    </div>
-    <div class="auth-card">
-      <div class="auth-mobile-brand"><BrandMark :size="28" /><span>阳光明媚</span></div>
+  <main v-if="!currentUser" class="auth-immersive">
+    <EffectShowcase />
+    <section class="auth-card" aria-labelledby="creator-access">
       <div class="auth-header">
-        <h1>{{ authMode === 'register' ? '从这里，开始创作。' : '欢迎回到你的空间' }}</h1>
-        <p>{{ authMode === 'register' ? '创建账户，让作品在新的空间里被看见。' : '登录后，继续整理作品与布置展厅。' }}</p>
+        <h2 id="creator-access">{{ authMode === 'register' ? '创建你的账户' : '欢迎回到你的空间' }}</h2>
+        <p>{{ authMode === 'register' ? '创建账户后即可布置你的第一个展厅。' : '登录后继续整理照片与布置展厅。' }}</p>
       </div>
       <div class="auth-tabs">
         <button :class="{ active: authMode === 'login' }" :aria-pressed="authMode === 'login'" :disabled="authLoading" type="button" @click="changeAuthMode('login')">账号登录</button>
@@ -545,13 +537,11 @@ async function handleDeleteGallery() {
           <span>{{ authLoading ? '认证中…' : (authMode === 'register' ? '创建并进入工作区' : '登录控制台') }}</span>
         </button>
       </form>
-      <p class="auth-footnote"><Icon name="lock" :size="14" />作品由你掌握，发布时再与世界分享。</p>
-    </div>
-  </div>
+    </section>
+  </main>
 
   <!-- 我的空间 -->
   <div v-else class="space-page">
-    <div class="space-scene" aria-hidden="true"></div>
 
     <header class="space-nav">
       <RouterLink to="/" class="space-brand">

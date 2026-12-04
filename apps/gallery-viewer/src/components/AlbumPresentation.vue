@@ -22,6 +22,7 @@ const emit = defineEmits<{
 }>()
 
 const title = computed(() => props.gallery?.title?.trim() || '照片相册')
+const longTitle = computed(() => title.value.length > 48)
 const cover = computed(() => props.gallery?.cover)
 const coverRatio = computed(() => {
   const dimensions = cover.value ?? props.photos[0]
@@ -39,7 +40,7 @@ const responsiveCover = computed(() => {
     src: display,
     preview,
     srcset: [preview + ' ' + previewWidth + 'w', display + ' ' + displayWidth + 'w'].join(', '),
-    sizes: `(min-width: 860px) min(calc(100vw - 112px), calc(clamp(360px, 64svh, 680px) * ${coverRatio.value})), min(calc(100vw - 52px), calc(clamp(180px, 38svh, 380px) * ${coverRatio.value}))`
+    sizes: `(min-width: 860px) min(${longTitle.value ? 'calc(100vw - 112px), 1380px' : 'calc(70vw - 78px), 985px'}, calc(clamp(240px, 62svh, 660px) * ${coverRatio.value})), min(calc(100vw - 52px), calc(clamp(168px, 36svh, 380px) * ${coverRatio.value}))`
   }
 })
 const coverSources = computed(() => {
@@ -94,7 +95,7 @@ watch(() => props.loadingMore, async (loading, wasLoading) => {
 
 <template>
   <main class="album-main">
-    <section class="album-opening" :class="{ 'long-title': title.length > 24 }" aria-labelledby="album-title">
+    <section class="album-opening" :class="{ 'long-title': longTitle }" aria-labelledby="album-title">
       <figure class="album-cover" :style="{ '--cover-ratio': coverRatio }">
         <div class="album-print">
           <AlbumImage
@@ -118,7 +119,7 @@ watch(() => props.loadingMore, async (loading, wasLoading) => {
         </div>
         <div class="album-actions">
           <button class="album-start" type="button" :disabled="!photos.length" @click="emit('start')">
-            开始浏览 <Icon name="arrow-right" :size="17" />
+            <Icon name="play" :size="16" /> 开始浏览
           </button>
           <button v-if="photos.length > 1" type="button" class="album-index-link" @click="showIndex">
             <Icon name="grid" :size="15" /> 查看全部
@@ -155,45 +156,54 @@ watch(() => props.loadingMore, async (loading, wasLoading) => {
 
 <style scoped>
 .album-main {
-  width: min(100%, 1660px);
+  --album-stage: #edf6f4;
+  --album-rule: #dae8e6;
+  --album-ink: #263639;
+  width: min(100%, 1520px);
   margin-inline: auto;
   padding: clamp(14px, 2.1vw, 32px) clamp(16px, 3.4vw, 56px) 24px;
 }
 .album-opening {
   display: grid;
+  grid-template-areas: 'cover' 'intro';
   align-items: center;
-  gap: clamp(18px, 3.4vw, 56px);
+  gap: clamp(18px, 3.2vw, 48px);
   padding-bottom: clamp(22px, 4vw, 60px);
-  border-bottom: 1px solid #bdc8b9;
+  border-bottom: 1px solid var(--album-rule);
 }
 .album-cover {
-  --print-height: clamp(180px, 38svh, 380px);
+  --print-height: clamp(168px, 36svh, 380px);
+  grid-area: cover;
+  min-width: 0;
   display: grid;
   place-items: center;
   padding: 10px;
-  background: #e7ebe2;
-  box-shadow: inset 0 0 0 1px #d4ded0;
+  border-radius: clamp(12px, 1.6vw, 22px);
+  background: var(--album-stage);
 }
 .album-print {
   position: relative;
   width: min(100%, calc(var(--print-height) * var(--cover-ratio)));
   aspect-ratio: var(--cover-ratio);
-  background: #dce4d9;
-  box-shadow: 0 1px 3px #26332926, 0 8px 20px -12px #24352765;
+  overflow: hidden;
+  border-radius: 5px;
+  background: #e5efed;
+  box-shadow: 0 12px 22px -15px #1a38327a;
 }
 .album-intro {
+  grid-area: intro;
   display: grid;
   gap: clamp(16px, 2vw, 30px);
   min-width: 0;
 }
 .album-intro h1 {
-  color: #20392a;
-  font: 500 clamp(2.05rem, 4.25vw, 4.35rem)/1.14 var(--font-serif);
+  color: var(--album-ink);
+  font: 710 clamp(2rem, 3.6vw, 3.65rem)/1.14 var(--font-sans);
   letter-spacing: -.035em;
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-.album-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; color: #526354; font-size: .875rem; }
+.album-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; color: #4d645e; font-size: .875rem; }
 .album-count { font-variant-numeric: tabular-nums; }
 .album-progress { color: #365946; }
 .album-progress:empty { display: none; }
@@ -207,13 +217,11 @@ watch(() => props.loadingMore, async (loading, wasLoading) => {
   font-size: .875rem;
   font-weight: 550;
 }
-.album-start { padding: 0 18px; border-radius: 8px; color: #fffefa; background: #254d38; }
+.album-start { padding: 0 18px; border-radius: 10px; color: #163f36; background: #bcebd9; }
 .album-start:disabled { opacity: .58; }
-.album-start:hover:enabled { background: #193927; }
-.album-start svg { transition: transform .22s var(--ease-smooth); }
-.album-start:hover:enabled svg { transform: translateX(3px); }
-.album-index-link { padding: 0 13px; border: 1px solid #b7c3b5; border-radius: 8px; color: #344e3c; }
-.album-index-link:hover, .album-more:hover:not(:disabled) { background: #e4ebe1; }
+.album-start:hover:enabled { background: #a7e2cc; }
+.album-index-link { padding: 0 13px; border: 1px solid #d2e2df; border-radius: 10px; color: #294d41; background: #fff; }
+.album-index-link:hover, .album-more:hover:not(:disabled), .album-footer button:hover { background: var(--album-stage); }
 .album-photos { margin-top: clamp(26px, 3.6vw, 54px); }
 .album-photos-heading {
   display: flex;
@@ -223,14 +231,14 @@ watch(() => props.loadingMore, async (loading, wasLoading) => {
   gap: 8px 16px;
   margin-bottom: clamp(20px, 2.8vw, 42px);
 }
-.album-photos-heading h2 { color: #25392c; font: 500 clamp(1.45rem, 2.4vw, 2.3rem)/1.3 var(--font-serif); }
+.album-photos-heading h2 { color: var(--album-ink); font: 680 clamp(1.4rem, 2.4vw, 2.2rem)/1.3 var(--font-sans); }
 .album-layout {
   position: relative;
   isolation: isolate;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  border-radius: 8px;
-  background: #e1e7dd;
+  border-radius: 10px;
+  background: #e9f4f1;
 }
 .album-layout::before {
   content: '';
@@ -238,9 +246,9 @@ watch(() => props.loadingMore, async (loading, wasLoading) => {
   z-index: -1;
   inset: 3px auto 3px 3px;
   width: calc(50% - 3px);
-  background: #fcfdf8;
-  border: 1px solid #becab9;
-  border-radius: 5px;
+  background: #fff;
+  border: 1px solid #c4d7cd;
+  border-radius: 7px;
   transition: transform .24s var(--ease-smooth);
 }
 .album-layout.compact::before { transform: translateX(100%); }
@@ -257,7 +265,7 @@ watch(() => props.loadingMore, async (loading, wasLoading) => {
 }
 .album-layout button[aria-pressed='true'] { color: #193c29; font-weight: 650; }
 .album-error { margin-top: 24px; color: #943d2c; text-align: center; }
-.album-more { display: flex; width: fit-content; margin: 32px auto 0; padding: 0 20px; border: 1px solid #a7b7a6; border-radius: 100px; color: #284c38; }
+.album-more { display: flex; width: fit-content; margin: 32px auto 0; padding: 0 20px; border: 1px solid #a9c0b4; border-radius: 100px; color: #284c38; }
 .album-more:disabled { opacity: .65; cursor: wait; }
 .album-footer {
   display: flex;
@@ -266,50 +274,28 @@ watch(() => props.loadingMore, async (loading, wasLoading) => {
   gap: 16px;
   margin-top: clamp(40px, 6vw, 88px);
   padding-top: 12px;
-  border-top: 1px solid #c5cec1;
+  border-top: 1px solid var(--album-rule);
   color: #536558;
   font-size: .8125rem;
   font-variant-numeric: tabular-nums;
 }
-.album-footer button { color: #314b39; }
+.album-footer button { padding-inline: 10px; border-radius: 8px; color: #314b39; }
 .album-footer button svg { transform: rotate(90deg); }
 @media (min-width: 860px) {
-  .album-opening { position: relative; display: block; }
+  .album-opening { grid-template: 'intro cover' / minmax(0, 1fr) minmax(0, 2.45fr); }
   .album-cover {
-    --print-height: clamp(360px, 64svh, 680px);
-    min-height: var(--print-height);
-    padding: 0;
-    background: #dce8dd;
+    --print-height: clamp(240px, 62svh, 660px);
+    align-self: start;
+    padding: 12px;
   }
-  .album-print { box-shadow: none; }
-  .album-intro {
-    position: absolute;
-    left: 0;
-    bottom: clamp(22px, 4vw, 60px);
-    width: fit-content;
-    min-width: min(100%, 320px);
-    max-width: min(100%, 720px);
-    padding: clamp(26px, 4vw, 58px);
-    background: rgb(16, 45, 36);
-    border-radius: 0 14px 0 0;
-  }
-  .album-intro h1, .album-intro .album-meta, .album-intro .album-progress { color: #fffefa; }
-  .album-index-link { color: #fffefa; border-color: #f3f8edaa; }
-  .album-index-link:hover { color: #193c29; }
-  .album-opening.long-title .album-intro { position: static; width: 100%; max-width: none; padding: 28px 0 0; background: transparent; }
-  .album-opening.long-title .album-intro h1 { color: #20392a; }
-  .album-opening.long-title .album-intro :is(.album-meta, .album-progress) { color: #526354; }
-  .album-opening.long-title .album-index-link { color: #344e3c; border-color: #b7c3b5; }
+  .album-opening.long-title { grid-template: 'cover' 'intro' / minmax(0, 1fr); }
 }
 @media (min-width: 860px) and (max-height: 560px) {
-  .album-opening .album-intro { position: static; width: 100%; max-width: none; padding: 28px 0 0; background: transparent; }
-  .album-opening .album-intro h1 { color: #20392a; }
-  .album-opening .album-intro :is(.album-meta, .album-progress) { color: #526354; }
-  .album-opening .album-index-link { color: #344e3c; border-color: #b7c3b5; }
+  .album-intro { gap: 16px; }
+  .album-intro h1 { font-size: clamp(1.65rem, 3vw, 2.5rem); }
 }
 @media (max-width: 680px) { .album-layout button { padding: 0 9px; } }
 @media (prefers-reduced-motion: reduce) {
-  .album-layout::before, .album-start svg { transition: none; }
-  .album-start:hover:enabled svg { transform: none; }
+  .album-layout::before { transition: none; }
 }
 </style>

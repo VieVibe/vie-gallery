@@ -54,6 +54,32 @@ for (const width of [390, 768, 1440]) {
   })
 }
 
+test('the mobile entry plays and closes an on-demand effect preview before signing in', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await mockApi(page, false)
+  const videoRequests: string[] = []
+  page.on('request', request => { if (request.url().endsWith('.webm')) videoRequests.push(request.url()) })
+  await page.goto('/app/', { waitUntil: 'load' })
+
+  const play = page.getByRole('button', { name: '观看特效演示' })
+  await expect(play).toBeInViewport()
+  expect(videoRequests).toHaveLength(0)
+  await play.focus()
+  await page.keyboard.press('Enter')
+  const preview = page.locator('video[aria-label="穿过这一刻特效演示"]')
+  await expect(preview).toBeVisible()
+  await expect.poll(() => preview.evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThan(.25)
+  const close = page.getByRole('button', { name: '返回封面' })
+  await expect(close).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(preview).toHaveCount(0)
+  await expect(play).toBeFocused()
+
+  await expect(page.getByRole('heading', { name: '欢迎回到你的空间' })).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+})
+
 test('login supports password visibility, errors and retry', async ({ page }) => {
   await mockApi(page, false)
   let attempts = 0

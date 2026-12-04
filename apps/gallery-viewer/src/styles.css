@@ -4,14 +4,14 @@
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-serif: Georgia, 'Songti SC', 'SimSun', serif;
   --font-mono: ui-monospace, 'Cascadia Code', monospace;
-  --bg-deep: #f4f3ef;
-  --bg-surface: #fffefa;
-  --text-main: #202824;
+  --bg-deep: #f8fbfc;
+  --bg-surface: #fff;
+  --text-main: #263639;
   --text-sub: #626c65;
   --text-muted: #626c65;
   --accent: #26735d;
   --accent-strong: #1b5746;
-  --border: #dcded5;
+  --border: #dce8e8;
   --brand-emerald: var(--accent);
   --ease-smooth: cubic-bezier(.16, 1, .3, 1);
   color-scheme: light;
@@ -38,3 +38,12 @@ input { caret-color: var(--accent); }
 input::placeholder { color: var(--text-sub); opacity: 1; }
 * { scrollbar-width: thin; scrollbar-color: #a7b2a8 transparent; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+#app .is-editorial { --bg-deep: #f8fbfc; --text-main: #263639; }
+#app .is-editorial .exhibition-header { background: #fff; border-color: #e0ebec; }
+#app .is-editorial .exhibition-brand { font: 700 clamp(1rem, 1.45vw, 1.25rem)/1.4 var(--font-sans); letter-spacing: 0; }
+#app .is-editorial .exhibition-mode { border-radius: 9px; background: #e5f6ef; color: #235b51; font-weight: 650; }
+#app .is-editorial .exhibition-mode:hover:enabled { background: #d5f0e6; }
+#app .is-editorial .exhibition-share { border-radius: 9px; border-color: #d8e5e5; }
+#app .is-editorial .exhibition-share:hover { background: #eff8f6; }
+@media (max-width: 700px) { #app .is-editorial .exhibition-share { width: 44px; } }
