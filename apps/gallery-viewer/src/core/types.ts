@@ -1,3 +1,4 @@
+import type { MemoryWorldState } from '../plugins/CollectionStagePlugin'
 import type * as THREE from 'three'
 import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import type { PostProcessingState } from './PostProcessing'
@@ -18,6 +19,7 @@ export interface PhotoMesh extends THREE.Mesh {
     title?: string
     entranceOffsetY?: number
     layoutScale?: number
+    worldUsage?: 'fragment' | 'full'
     inView?: boolean
     prefetchTexture?: boolean
     textureState?: 'placeholder' | 'ready' | 'failed'
@@ -121,6 +123,7 @@ export type ViewerEvent =
   | 'destroy'
 
 export interface ViewerDiagnostics {
+  world: (MemoryWorldState & { elapsed: number }) | null
   plugins: string[]
   renderedPhotos: { visible: number; ready: number }
   postProcessing: PostProcessingState

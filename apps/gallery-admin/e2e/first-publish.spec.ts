@@ -103,9 +103,9 @@ test('publishing a never-configured gallery auto-creates the recommended scene d
   await expect(page.getByRole('dialog', { name: '分享相册' })).toBeVisible()
   expect(data.calls()).toEqual(['put-config', 'config-publish', 'gallery-publish'])
   const saved = data.savedConfig() as { configJson: string; presetName: string }
-  expect(saved.presetName).toBe('jade-flow')
-  expect(JSON.parse(saved.configJson).layout.params).toMatchObject({ composition: 'curated', arrangement: 'tide' })
-  expect(JSON.parse(saved.configJson).background.color).toBe('#f5f8f1')
+  expect(saved.presetName).toBe('memory-life')
+  expect(JSON.parse(saved.configJson).layout.params).toMatchObject({ composition: 'curated', arrangement: 'memory-life' })
+  expect(JSON.parse(saved.configJson).background.color).toBe('#080d17')
 })
 
 test('a ready album can be published from the photo workspace without opening spatial settings', async ({ page }) => {

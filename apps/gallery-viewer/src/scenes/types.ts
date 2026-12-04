@@ -1,0 +1,39 @@
+import type * as Three from 'three'
+
+export interface SceneInput {
+  x: number; y: number; down: boolean; pressed: boolean; released: boolean
+  dx: number; dy: number; speed: number; active: boolean; reducedMotion: boolean
+}
+
+export interface PhotoInstances {
+  group: Three.Group
+  setMatrix(index: number, matrix: Three.Matrix4): void
+  setColor(index: number, color: Three.Color): void
+  flush(): void
+  refreshTextures(): void
+  dispose(): void
+}
+
+export interface SceneContext {
+  THREE: typeof Three
+  scene: Three.Scene
+  camera: Three.PerspectiveCamera
+  textures: Three.Texture[]
+  makePhotos(count: number, width: number, height: number): PhotoInstances
+  report(text: string): void
+  onIndex?(index: number): void
+}
+
+export interface MemoryScene {
+  update(time: number, delta: number, input: SceneInput): void
+  resize(width: number, height: number): void
+  action(name: string): void
+  refreshTextures(): void
+  setIndex?(index: number): void
+  dispose(): void
+}
+
+export const WORLD_GROUP_SIZE = 24
+export function emptySceneInput(): SceneInput {
+  return { x: 0, y: 0, down: false, pressed: false, released: false, dx: 0, dy: 0, speed: 0, active: false, reducedMotion: false }
+}

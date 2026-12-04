@@ -6,12 +6,7 @@ import type { Gallery, PublishReadinessResponse, ViewerConfigVersion } from '@vi
 import { useToast } from '../composables/useToast'
 import { useViewerConfigEditor } from '../composables/useViewerConfigEditor'
 import { createViewerPreviewChannel } from '../lib/viewerPreviewChannel'
-import { applySpatialPreset, createRecommendedViewerConfig, isViewerPreset, parseViewerConfig, serializeViewerConfig, SPATIAL_PRESETS, VIEWER_PRESET_CARDS, PHOTO_ARRANGEMENTS, PHOTO_EFFECTS, resolvePhotoArrangement, resolvePhotoEffect, resolveSpatialPreset, type PresetName, type SpatialPreset } from '@vie/gallery-contracts'
-import LayoutControls from '../components/gallery-config/LayoutControls.vue'
-import AtmosphereControls from '../components/gallery-config/AtmosphereControls.vue'
-import MotionQualityControls from '../components/gallery-config/MotionQualityControls.vue'
-import PresetCards from '../components/gallery-config/PresetCards.vue'
-import PhotoEffectControls from '../components/gallery-config/PhotoEffectControls.vue'
+import { applySpatialPreset, createRecommendedViewerConfig, isViewerPreset, parseViewerConfig, serializeViewerConfig, SPATIAL_PRESETS, resolveSpatialPreset, type PresetName, type SpatialPreset } from '@vie/gallery-contracts'
 import ConfigField from '../components/gallery-config/ConfigField.vue'
 import Icon from '../components/Icon.vue'
 import BrandMark from '../components/BrandMark.vue'
@@ -75,27 +70,14 @@ let handshakeTimer: number | null = null
 let previewSlowTimer: number | null = null
 const PREVIEW_PROGRESS_MS = 8000
 const PREVIEW_TIMEOUT_MS = 30000
-const configTab = ref<'style' | 'composition' | 'atmosphere' | 'history'>('style')
+const configTab = ref<'style' | 'composition' | 'history'>('style')
 
-const CONFIG_TABS = [
-  { id: 'style' as const, label: '风格' },
-  { id: 'composition' as const, label: '编排' },
-  { id: 'atmosphere' as const, label: '氛围' },
-  { id: 'history' as const, label: '版本' }
-]
 const currentSpatialPreset = computed(() => resolveSpatialPreset(config.value))
-const configTabs = computed(() => currentSpatialPreset.value
-  ? [{ id: 'style' as const, label: '展示效果' }, { id: 'composition' as const, label: '下载权限' }, CONFIG_TABS[3]!]
-  : CONFIG_TABS)
+const configTabs = computed(() => [
+  { id: 'style' as const, label: '影像世界' }, { id: 'composition' as const, label: '下载权限' }, { id: 'history' as const, label: '版本' }
+])
 const spatialLabel = computed(() => SPATIAL_PRESETS.find(preset => preset.id === currentSpatialPreset.value)?.label)
-const currentStyle = computed(() => VIEWER_PRESET_CARDS.find(item => item.name === config.value.presetName))
-const currentArrangement = computed(() => config.value.layout.params?.composition === 'curated'
-  ? PHOTO_ARRANGEMENTS.find(item => item.id === resolvePhotoArrangement(config.value))?.label ?? '逐张策展'
-  : '自由漫游')
-const currentTreatment = computed(() => config.value.layout.params?.composition === 'curated' && resolvePhotoArrangement(config.value) === 'book'
-  ? '原片印相' : PHOTO_EFFECTS.find(item => item.id === resolvePhotoEffect(config.value).style)?.label ?? '原片')
 watch(configTab, () => { configSideRef.value?.scrollTo({ top: 0 }) })
-watch(currentSpatialPreset, preset => { if (preset && configTab.value === 'atmosphere') configTab.value = 'style' })
 
 function handleTabKeydown(event: KeyboardEvent) {
   const tabs = configTabs.value
@@ -792,7 +774,7 @@ onUnmounted(() => {
 
     <div v-else class="config-split" :class="{ 'is-preview-collapsed': previewCollapsed && !isFullscreen }">
       <aside ref="configSideRef" class="config-side">
-        <div class="side-heading"><strong>你的照片，你的展览。</strong><span>从一种风格开始，让编排、光影与作品彼此呼应。</span></div>
+        <div class="side-heading"><strong>你的回忆，有了新形态。</strong><span>选择一个世界，让照片随手势回应。</span></div>
         <div class="side-tabs" role="tablist" aria-label="配置分区" @keydown="handleTabKeydown">
           <button
             v-for="tab in configTabs"
@@ -812,28 +794,19 @@ onUnmounted(() => {
         </div>
 
         <div id="config-panel-style" role="tabpanel" aria-labelledby="config-tab-style" v-show="configTab === 'style'">
-          <section class="side-block spatial-preset-picker" aria-label="默认 3D 展示效果">
-            <h2>默认 3D 展示效果</h2>
+          <section class="side-block spatial-preset-picker" aria-label="默认影像世界">
+            <h2>默认影像世界</h2>
             <div class="spatial-preset-buttons">
               <button v-for="preset in SPATIAL_PRESETS" :key="preset.id" type="button" :aria-pressed="currentSpatialPreset === preset.id" :disabled="!canConfigWrite || !configLoaded" @click="chooseSpatialPreset(preset.id)">
                 <strong>{{ preset.label }}</strong><span>{{ preset.caption }}</span>
               </button>
             </div>
           </section>
-          <PresetCards v-if="!currentSpatialPreset" :config="config" :disabled="!canConfigWrite || !configLoaded" @preset="applyPreset" @reset="resetPreset" />
         </div>
         <div id="config-panel-composition" role="tabpanel" aria-labelledby="config-tab-composition" v-if="configTab === 'composition'">
-          <section v-if="currentSpatialPreset" class="side-block">
+          <section class="side-block">
             <ConfigField path="visitorAllowDownload" label="允许访客下载照片" hint="访客可以下载原始照片文件。" :config="config" :issues="issues" :disabled="!canConfigWrite || !configLoaded" @patch="patchConfig" />
           </section>
-          <template v-else>
-            <LayoutControls :config="config" :issues="issues" :disabled="!canConfigWrite || !configLoaded" @patch="patchConfig" />
-            <PhotoEffectControls :config="config" :issues="issues" :disabled="!canConfigWrite || !configLoaded" @patch="patchConfig" />
-          </template>
-        </div>
-        <div id="config-panel-atmosphere" role="tabpanel" aria-labelledby="config-tab-atmosphere" v-if="configTab === 'atmosphere'">
-          <AtmosphereControls :config="config" :issues="issues" :disabled="!canConfigWrite || !configLoaded" @patch="patchConfig" />
-          <MotionQualityControls :config="config" :issues="issues" :disabled="!canConfigWrite || !configLoaded" @patch="patchConfig" />
         </div>
         <p v-if="issues.length" class="config-errors" role="alert">有 {{ issues.length }} 项配置错误，请修正后保存。</p>
 
@@ -878,7 +851,7 @@ onUnmounted(() => {
       <section class="preview-pane" aria-label="3D 实时预览">
         <div v-if="!previewLive" class="preview-empty">
           <div class="preview-empty-mark" aria-hidden="true"><Icon :name="embedTimedOut || previewIssueError ? 'alert-circle' : 'gallery'" :size="30" /></div>
-          <h2>{{ embedTimedOut || previewIssueError ? '预览暂未连接' : '正在布置你的展厅' }}</h2>
+          <h2>{{ embedTimedOut || previewIssueError ? '预览暂未连接' : '正在展开你的影像世界' }}</h2>
           <p>{{ previewEmptyText }}</p>
           <div class="preview-empty-actions">
             <button v-if="embedTimedOut || previewIssueError" class="btn outline" type="button" @click="retryEmbedPreview">重试连接</button>
@@ -911,11 +884,7 @@ onUnmounted(() => {
             <span>{{ isFullscreen ? '退出全屏' : '全屏' }}</span>
           </button>
         </div>
-        <div v-if="previewLive && !isFullscreen" class="preview-caption" aria-label="当前展示方案">
-          <span class="preview-caption-label">当前方案</span>
-          <strong>{{ spatialLabel || currentStyle?.label || '自定义风格' }}<span v-if="!currentSpatialPreset && config.customized" class="customized-mark">已微调</span></strong>
-          <span v-if="!currentSpatialPreset">{{ currentArrangement }}<span class="summary-dot">·</span>{{ currentTreatment }}</span>
-        </div>
+
       </section>
     </div>
 

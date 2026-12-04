@@ -14,10 +14,10 @@ test('a gallery without server config presents the recommended scene, not a blan
   } })
   try {
     const adopted = new ConfigManager().adoptServerSnapshot(null)
-    assert.equal(adopted.presetName, 'jade-flow')
-    assert.equal(adopted.background?.mode, 'gradient')
+    assert.equal(adopted.presetName, 'memory-life')
+    assert.equal(adopted.background?.mode, 'solid')
     assert.equal(adopted.layout.params?.composition, 'curated')
-    assert.equal(adopted.camera?.autoRotate, true)
+    assert.equal(adopted.camera?.autoRotate, false)
 
     // 旧相册（已有服务端配置）完全不受兜底影响
     const existing = new ConfigManager()
@@ -28,9 +28,9 @@ test('a gallery without server config presents the recommended scene, not a blan
     // Historical browser snapshots cannot override authored visual settings.
     values.set('vie-gallery-viewer-preference', '{"layout":{"mode":"grid"},"background":{"mode":"solid","color":"#ff0000"},"visitorAllowDownload":true,"quality":"low"}')
     const preferred = new ConfigManager().adoptServerSnapshot(null)
-    assert.equal(preferred.presetName, 'jade-flow')
-    assert.equal(preferred.layout.params?.arrangement, 'tide')
-    assert.equal(preferred.background?.color, '#f5f8f1')
+    assert.equal(preferred.presetName, 'memory-life')
+    assert.equal(preferred.layout.params?.arrangement, 'memory-life')
+    assert.equal(preferred.background?.color, '#080d17')
     assert.equal(preferred.visitorAllowDownload, false)
     assert.equal(preferred.quality, 'low')
     values.set('vie-gallery-viewer-preference', '{"quality":"high"}')
@@ -61,8 +61,8 @@ test('config manager validates all entry points and preserves requested intent',
     assert.equal(manager.getConfig().layout.mode, 'sphere')
     assert.equal(manager.getConfig().particles.enabled, false)
     assert.equal(manager.autoAdjustForDevice().quality, 'high')
-    const candidate = await manager.loadPreset('minimal')
-    assert.equal(candidate.layout.mode, 'grid')
+    const candidate = await manager.loadPreset('memory-life')
+    assert.equal(candidate.layout.mode, 'helix')
     assert.equal(manager.getConfig().layout.mode, 'sphere', 'candidate does not mutate committed config')
   } finally { Object.assign(globalThis, { window: oldWindow, localStorage: oldStorage, fetch: oldFetch }) }
 })

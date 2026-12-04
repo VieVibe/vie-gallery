@@ -1,5 +1,7 @@
 # 场景背景与照片预览
 
+> 2026-12-04：本页记录的全景背景和旧预设已退役。当前三个影像世界直接使用相册照片；旧配置仍可读取并映射到新场景。实现与验收见 [影像世界方案](superpowers/specs/2026-12-03-memory-worlds-design.md)。
+
 八张背景于 2026-10-07 按用户提供的 ChatGPT 分享图片替换，保存在 apps/gallery-viewer/public/backgrounds，原图均为 1774×887，转换为 WebP。来源与派生规格见该目录 README.md。管理端卡片使用 /g/backgrounds/thumbs/<preset>.webp 独立缩略图；Viewer 全景按设备画质加载 /g/backgrounds/<preset>.webp 或 -low 半分辨率变体（backgroundTextureUrl）。所有场景背景 URL 由契约 SCENE_BACKGROUND_VERSION 以 ?v= 标注版本，替换同名素材时必须递增该版本。
 
 预设包含极简、森林、星空、海洋、日落、浪漫、冬日、胶片。八个预设的 background.image 显式声明 projection: 'equirectangular'，背景纹理以 EquirectangularReflectionMapping 渲染，随相机旋转；未声明投影的自定义图片保持平面 UVMapping。契约归一化会为旧内置 URL 自动补全投影；legacy background.type 迁移到 mode 且 none 优先于图片回退。历史配置只有 presetName 时按名称载入对应背景。保存草稿时保留 background。快速切换、销毁引擎后返回的旧纹理会释放，失败兜底同样释放旧纹理并允许同配置重试。

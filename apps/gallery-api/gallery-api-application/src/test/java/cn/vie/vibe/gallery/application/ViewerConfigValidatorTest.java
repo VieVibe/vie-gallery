@@ -8,6 +8,12 @@ import java.nio.file.Files;
 import static org.junit.jupiter.api.Assertions.*;
 
 class ViewerConfigValidatorTest {
+    @Test void memoryWorldsCanBePublished() {
+        var validator = new ViewerConfigValidator();
+        for (String arrangement : new String[]{"memory-life", "moment-portal", "photo-symphony"}) {
+            assertDoesNotThrow(() -> validator.validate("{\"layout\":{\"params\":{\"composition\":\"curated\",\"arrangement\":\"" + arrangement + "\"}}}", 1));
+        }
+    }
     @Test void approvedSpatialScenesCanBePublished() {
         var validator = new ViewerConfigValidator();
         for (String arrangement : new String[]{"tide", "fold", "space", "burst", "domino", "fans", "dragon", "river-flow", "nebula-flow", "bloom-garden", "double-helix"}) {

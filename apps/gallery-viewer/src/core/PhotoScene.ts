@@ -152,19 +152,19 @@ export class PhotoScene {
     this.frustum.setFromProjectionMatrix(this.matrix)
     for (const [photo, mesh] of this.meshes) {
       const surfaces = mesh.userData.presentation ?? [mesh]
-      const visible = surfaces.some(surface => surface.visible && this.frustum.intersectsObject(surface))
+      const visible = !!mesh.userData.worldUsage || surfaces.some(surface => surface.visible && this.frustum.intersectsObject(surface))
       mesh.userData.inView = visible
       const nearestSurface = surfaces[0] ?? mesh
       nearestSurface.getWorldPosition(this.position)
       // Load visible thumbnails, then their upgrades, then the next group.
       const distance = this.position.distanceToSquared(camera.position)
-      const priority = !visible ? (mesh.userData.prefetchTexture ? 2 : Infinity) : this.flatCards
+      const priority = mesh.userData.worldUsage ? (mesh.userData.worldUsage === 'full' ? 0 : .5) : !visible ? (mesh.userData.prefetchTexture ? 2 : Infinity) : this.flatCards
         ? Math.min(.99, this.position.project(camera).length() / 2)
         : distance / (1 + distance)
       const highOwner = this.highTextureOwners.get(photo)
       const highReady = this.highTextureReady.has(photo)
       const needsUpgrade = visible && !highReady && !this.highTextureFailed.has(photo) && mesh.userData.textureState === 'ready'
-        && (photo.previewUrl ? this.exceedsPreviewSize(nearestSurface, camera, viewportHeight) : !this.flatCards)
+        && (mesh.userData.worldUsage === 'full' || (photo.previewUrl ? this.exceedsPreviewSize(nearestSurface, camera, viewportHeight) : !this.flatCards))
       this.pool.touch(photo, highOwner && highReady ? Infinity : priority)
       if (highOwner) this.pool.touch(highOwner, highReady || needsUpgrade ? priority + (visible ? 1 : 0) : Infinity)
       else if (needsUpgrade) this.loadHighTexture(photo, mesh, priority)

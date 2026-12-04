@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, watch, nextTick, type CSSProperties } from 'vue'
-import type * as Three from 'three'
-import { CURATED_STYLES, PHOTO_ARRANGEMENTS, SPATIAL_PALETTE, SPATIAL_PRESETS, applyCuratedStyle, applySpatialPreset, isPhotoChoreography, isSpatialPreset, resolveCuratedStyle, resolvePhotoArrangement, resolveSpatialPreset, type CuratedStyle, type PhotoArrangement, type SpatialPreset, type ViewerConfig } from '@vie/gallery-contracts'
+import { SPATIAL_PRESETS, applySpatialPreset, resolveSpatialPreset, type SpatialPreset, type ViewerConfig } from '@vie/gallery-contracts'
 import { isTrustedPreviewMessage, normalizeViewerConfig, serializeViewerConfig, ViewerConfigValidationError } from '@vie/gallery-contracts'
 import { useViewerState } from './composables/useViewerState'
 import { readShareToken } from './api/client'
@@ -14,51 +13,14 @@ import ErrorState from './components/ErrorState.vue'
 import AlbumPresentation from './components/AlbumPresentation.vue'
 import PhotoWall from './components/PhotoWall.vue'
 import Icon from './components/Icon.vue'
-import type { TheatreCommand, TheatreState } from './lib/photoTheatre'
-const PhotoTheatreControls = defineAsyncComponent(() => import('./components/PhotoTheatreControls.vue'))
-const theatreMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
-const theatreMotionChanged = () => {
-  theatre.value = { ...theatre.value, reducedMotion: theatreMotion.matches }
-  if (theatreMotion.matches) applyAutoTour(false)
-}
-const theatre = ref<TheatreState>({ active: false, mode: 'cloud', status: 'idle', elapsed: 0, offset: 0, indices: [], reducedMotion: theatreMotion.matches })
-const theatreBusy = ref(false)
-const showSpatialOptions = ref(false)
-const spatialOptionsButton = ref<HTMLButtonElement | null>(null)
-const photoFocus = computed(() => theatre.value.active && theatre.value.mode === 'focus' && theatre.value.status === 'idle')
-async function sendTheatreCommand(command: TheatreCommand) {
-  const active = engine
-  if (!active || theatreBusy.value) return
-  theatreBusy.value = true
-  try {
-    await active.theatreCommand(command)
-    if (command.type === 'exit' && !showSpatialOptions.value) {
-      await nextTick()
-      spatialOptionsButton.value?.focus({ preventScroll: true })
-    }
-  }
-  catch { if (engine === active) webglFallbackMessage.value = '照片编排暂未就绪，请重试。' }
-  finally { theatreBusy.value = false }
-}
-
-async function closeSpatialOptions() {
-  showSpatialOptions.value = false
-  if (theatre.value.active && !photoFocus.value) await sendTheatreCommand({ type: 'exit' })
-  await nextTick()
-  spatialOptionsButton.value?.focus({ preventScroll: true })
-}
-
-function handleSpatialOptionsEscape(event: KeyboardEvent) {
-  if (!showTheatreControls.value || event.defaultPrevented) return
-  event.stopPropagation()
-  void closeSpatialOptions()
-}
-
-async function switchExploration() {
-  await sendTheatreCommand(theatre.value.active ? { type: 'exit' } : { type: 'mode', mode: 'focus' })
-  await closeSpatialOptions()
-}
-
+import MemoryWorldControls from './components/MemoryWorldControls.vue'
+import type { MemoryWorldState } from './plugins/CollectionStagePlugin'
+const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+const reducedMotion = ref(motionQuery.matches)
+const motionChanged = () => { reducedMotion.value = motionQuery.matches }
+const worldState = ref<MemoryWorldState>({ index: 0, groupStart: 0, groupCount: 0, playing: false, sound: false, status: '' })
+function worldAction(name: string) { engine?.getEventBus().emit('world:action', name); engine?.wakeUp() }
+function setWorldSound(enabled: boolean) { engine?.getEventBus().emit('world:sound', enabled) }
 
 const LightboxModal = defineAsyncComponent(() => import('./components/LightboxModal.vue'))
 const VisitorShareModal = defineAsyncComponent(() => import('./components/VisitorShareModal.vue'))
@@ -156,13 +118,11 @@ const canvasRef = ref<HTMLCanvasElement | null>(null)
 const engineReady = ref(false)
 let engine: ViewerEngine | null = null
 let engineInitVersion = 0
-let threeRuntime: typeof import('three') | null = null
 let viewerEngineModule: typeof import('./core/ViewerEngine') | null = null
 let viewer3dModules: Promise<[typeof import('three'), typeof import('./core/ViewerEngine')]> | null = null
 function loadViewer3dModules() {
   if (!viewer3dModules) {
     viewer3dModules = Promise.all([import('three'), import('./core/ViewerEngine')]).then(modules => {
-      threeRuntime = modules[0]
       viewerEngineModule = modules[1]
       performance.mark('viewer:engine-module-ready')
       return modules
@@ -173,37 +133,20 @@ function loadViewer3dModules() {
   }
   return viewer3dModules
 }
-let canvasPointerDownHandler: ((event: PointerEvent) => void) | null = null
-let canvasPointerMoveHandler: ((event: PointerEvent) => void) | null = null
-let canvasPointerLeaveHandler: (() => void) | null = null
-let cancelCanvasHover: (() => void) | null = null
-let canvasClickHandler: ((event: MouseEvent) => void) | null = null
 let webglLostHandler: (() => void) | null = null
 
 // Lightbox
 const showLightbox = ref(false)
 const lightboxIndex = ref(0)
 let lightboxSession = 0
-const stageIndex = ref(0)
-const stageActive = ref(false)
-const currentPhotoIndex = computed(() => photoFocus.value ? theatre.value.offset : stageIndex.value)
+const currentPhotoIndex = computed(() => worldState.value.index)
 const stagePhoto = computed(() => viewer.photos.value[currentPhotoIndex.value])
-const showPhotoDetails = computed(() => (stageActive.value && !theatre.value.active) || photoFocus.value)
 const sceneConfig = computed(() => viewer.viewerConfig.value)
-const collectionPreset = computed(() => sceneConfig.value ? resolveSpatialPreset(sceneConfig.value) : 'tide')
-const photoChoreography = computed(() => isPhotoChoreography(collectionPreset.value))
-const ensembleChoreography = computed(() => collectionPreset.value === 'river-flow' || collectionPreset.value === 'nebula-flow'
-  || collectionPreset.value === 'bloom-garden' || collectionPreset.value === 'double-helix')
-const lockedShare = computed(() => hasShareToken || (!creatorPreview && !!collectionPreset.value))
-const styleChoices = computed(() => collectionPreset.value ? SPATIAL_PRESETS : CURATED_STYLES)
+const collectionPreset = computed(() => sceneConfig.value ? resolveSpatialPreset(sceneConfig.value) : 'memory-life')
+const world = computed(() => SPATIAL_PRESETS.find(item => item.id === collectionPreset.value)!)
 const sceneStyle = computed<CSSProperties>(() => ({
-  '--scene-color': collectionPreset.value ? SPATIAL_PALETTE.color : sceneConfig.value?.background?.color ?? '#111a17',
-  '--scene-tone': collectionPreset.value ? SPATIAL_PALETTE.secondaryColor : sceneConfig.value?.background?.secondaryColor ?? '#263b32'
+  '--scene-color': world.value.color, '--scene-tone': world.value.color, '--world-accent': world.value.accent
 }))
-const currentArrangement = ref<PhotoArrangement>()
-const stageCaption = computed(() => {
-  return PHOTO_ARRANGEMENTS.find(item => item.id === currentArrangement.value)?.caption || '停留片刻，走近作品'
-})
 const isImmersive = ref(false)
 const immersiveButton = ref<HTMLButtonElement | null>(null)
 const immersiveExit = ref<HTMLButtonElement | null>(null)
@@ -222,31 +165,24 @@ function handleImmersiveKey(event: KeyboardEvent) {
     stepStage(event.key === 'ArrowRight' ? 1 : -1)
   }
 }
-watch(viewMode, () => { showSpatialOptions.value = false; if (isImmersive.value) void setImmersive(false) })
+watch(viewMode, () => { if (isImmersive.value) void setImmersive(false) })
 function stepStage(direction: number) {
-  if (photoFocus.value) { void sendTheatreCommand({ type: 'step', direction }); return }
   engine?.getEventBus().emit('stage:step', direction)
   engine?.wakeUp()
 }
 
 // HUD Controls
-const selectedStyle = ref<CuratedStyle>()
 const styleBusy = ref(false)
-async function selectStyle(mode: CuratedStyle | SpatialPreset) {
+async function selectStyle(mode: SpatialPreset) {
   const active = engine
-  if (lockedShare.value || !active || styleBusy.value || mode === (collectionPreset.value ?? selectedStyle.value)) return
+  if (!active || styleBusy.value || mode === collectionPreset.value) return
   styleBusy.value = true
   try {
     const current = active.getRequestedConfig()
-    const next = isSpatialPreset(mode)
-      ? applySpatialPreset(current, mode) : applyCuratedStyle(current, mode)
-    if (next.camera) next.camera.autoRotate = current.camera?.autoRotate ?? false
+    const next = applySpatialPreset(current, mode)
     await active.replaceConfig(next)
     if (engine !== active) return
     viewer.setAppliedConfigSnapshot(active.getRequestedConfig())
-    stageActive.value = true
-    showSpatialOptions.value = false
-    applyAutoTour(isAutoTour.value)
     active.wakeUp(2500)
   } catch { webglFallbackMessage.value = '风格暂未切换成功，请再试一次。' }
   finally { styleBusy.value = false }
@@ -260,29 +196,12 @@ watch(() => viewer.isReady.value || showEarlyAlbum.value, accessible => {
 })
 watch(() => showLightbox.value || showShareSheet.value, open => engine?.getEventBus().emit('stage:suspend', open))
 watch(showShareSheet, open => { if (open) engine?.getEventBus().emit('photo:blur') })
-const hoverTagPosition = computed(() => ({
-  left: `${Math.max(12, Math.min(hoveredScreenPos.value.x + 16, window.innerWidth - 220))}px`,
-  top: `${Math.max(12, Math.min(hoveredScreenPos.value.y + 16, window.innerHeight - 60))}px`
-}))
-
-// 电影级巡航与交互增强
-const isAutoTour = ref(false)
-const tourLabel = computed(() => photoChoreography.value
-  ? (isAutoTour.value ? '暂停动效' : '播放动效')
-  : (isAutoTour.value ? '暂停漫游' : '自动漫游'))
-const hoveredPhoto = ref<{ index: number; title: string } | null>(null)
-const hoveredScreenPos = ref<{ x: number; y: number }>({ x: 0, y: 0 })
 const showApm = ref(false)
 const diagnosticsEnabled = import.meta.env.DEV || import.meta.env.VITE_VIEWER_DIAGNOSTICS === 'true'
 const apmMetrics = ref<EngineMetrics | null>(null)
 
-// Raycaster
-let raycaster: Three.Raycaster | null = null
-let mousePos: Three.Vector2 | null = null
-let lastHoveredMesh: Three.Mesh | null = null
-
 onMounted(() => {
-  theatreMotion.addEventListener('change', theatreMotionChanged)
+  motionQuery.addEventListener('change', motionChanged)
   window.addEventListener('keydown', handleImmersiveKey)
   window.addEventListener('message', handlePostMessage)
   if (isConfigPreview()) {
@@ -293,7 +212,6 @@ onMounted(() => {
     previewProgressDeadline = window.setTimeout(stopPreviewProgress, 120000)
     if (viewMode.value === '3d') {
       void loadViewer3dModules().catch(() => {})
-      void import('./plugins/registry').then(({ preloadCorePlugins }) => preloadCorePlugins()).catch(() => {})
     }
   }
   viewer.initialize()
@@ -301,7 +219,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
-  theatreMotion.removeEventListener('change', theatreMotionChanged)
+  motionQuery.removeEventListener('change', motionChanged)
   window.removeEventListener('keydown', handleImmersiveKey)
   stopPreviewProgress()
   document.removeEventListener('fullscreenchange', handleFullscreenChange)
@@ -357,7 +275,6 @@ async function handlePostMessage(event: MessageEvent) {
     }
     if (sequence !== previewSequence) return
     viewer.setAppliedConfigSnapshot(result.config)
-    applyAutoTour(result.config.camera?.autoRotate === true)
     if (bootstrap) {
       host.postMessage({ type: 'VIE_PREVIEW_BOOTSTRAP_APPLIED', sequence }, origin)
     } else {
@@ -394,7 +311,7 @@ function toggleFullscreen() {
 
 function returnToStart() {
   if (viewMode.value === '3d') resetView()
-  else window.scrollTo({ top: 0, behavior: theatreMotion.matches ? 'instant' : 'smooth' })
+  else window.scrollTo({ top: 0, behavior: motionQuery.matches ? 'instant' : 'smooth' })
 }
 
 // 监听照片数据加载或视图模式切换后初始化 3D 引擎；
@@ -428,6 +345,12 @@ watch(
   }
 )
 
+watch(viewer.loadingMore, async loading => {
+  if (loading) return
+  await nextTick()
+  engine?.getEventBus().emit('stage:load-finished')
+})
+
 function scenePhotos() {
   return viewer.photos.value.length ? viewer.photos.value : (isDevDemo() ? createDemoFallbackPhotos() : [])
 }
@@ -443,14 +366,11 @@ async function init3DEngine() {
   let initializingEngine: ViewerEngine | null = null
 
   try {
-    const [three, engineModule] = await loadViewer3dModules()
+    const [, engineModule] = await loadViewer3dModules()
     if (initVersion !== engineInitVersion || viewMode.value !== '3d' || !canvasRef.value) return
     const canvas = canvasRef.value
     if (!canvas) return
-    threeRuntime = three
     viewerEngineModule = engineModule
-    raycaster = new three.Raycaster()
-    mousePos = new three.Vector2()
     const rawPhotos = viewer.photos.value
     if (!rawPhotos || rawPhotos.length === 0) {
       if (!isDevDemo() && !isEmbedPreview()) return
@@ -472,7 +392,7 @@ async function init3DEngine() {
       const initialConfig = isEmbedPreview()
         ? viewer.viewerConfig.value
         : viewer.state.value === 'ready' || viewer.state.value === 'empty' ? viewer.viewerConfig.value : undefined
-      await activeEngine.init(slug, initialConfig, { applyLocalPreferences: !creatorPreview, allowUrlOverrides: !lockedShare.value })
+      await activeEngine.init(slug, initialConfig, { applyLocalPreferences: !creatorPreview, allowUrlOverrides: !hasShareToken && !creatorPreview })
     } catch (err) {
       if (!isEmbedPreview() || viewer.viewerConfig.value) throw err
       await activeEngine.init()
@@ -483,31 +403,16 @@ async function init3DEngine() {
       return
     }
 
-    // 初始相机行为跟随已发布配置
-    const initialConfig = activeEngine.getConfigManager().getConfig()
     viewer.setAppliedConfigSnapshot(activeEngine.getRequestedConfig())
-    selectedStyle.value = resolveCuratedStyle(initialConfig)
-    currentArrangement.value = resolvePhotoArrangement(initialConfig)
-    stageActive.value = initialConfig?.layout?.params?.composition === 'curated'
-    stageIndex.value = 0
-    let configuredAutoTour = initialConfig.camera?.autoRotate === true
-    activeEngine.getEventBus().on('stage:change', (state: { index: number }) => { stageIndex.value = state.index })
-    activeEngine.getEventBus().on('stage:open', (index: number) => openLightbox(index))
+    activeEngine.getEventBus().on('world:state', (state: MemoryWorldState) => { worldState.value = state })
     activeEngine.getEventBus().on('stage:interaction', () => activeEngine.wakeUp())
-    activeEngine.getEventBus().on('stage:load-more', () => {
-      if (engine === activeEngine) void viewer.loadMore()
+    activeEngine.getEventBus().on('stage:load-more', async () => {
+      if (engine !== activeEngine) return
+      await viewer.loadMore()
+      await nextTick()
+      if (!viewer.loadingMore.value) activeEngine.getEventBus().emit('stage:load-finished')
     })
-    activeEngine.getEventBus().on('config:update', (config: ViewerConfig) => {
-      selectedStyle.value = resolveCuratedStyle(config)
-      currentArrangement.value = resolvePhotoArrangement(config)
-      stageActive.value = config.layout.params?.composition === 'curated'
-      if (resolveSpatialPreset(config)) {
-        const enabled = activeEngine.getRequestedConfig().camera?.autoRotate === true
-        applyAutoTour(enabled === configuredAutoTour ? isAutoTour.value : enabled)
-        configuredAutoTour = enabled
-      }
-    })
-    applyAutoTour(configuredAutoTour)
+    activeEngine.getEventBus().emit('stage:request-state')
 
     // 监听 APM 探针
     activeEngine.getEventBus().on('metrics:update', (metrics: EngineMetrics) => {
@@ -517,22 +422,7 @@ async function init3DEngine() {
     webglLostHandler = () => fallbackTo2D('3D 渲染连接中断，已切换到经典画廊，照片仍可正常浏览。')
     activeEngine.getEventBus().on('webgl:lost', webglLostHandler)
 
-    activeEngine.getEventBus().on('theatre:state', (state: TheatreState) => {
-      theatre.value = state
-      hoveredPhoto.value = null
-      lastHoveredMesh = null
-    })
-    activeEngine.getEventBus().on('theatre:focused', (index: number) => openLightbox(index))
-
-    // 绑定 3D 悬停与交互
-    bindCanvasInteractions()
     activeEngine.start()
-    // A temporary viewing pose brings the first work forward without rewriting the
-    // published geometry, atmosphere or any creator preview. Exit restores that scene.
-    if (!lockedShare.value && !creatorPreview && !stageActive.value && scenePhotoCount > 0) {
-      await activeEngine.theatreCommand({ type: 'mode', mode: 'focus' })
-      if (initVersion !== engineInitVersion) return
-    }
     engineReady.value = true
     spatialUnavailable.value = false
     performance.mark('viewer:interactive')
@@ -560,127 +450,9 @@ function fallbackTo2D(message: string) {
   viewMode.value = '2d'
 }
 
-function bindCanvasInteractions() {
-  const canvas = canvasRef.value
-  if (!canvas) return
-
-  let pointerDownPos = { x: 0, y: 0 }
-  let pendingHover: PointerEvent | null = null
-  let hoverFrame: number | null = null
-  const hits: Three.Intersection[] = []
-
-  const pickPhoto = (event: MouseEvent) => {
-    if (!engine || !raycaster || !mousePos) return
-    const rect = canvas.getBoundingClientRect()
-    if (!rect.width || !rect.height) return
-    mousePos.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
-    mousePos.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
-    raycaster.setFromCamera(mousePos, engine.getCamera())
-    hits.length = 0
-    const [hit] = raycaster.intersectObjects(engine.getPickablePhotos(), false, hits)
-    return hit?.object as Three.Mesh | undefined
-  }
-
-  cancelCanvasHover = () => {
-    if (hoverFrame !== null) window.cancelAnimationFrame(hoverFrame)
-    hoverFrame = null
-    pendingHover = null
-  }
-
-  canvasPointerLeaveHandler = () => {
-    cancelCanvasHover?.()
-    lastHoveredMesh = null
-    hoveredPhoto.value = null
-    canvas.style.cursor = ''
-    engine?.getEventBus().emit('theatre:hover', null)
-  }
-
-  canvasPointerDownHandler = (e) => {
-    pointerDownPos = { x: e.clientX, y: e.clientY }
-    canvasPointerLeaveHandler?.()
-  }
-
-  canvasPointerMoveHandler = (e) => {
-    // Touch pointers are reserved for OrbitControls gestures; hover is mouse-only.
-    if (e.pointerType !== 'mouse' || e.buttons) return
-    pendingHover = e
-    if (hoverFrame !== null) return
-    hoverFrame = window.requestAnimationFrame(() => {
-      const pointer = pendingHover
-      hoverFrame = null
-      pendingHover = null
-      if (!pointer || !engine || showLightbox.value || showShareSheet.value) return
-      const hit = pickPhoto(pointer)
-      if (!hit) {
-        lastHoveredMesh = null
-        canvas.style.cursor = collectionPreset.value && (!photoChoreography.value || ensembleChoreography.value) ? 'grab' : 'default'
-        hoveredPhoto.value = null
-        engine.getEventBus().emit('theatre:hover', null)
-        return
-      }
-      canvas.style.cursor = 'pointer'
-      if (lastHoveredMesh !== hit) {
-        lastHoveredMesh = hit
-        engine.getEventBus().emit('theatre:hover', hit.userData.index)
-        hoveredPhoto.value = { index: hit.userData.index, title: photoLabel(hit.userData.title, hit.userData.index) }
-      }
-      hoveredScreenPos.value = { x: pointer.clientX, y: pointer.clientY }
-    })
-  }
-
-  canvasClickHandler = (e) => {
-    // 过滤拖拽旋转操作
-    const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y)
-    if (dist > 6) return
-
-    const hit = pickPhoto(e)
-    if (!engine || !hit) return
-    const idx = hit.userData.index
-    if (stageActive.value && !theatre.value.active) { requestStagePhoto(idx, hit); return }
-
-    if (theatre.value.active) {
-      void sendTheatreCommand({ type: 'focus', index: idx })
-      return
-    }
-
-    // 触发照片点击事件，让光照系统响应
-    engine.getEventBus().emit('photo:click', { photo: engine.getPhotos()[idx] })
-    flyToPhotoAndFocus(hit, () => openLightbox(idx))
-  }
-
-  canvas.addEventListener('pointerdown', canvasPointerDownHandler)
-  canvas.addEventListener('pointermove', canvasPointerMoveHandler)
-  canvas.addEventListener('pointerleave', canvasPointerLeaveHandler)
-  canvas.addEventListener('click', canvasClickHandler)
-}
-
-/**
- * 电影级相机平滑飞行聚焦 (Cinematic Smooth Flight)
- * 使用 Quartic Ease-Out 曲线，提供更流畅的电影感
- */
-function flyToPhotoAndFocus(mesh: Three.Mesh, onComplete?: () => void) {
-  if (!engine) return
-  const target = new threeRuntime!.Vector3()
-  mesh.getWorldPosition(target)
-  const normal = new threeRuntime!.Vector3(0, 0, 1).applyQuaternion(mesh.getWorldQuaternion(new threeRuntime!.Quaternion()))
-  const position = target.clone().add(normal.multiplyScalar(220))
-  position.y += 15
-  engine.getEventBus().emit('photo:focus', { photo: engine.getPhotos()[mesh.userData.index] })
-  engine.flyTo(position, target, theatreMotion.matches ? 0 : 1.4, onComplete)
-}
-
-/**
- * 应用配置中心下发的相机行为（自动漫游），配置未开启时保持访客手动控制
- */
-function applyAutoTour(enabled: boolean) {
-  isAutoTour.value = enabled && !theatreMotion.matches
-  engine?.setAutoTour(isAutoTour.value)
-}
-
 function selectLightboxPhoto(index: number) {
   lightboxIndex.value = index
   if (collectionPreset.value) engine?.getEventBus().emit('stage:select', index)
-  if (theatre.value.active) void sendTheatreCommand({ type: 'focus', index })
 }
 
 async function loadNextLightboxPhoto(index: number) {
@@ -695,10 +467,6 @@ async function loadNextLightboxPhoto(index: number) {
 function closeLightbox() {
   showLightbox.value = false
   engine?.getEventBus().emit('photo:blur')
-}
-
-function toggleAutoTour() {
-  applyAutoTour(!isAutoTour.value)
 }
 
 // 演示内容只在本地开发构建可访问，生产环境不会显示 demo 相册。
@@ -718,27 +486,11 @@ function createDemoFallbackPhotos() {
 
 function destroy3DEngine() {
   engineInitVersion++
-  cancelCanvasHover?.()
-  cancelCanvasHover = null
-  const canvas = canvasRef.value
-  if (canvas) {
-    if (canvasPointerDownHandler) canvas.removeEventListener('pointerdown', canvasPointerDownHandler)
-    if (canvasPointerMoveHandler) canvas.removeEventListener('pointermove', canvasPointerMoveHandler)
-    if (canvasPointerLeaveHandler) canvas.removeEventListener('pointerleave', canvasPointerLeaveHandler)
-    if (canvasClickHandler) canvas.removeEventListener('click', canvasClickHandler)
-  }
-
   if (engine && webglLostHandler) {
     engine.getEventBus().off('webgl:lost', webglLostHandler)
   }
 
-  canvasPointerDownHandler = null
-  canvasPointerMoveHandler = null
-  canvasPointerLeaveHandler = null
-  canvasClickHandler = null
   webglLostHandler = null
-  hoveredPhoto.value = null
-  lastHoveredMesh = null
   scenePhotoCount = 0
 
   if (engine) {
@@ -748,11 +500,7 @@ function destroy3DEngine() {
   }
   engineReady.value = false
   isImmersive.value = false
-  stageActive.value = false
-  theatre.value = { ...theatre.value, active: false, status: 'idle', elapsed: 0, indices: [] }
-  theatreBusy.value = false
-  raycaster = null
-  mousePos = null
+  worldState.value = { index: 0, groupStart: 0, groupCount: 0, playing: false, sound: false, status: '' }
 }
 
 async function handleUnlock(password: string) {
@@ -783,20 +531,6 @@ function toggleViewMode() {
   if (viewMode.value === '3d') void viewer.retryScene()
 }
 
-function requestStagePhoto(index: number, surface?: Three.Mesh) {
-  if (collectionPreset.value && engine) engine.getEventBus().emit('stage:focus', { index, surface })
-  else openLightbox(index)
-}
-
-async function loadNextStageChapter() {
-  const next = viewer.photos.value.length
-  await viewer.loadMore()
-  if (collectionPreset.value && viewer.photos.value.length > next) {
-    await nextTick()
-    engine?.getEventBus().emit('stage:select', next)
-  }
-}
-
 function markAlbumReady() {
   if (viewMode.value !== '2d') return
   if (!performance.getEntriesByName('viewer:first-photo-rendered').length) performance.mark('viewer:first-photo-rendered')
@@ -809,7 +543,6 @@ const hudState = computed(() => {
   return viewMode.value === '3d' && !engineReady.value ? 'pending' as const : 'ready' as const
 })
 const show3dHud = computed(() => viewMode.value === '3d' && hudState.value === 'ready')
-const showTheatreControls = computed(() => !collectionPreset.value && !isEmbedPreview() && show3dHud.value && (showSpatialOptions.value || (theatre.value.active && !photoFocus.value)))
 
 // 视角复位：回到默认机位，不打断配置中的自动漫游状态
 function resetView() {
@@ -825,15 +558,11 @@ function resetView() {
     :style="sceneStyle"
     :class="{
       'is-spatial': viewMode === '3d' && (viewer.isReady.value || isEmbedPreview()),
-      'is-collection': viewMode === '3d' && !!collectionPreset,
-      'has-photo-choreography': viewMode === '3d' && photoChoreography,
-      'has-dark-stage': viewMode === '3d' && collectionPreset === 'domino',
+      'is-memory-world': viewMode === '3d',
       'is-editorial': viewMode === '2d',
       'is-embedded': isEmbedPreview(),
       'is-live-preview': liveWindowPreview,
-      'is-immersive': isImmersive,
-      'is-filmstrip': stageActive && currentArrangement === 'filmstrip' && !theatre.active,
-      'is-book': theatre.active ? theatre.mode === 'book' : selectedStyle === 'book'
+      'is-immersive': isImmersive
     }"
   >
     <!-- 1. 加载中状态 -->
@@ -858,7 +587,7 @@ function resetView() {
     <!-- 3. Admin 嵌入预览：草稿/未公开时仍渲染 WebGL 沙盒 -->
     <div v-else-if="isEmbedPreview() && viewMode === '3d' && (viewer.isReady.value || viewer.isEmpty.value)" class="gallery-viewport embed-preview">
       <div class="canvas-container">
-        <canvas ref="canvasRef" class="webgl-canvas" :class="{ 'choreography-canvas': photoChoreography && !ensembleChoreography }" data-presentation="preview" :data-has-more="viewer.hasMore.value || undefined" :data-photo-total="viewer.total.value" tabindex="0" :aria-label="ensembleChoreography ? '照片编排预览，拖动探索，按 Enter 查看当前照片。' : photoChoreography ? '照片编排预览，按 Enter 查看当前照片。' : '展厅预览，拖动探索，按 Enter 查看当前照片。'"></canvas>
+        <canvas ref="canvasRef" class="webgl-canvas memory-canvas" tabindex="0" :data-world="collectionPreset" :data-has-more="viewer.hasMore.value || undefined" :data-photo-total="viewer.total.value" :aria-label="`${world.label}，${world.instruction}。空格或 Enter 触发，R 重置；方向键选图。`"></canvas>
       </div>
     </div>
 
@@ -919,58 +648,16 @@ function resetView() {
         <div class="exhibition-tools">
           <button type="button" class="exhibition-mode" :disabled="showEarlyAlbum" @click="toggleViewMode">
             <Icon :name="viewMode === '3d' ? 'grid' : 'cube'" :size="16" />
-            <span>{{ viewMode === '3d' ? '平面展览' : viewer.sceneStatus.value === 'error' ? '重试空间漫游' : '空间漫游' }}</span>
+            <span>{{ viewMode === '3d' ? '平面展览' : viewer.sceneStatus.value === 'error' ? '重试影像世界' : '进入影像世界' }}</span>
           </button>
-          <button v-if="show3dHud && !isImmersive && !theatre.active && !theatre.reducedMotion" type="button" class="quiet-button tour-button" :aria-label="tourLabel" :aria-pressed="isAutoTour" @click="toggleAutoTour"><Icon :name="isAutoTour ? 'pause' : 'play'" :size="15" /><span>{{ tourLabel }}</span></button>
-          <button v-if="!lockedShare && show3dHud && stageActive && !collectionPreset && !theatre.active && !theatre.reducedMotion" type="button" class="quiet-button choreography-button" aria-label="播放照片编排" :disabled="theatreBusy" @click="sendTheatreCommand({ type: 'play' })"><Icon name="grid" :size="15" /><span>编排演出</span></button>
-          <button v-if="show3dHud && stageActive && !theatre.active" ref="immersiveButton" type="button" class="quiet-button immersive-button" aria-label="沉浸欣赏" :aria-pressed="isImmersive" @click="setImmersive(true)"><Icon name="eye" :size="17" /></button>
+          <button v-if="show3dHud" ref="immersiveButton" type="button" class="quiet-button immersive-button" aria-label="沉浸欣赏" :aria-pressed="isImmersive" @click="setImmersive(true)"><Icon name="eye" :size="17" /></button>
           <button v-if="fullscreenAvailable && (viewMode === '3d' || isFullscreen)" type="button" class="quiet-button fullscreen-button" :aria-label="isFullscreen ? '退出全屏' : '全屏欣赏'" :aria-pressed="isFullscreen" @click="toggleFullscreen"><Icon name="maximize" :size="17" /></button>
           <button type="button" class="exhibition-share" aria-label="分享" @click="showShareSheet = true"><Icon name="share" :size="15" /><span>分享</span></button>
         </div>
       </header>
       <p v-if="viewer.sceneStatus.value === 'error'" class="scene-config-notice" role="status">空间漫游暂未加载，照片可继续浏览。</p>
-      <div v-if="viewMode === '3d'" class="exhibition-heading">
-        <h1>{{ viewer.gallery.value?.title || '光影之间' }}</h1>
-        <p>{{ viewer.total.value }} 件作品 · 摄影展览</p>
-      </div>
-      <div v-if="show3dHud" class="spatial-controls" :inert="(isImmersive && !photoChoreography) || undefined" @keydown.esc="handleSpatialOptionsEscape">
-      <div v-if="showPhotoDetails" class="stage-row">
-      <div class="stage-info">
-        <div class="stage-counter" aria-live="polite" aria-atomic="true"><span>{{ String(currentPhotoIndex + 1).padStart(2, '0') }}</span><span aria-hidden="true">/</span><span>{{ String(viewer.photos.value.length).padStart(2, '0') }}</span></div>
-        <button type="button" class="stage-current" aria-label="查看当前作品" @click="requestStagePhoto(currentPhotoIndex)"><span>{{ photoLabel(stagePhoto?.title, currentPhotoIndex) }}</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M5 5h14v14"/></svg></button>
-        <p>{{ photoFocus ? '逐张欣赏，点击作品查看大图' : stageCaption }}</p>
-      </div>
-      <div class="stage-navigation" aria-label="逐张浏览">
-        <button v-if="isImmersive && photoChoreography && !theatre.reducedMotion" type="button" :aria-label="tourLabel" :aria-pressed="isAutoTour" @click="toggleAutoTour"><Icon :name="isAutoTour ? 'pause' : 'play'" :size="15" /></button>
-        <button type="button" aria-label="上一张作品" :disabled="viewer.photos.value.length < 2" @click="stepStage(-1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 6-6 6 6 6M8 12h13"/></svg></button>
-        <button type="button" aria-label="下一张作品" :disabled="viewer.photos.value.length < 2" @click="stepStage(1)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6M3 12h13"/></svg></button>
-      </div>
-      </div>
-      <div v-if="!lockedShare && !isImmersive && (!theatre.active || photoFocus)" class="spatial-style-row">
-      <nav class="composition-dock" aria-label="展示风格">
-        <button v-for="style in styleChoices" :key="style.id" type="button" :aria-pressed="(collectionPreset ?? selectedStyle) === style.id" :disabled="styleBusy" @click="selectStyle(style.id)">
-          <svg viewBox="0 0 44 24" aria-hidden="true"><path v-if="style.id === 'helix'" d="M4 19C3 1 39 1 39 8S4 24 4 16S38 9 40 4"/><ellipse v-else-if="style.id === 'carousel'" cx="22" cy="12" rx="18" ry="8"/><path v-else-if="style.id === 'space'" d="M2 12a20 9 0 1 0 40 0 20 9 0 1 0-40 0m12 0a8 4 0 1 0 16 0 8 4 0 1 0-16 0M7 6l8 4m14 4 8 4"/><path v-else-if="style.id === 'filmstrip'" d="M2 7h9v10H2zM16 3h12v18H16zM33 7h9v10h-9z"/><path v-else-if="style.id === 'book'" d="M22 6Q12 1 3 5v16q10-4 19 0 9-4 19 0V5q-9-4-19 1v15M22 6q10-7 14-4v14q-8 0-14 5"/><path v-else-if="style.id === 'tunnel' || style.id === 'fold'" d="m2 2 40 20M2 22 42 2M10 4h24v16H10zM17 8h10v8H17z"/><path v-else d="M2 12Q12 -2 22 12T42 12M2 20Q12 6 22 20T42 20"/></svg>
-          {{ style.label }}
-        </button>
-      </nav>
-      <button v-if="!collectionPreset" ref="spatialOptionsButton" type="button" class="spatial-options-toggle" aria-label="更多观看方式" :aria-expanded="showSpatialOptions" aria-controls="spatial-options" @click="showSpatialOptions = !showSpatialOptions"><Icon name="grid" :size="18" /><span>更多</span></button>
-      </div>
-      <div v-if="showTheatreControls" id="spatial-options" class="spatial-options">
-        <div class="spatial-options-heading">
-          <button v-if="theatre.active || !stageActive" type="button" class="spatial-free-view" :disabled="theatreBusy" @click="switchExploration">{{ stageActive ? '返回展厅' : theatre.active ? '自由漫游' : '逐张欣赏' }}</button>
-          <span v-else>照片编排</span>
-          <button type="button" class="spatial-options-close" aria-label="收起观看选项" :disabled="theatreBusy" @click="closeSpatialOptions"><Icon name="x" :size="18" /></button>
-        </div>
-        <PhotoTheatreControls :state="theatre" :total="viewer.photos.value.length" :busy="theatreBusy" @command="sendTheatreCommand" />
-      </div>
-        <p v-if="viewer.error.value" class="pagination-error" role="alert">{{ viewer.error.value }}</p>
-        <button v-if="viewer.hasMore.value && (!isImmersive || photoChoreography)" class="load-more-floating" type="button" :disabled="viewer.loadingMore.value" @click="loadNextStageChapter">
-          {{ viewer.loadingMore.value ? '正在加载…' : viewer.error.value ? '重试加载照片' : `继续浏览 · 还有 ${viewer.total.value - viewer.photos.value.length} 张` }}
-        </button>
-      </div>
       <template v-if="isImmersive">
         <button ref="immersiveExit" type="button" class="immersive-exit" aria-label="退出沉浸欣赏" @click="setImmersive(false)"><Icon name="x" :size="16" /><span>退出沉浸</span></button>
-        <p v-if="!photoChoreography" class="immersive-help">{{ String(stageIndex + 1).padStart(2, '0') }} / {{ String(viewer.photos.value.length).padStart(2, '0') }}<span>拖动或使用方向键，慢慢欣赏</span></p>
       </template>
       <!-- APM Real-time Dashboard Capsule -->
       <aside v-if="diagnosticsEnabled && showApm && viewMode === '3d' && apmMetrics" class="apm-dashboard">
@@ -1006,24 +693,11 @@ function resetView() {
         </div>
       </aside>
 
-      <!-- Hover Tooltip Tag -->
-      <div
-        v-if="hoveredPhoto && viewMode === '3d' && !showLightbox && !showShareSheet"
-        class="photo-hover-tag"
-        :style="hoverTagPosition"
-      >
-        <span class="tag-index">#{{ hoveredPhoto.index + 1 }}</span>
-        <span class="tag-title">{{ hoveredPhoto.title }}</span>
-      </div>
-
       <!-- Mode 1: 3D Spatial WebGL Canvas -->
-      <div v-if="viewMode === '3d'" class="canvas-container" :class="{ 'has-theatre-controls': showTheatreControls, 'is-theatre-active': theatre.active }">
-        <canvas ref="canvasRef" class="webgl-canvas" :class="{ 'filmstrip-canvas': stageActive && currentArrangement === 'filmstrip' && !theatre.active && !isImmersive, 'choreography-canvas': photoChoreography && !ensembleChoreography }" tabindex="0" :data-presentation="lockedShare ? 'locked' : undefined" :data-has-more="viewer.hasMore.value || undefined" :data-photo-total="viewer.total.value" :aria-label="ensembleChoreography ? '照片编排，拖动探索，可用左右方向键选图，Enter 查看大图。' : photoChoreography ? '照片编排，可用左右方向键选图，Enter 查看大图。' : showPhotoDetails ? '照片空间，拖动、滚轮或左右方向键切换作品，Enter 查看大图。' : '照片空间，可拖动探索、滚动缩放。也可切换平面展览，用键盘逐张浏览照片。'"></canvas>
-        <div v-if="!engineReady" class="scene-loading" role="status"><span class="scene-loading-line" aria-hidden="true"></span><span>正在布置展厅…</span><button type="button" @click="viewMode = '2d'">先看平面展览</button></div>
-        <div v-else-if="!theatre.active" class="spatial-tips">
-          <p v-if="photoChoreography">点击作品查看大图<span class="desktop-tip"> · 方向键选图</span></p>
-          <p v-else><span class="desktop-tip">{{ collectionPreset ? '拖动探索 · 方向键选图' : showPhotoDetails ? '拖动 / 方向键切换' : '拖动探索 · 滚动缩放' }}</span><span class="touch-tip">{{ collectionPreset ? '拖动场景' : '左右滑动浏览' }}</span><span class="tip-separator" aria-hidden="true">·</span>点击作品查看大图</p>
-        </div>
+      <div v-if="viewMode === '3d'" class="canvas-container">
+        <canvas ref="canvasRef" class="webgl-canvas memory-canvas" tabindex="0" :data-world="collectionPreset" :data-has-more="viewer.hasMore.value || undefined" :data-photo-total="viewer.total.value" :aria-label="`${world.label}，${world.instruction}。空格或 Enter 触发，R 重置；方向键选图。`"></canvas>
+        <div v-if="!engineReady" class="scene-loading" role="status"><span class="scene-loading-line" aria-hidden="true"></span><span>正在展开影像世界…</span><button type="button" @click="viewMode = '2d'">先看平面展览</button></div>
+
       </div>
 
       <AlbumPresentation
@@ -1052,6 +726,12 @@ function resetView() {
         @close="showShareSheet = false"
       />
     </div>
+    <MemoryWorldControls v-if="viewMode === '3d' && engineReady && !isImmersive"
+      :world="world" :state="worldState" :busy="styleBusy" :reduced-motion="reducedMotion"
+      :album-title="viewer.gallery.value?.title || '光影之间'" :total="viewer.total.value"
+      :photo-label="photoLabel(stagePhoto?.title, currentPhotoIndex)" :loading="viewer.loadingMore.value"
+      :error="viewer.error.value" :has-more="viewer.hasMore.value" :embedded="isEmbedPreview()"
+      @select="selectStyle" @action="worldAction" @sound="setWorldSound" @step="stepStage" @open="openLightbox(currentPhotoIndex)" />
     <LightboxModal
       v-if="showLightbox"
       :show="showLightbox"
@@ -1070,4 +750,4 @@ function resetView() {
   </div>
 </template>
 
-<style scoped src="./curated.css"></style>
+<style scoped src="./memory-worlds.css"></style>

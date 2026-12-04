@@ -24,6 +24,9 @@ export type PhotoEffectStyle = typeof PHOTO_EFFECTS[number]['id']
 export interface PhotoEffectConfig { style: PhotoEffectStyle; intensity: number; speed: number }
 
 export const PHOTO_ARRANGEMENTS = [
+  { id: 'memory-life', label: '记忆生命体', mode: 'helix', caption: '握住聚拢，松开蜕变，让回忆拥有生命' },
+  { id: 'moment-portal', label: '穿过这一刻', mode: 'helix', caption: '走进照片，穿过一段又一段风景' },
+  { id: 'photo-symphony', label: '照片交响', mode: 'helix', caption: '用手势写下轨迹，让整组回忆回应你' },
   { id: 'tide', label: '潮汐', mode: 'grid', caption: '照片铺成弧面，波纹穿过整组作品' },
   { id: 'fold', label: '折廊', mode: 'helix', caption: '沿曲线穿行于两侧的照片展面' },
   { id: 'space', label: '空间', mode: 'helix', caption: '多层照片围成光圈，沿弧面错开开合' },

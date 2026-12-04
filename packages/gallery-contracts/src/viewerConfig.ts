@@ -1,5 +1,5 @@
 import { isConfigRecord, mergeConfigObjects, migrateLegacyConfig } from './viewerConfigLegacy'
-import { SCENE_PRESETS } from './galleryMedia'
+import { LEGACY_BACKGROUND_NAMES } from './galleryMedia'
 import { PHOTO_EFFECTS, PHOTO_ARRANGEMENTS, type PhotoEffectConfig, type PhotoArrangement } from './photoEffects'
 
 export type ViewerQuality = 'low' | 'mid' | 'high'
@@ -110,7 +110,7 @@ function clean(value: unknown, path: string, depth: number, issues: ConfigIssue[
   issues.push({ path, message: `${path} 必须是 JSON 值` }); return undefined
 }
 
-const BUILTIN_BACKGROUND_NAMES = new Set<string>(SCENE_PRESETS.map(preset => preset.name))
+const BUILTIN_BACKGROUND_NAMES = new Set<string>(LEGACY_BACKGROUND_NAMES)
 const BUILTIN_BACKGROUND_URL = /^\/g\/backgrounds\/([a-z0-9-]+)\.webp(?:\?.*)?$/
 // Presets shipped before the projection field existed; their URLs are always equirectangular panoramas.
 // Custom uploads stay flat unless the owner explicitly opts in.

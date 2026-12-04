@@ -67,7 +67,7 @@ test('visitors can read photos before the authored scene arrives and only load W
     await expect(dialog).toBeVisible()
     expect(engineRequests).toBe(0)
     await page.keyboard.press('Escape')
-    await page.getByRole('button', { name: '空间漫游', exact: true }).click()
+    await page.getByRole('button', { name: '进入影像世界', exact: true }).click()
     await expect(page.getByRole('button', { name: '查看当前作品' })).toBeVisible()
     const stage = await page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__?.snapshot().requested.layout.params)
     expect(stage?.arrangement).toBe('fold')
@@ -89,7 +89,7 @@ test('a scene outage leaves the album readable and can be retried without refetc
   await page.route('**/api/public/g/effects-fixture/viewer-config', route =>
     ++configRequests === 1 ? route.fulfill({ status: 503, json: { code: 'UNAVAILABLE' } }) : route.fallback())
   await page.goto('/g/effects-fixture')
-  const retry = page.getByRole('button', { name: '重试空间漫游', exact: true })
+  const retry = page.getByRole('button', { name: '重试影像世界', exact: true })
   await expect(retry).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
   await page.getByRole('button', { name: '开始浏览', exact: true }).click()
@@ -118,7 +118,7 @@ test('a stalled scene read becomes retryable without leaving the photo reader', 
     await page.clock.fastForward(12_000)
     await expect(reader).toBeVisible()
     await page.keyboard.press('Escape')
-    await expect(page.getByRole('button', { name: '重试空间漫游', exact: true })).toBeVisible({ timeout: 2500 })
+    await expect(page.getByRole('button', { name: '重试影像世界', exact: true })).toBeVisible({ timeout: 2500 })
   } finally {
     finishConfig()
   }
@@ -384,7 +384,7 @@ test('returning from spatial viewing restores the album layout and reading posit
   const position = await page.evaluate(() => scrollY)
   expect(position).toBeGreaterThan(indexStart)
 
-  const enter = page.getByRole('button', { name: '空间漫游', exact: true })
+  const enter = page.getByRole('button', { name: '进入影像世界', exact: true })
   const bounds = (await enter.boundingBox())!
   expect(bounds.y).toBeGreaterThanOrEqual(0)
   // Locator clicks scroll sticky elements into view before dispatching the pointer.
