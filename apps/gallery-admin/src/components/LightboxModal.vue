@@ -628,7 +628,7 @@ function statusLabel(status?: string) {
 }
 
 .lightbox-overlay :is(button, a, input):focus-visible {
-  outline: 2px solid var(--brand-lime, #d9f99d);
+  outline: 2px solid var(--focus-on-dark);
   outline-offset: 3px;
 }
 

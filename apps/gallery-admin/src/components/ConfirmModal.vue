@@ -84,7 +84,7 @@ const { root } = useModalFocus(computed(() => props.show), {
 .modal-backdrop { position: fixed; inset: 0; z-index: 2100; display: grid; place-items: center; padding: 24px; overflow-y: auto; background: rgba(20, 30, 24, .42); }
 .modal-card { width: min(440px, 100%); max-height: calc(100dvh - 48px); overflow-y: auto; padding: 28px; border-radius: 16px; background: var(--bg-surface); box-shadow: var(--shadow-xl); }
 .modal-header { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 28px; }
-.icon-bubble { display: grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; border-radius: 10px; background: var(--mint-soft); color: var(--brand-deep); }
+.icon-bubble { display: grid; place-items: center; flex-shrink: 0; width: 42px; height: 42px; border-radius: 10px; background: var(--brand-accent-subtle); color: var(--brand-deep); }
 .icon-bubble.icon-danger { background: #faece8; color: var(--status-error); }
 .header-text h3 { font-size: 20px; font-weight: 600; line-height: 1.4; margin-bottom: 8px; }
 .header-text p { color: var(--text-secondary); font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }

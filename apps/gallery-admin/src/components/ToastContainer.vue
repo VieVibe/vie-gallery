@@ -49,7 +49,7 @@ function handleAction(toast: { id: string; action?: { handler: () => void } }) {
 .toast-card { display: flex; align-items: flex-start; gap: 12px; padding: 18px; border-radius: 12px; background: var(--bg-surface); box-shadow: var(--shadow-lg); }
 .toast-close, .toast-action { pointer-events: auto; }
 .toast-icon { display: grid; place-items: center; flex-shrink: 0; width: 26px; height: 26px; border-radius: 50%; }
-.toast-success .toast-icon { color: var(--brand-deep); background: var(--mint-soft); }
+.toast-success .toast-icon { color: var(--status-success); background: var(--mint-soft); }
 .toast-error .toast-icon { color: var(--status-error); background: #faece8; }
 .toast-warning .toast-icon { color: var(--status-warning); background: #f8edda; }
 .toast-info .toast-icon { color: var(--status-info); background: #e7eef0; }
@@ -58,7 +58,7 @@ function handleAction(toast: { id: string; action?: { handler: () => void } }) {
 .toast-message { color: var(--text-secondary); font-size: 13px; line-height: 1.7; overflow-wrap: anywhere; }
 .toast-close { display: grid; place-items: center; flex-shrink: 0; min-width: 44px; min-height: 44px; margin: -5px -6px 0 0; border-radius: 6px; color: var(--text-secondary); }
 .toast-close:hover { background: var(--bg-surface-subtle); }
-.toast-action { min-height: 40px; padding: 8px 12px; margin-top: 10px; border-radius: 6px; color: var(--brand-deep); background: var(--mint-soft); font-size: 13px; font-weight: 600; }
+.toast-action { min-height: 40px; padding: 8px 12px; margin-top: 10px; border-radius: 6px; color: var(--brand-deep); background: var(--brand-accent-subtle); font-size: 13px; font-weight: 600; }
 .toast-enter-active, .toast-leave-active { transition: opacity 200ms, transform 240ms var(--ease-spring); }
 .toast-enter-from, .toast-leave-to { opacity: 0; transform: translateY(-8px); }
 .toast-move { transition: transform 240ms var(--ease-spring); }

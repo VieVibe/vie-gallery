@@ -240,13 +240,13 @@ onBeforeUnmount(() => {
 .art-modern .art-brand { left:65%; font-size:3px; }
 .template-name { display:block; text-align:center; font-size:10px; white-space:nowrap; margin-top:9px; color:var(--text-secondary); }
 .template-check { position:absolute; top:5px; right:4px; display:grid; place-items:center; width:15px; height:15px; background:var(--brand-deep, #245b47); border-radius:50%; color:white; }
-.selected .template-art { border-color:var(--brand-deep, #245b47); box-shadow:0 0 0 2px var(--mint-soft, #e7f2ec); }
+.selected .template-art { border-color:var(--brand-deep); box-shadow:0 0 0 2px var(--brand-accent-selected); }
 .selected .template-name { color:var(--brand-deep); font-weight:650; }
 .selection-detail { margin:10px 0 0; color:var(--text-muted, #76827e); font-size:11px; }
 .format-picker { display:flex; gap:7px; }
 .format-picker label { position:relative; flex:1; display:flex; justify-content:center; align-items:center; gap:6px; cursor:pointer; padding:11px 4px; border:1px solid var(--border-default, #dce3df); border-radius:7px; font-size:12px; }
 .format-picker label > span:last-child { font-size:10px; color:var(--text-muted, #76827e); }
-.format-picker label.selected { color:var(--brand-deep); border-color:var(--brand-deep); background:var(--mint-soft); }
+.format-picker label.selected { color:var(--brand-deep); border-color:var(--brand-deep); background:var(--brand-accent-subtle); }
 .format-icon { height:15px; border:1px solid currentColor; border-radius:1px; opacity:.7; }
 .text-fields { display:flex; flex-direction:column; gap:9px; margin-bottom:0; }
 .text-fields label { display:flex; justify-content:space-between; align-items:center; font-size:12px; }

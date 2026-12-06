@@ -89,15 +89,15 @@ function handleSubmit() {
 </template>
 
 <style scoped>
-.password-form { margin-top: 32px; }
-.password-form label { display: block; margin-bottom: 10px; font-size: 13px; font-weight: 500; }
+.password-form { margin-top: 24px; }
+.password-form label { display: block; margin-bottom: 8px; font-size: 13px; font-weight: 600; }
 .input-container { position: relative; }
-.password-input { width: 100%; min-height: 50px; padding: 12px 54px 12px 14px; background: #fffefa; color: #202824; border: 1px solid #bfc8bc; border-radius: 6px; font-size: 16px; }
-.password-input:focus { border-color: #26735d; }
+.password-input { width: 100%; min-height: 50px; padding: 12px 54px 12px 14px; background: var(--editorial-paper); color: var(--editorial-ink); border: 1px solid var(--editorial-control); border-radius: 8px; font-size: 16px; }
+.password-input:focus { border-color: var(--editorial-accent); }
 .password-input[aria-invalid='true'] { border-color: #a24d41; }
-.password-input:disabled { color: #626c65; background: #e9eae3; }
-.toggle-eye { position: absolute; inset: 3px 3px 3px auto; display: grid; place-items: center; width: 44px; color: #626c65; border-radius: 4px; }
-.toggle-eye:hover:not(:disabled) { color: #202824; background: #e8ede4; }
+.password-input:disabled { color: var(--editorial-muted); background: var(--editorial-tint); }
+.toggle-eye { position: absolute; inset: 3px 3px 3px auto; display: grid; place-items: center; width: 44px; color: var(--editorial-muted); border-radius: 6px; }
+.toggle-eye:hover:not(:disabled) { color: var(--editorial-ink); background: var(--editorial-tint); }
 .prompt-error { margin-top: 12px; color: #9b453b; font-size: 13px; line-height: 1.6; }
 .unlock-btn { width: 100%; }
 .spin { animation: spin .9s linear infinite; }

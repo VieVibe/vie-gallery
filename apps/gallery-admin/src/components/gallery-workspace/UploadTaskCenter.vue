@@ -380,7 +380,7 @@ async function copyRequestId(id: string) {
 }
 
 .filter-chip.active {
-  background: var(--mint-soft);
+  background: var(--brand-accent-selected);
   border-color: var(--brand-accent);
   color: var(--brand-accent);
   font-weight: 700;
@@ -451,7 +451,7 @@ async function copyRequestId(id: string) {
   height: 36px;
   border-radius: 8px;
   object-fit: cover;
-  background: var(--mint-soft);
+  background: var(--bg-surface-subtle);
   color: var(--brand-accent);
   display: grid;
   place-items: center;
@@ -460,7 +460,7 @@ async function copyRequestId(id: string) {
 
 .thumb-fallback.success-thumb {
   background: var(--mint-soft);
-  color: var(--brand-accent);
+  color: var(--status-success);
 }
 
 .thumb-fallback.failed-thumb {
@@ -526,7 +526,7 @@ async function copyRequestId(id: string) {
   font-size: 11px;
   font-weight: 750;
   color: var(--brand-accent);
-  background: var(--mint-soft);
+  background: var(--brand-accent-subtle);
   padding: 2px 6px;
   border-radius: 999px;
   white-space: nowrap;
@@ -604,7 +604,7 @@ async function copyRequestId(id: string) {
   font-size: 12px;
   font-weight: 650;
   color: var(--brand-accent);
-  background: var(--mint-soft);
+  background: var(--brand-accent-subtle);
   border: none;
   cursor: pointer;
 }
@@ -614,7 +614,7 @@ async function copyRequestId(id: string) {
   gap: 10px;
   padding: 12px;
   border-radius: 12px;
-  background: var(--mint-soft);
+  background: var(--brand-accent-subtle);
   color: var(--brand-deep);
 }
 

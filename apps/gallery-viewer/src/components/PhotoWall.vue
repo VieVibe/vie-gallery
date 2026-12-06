@@ -71,8 +71,8 @@ defineExpose({ focusPhoto })
   outline: 1px solid transparent;
   outline-offset: 4px;
   overflow: hidden;
-  border-radius: 9px;
-  background: #edf6f4;
+  border-radius: 6px;
+  background: var(--editorial-tint);
   transition: outline-color .25s ease, transform .2s var(--ease-smooth);
 }
 .open-photo {
@@ -84,31 +84,31 @@ defineExpose({ focusPhoto })
   width: 32px;
   height: 32px;
   border-radius: 50%;
-  color: #1c5948;
+  color: var(--editorial-accent);
   background: #fff;
   opacity: 0;
   transform: translateY(-4px);
   transition: opacity .18s, transform .2s var(--ease-smooth);
 }
 @media (hover: hover) {
-  .photo-card:hover .photo-frame { outline-color: #9ca897; }
+  .photo-card:hover .photo-frame { outline-color: var(--editorial-control); }
   .photo-card:hover .open-photo { opacity: 1; transform: none; }
 }
 @media (hover: none) and (pointer: coarse) {
   .open-photo {
     opacity: .82;
     transform: none;
-    background: #fffefae8;
-    box-shadow: 0 1px 7px #203b2926;
+    background: #fffffff0;
+    box-shadow: 0 1px 7px #242a3b33;
   }
   .compact .open-photo { right: 6px; top: 6px; width: 25px; height: 25px; }
 }
-.photo-card:active .photo-frame { outline-color: #78927c; transform: scale(.985); }
+.photo-card:active .photo-frame { outline-color: var(--editorial-accent); transform: scale(.985); }
 .photo-card:focus-visible .open-photo { opacity: 1; transform: none; }
 .photo-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 5px; }
-.photo-credit { display: flex; align-items: baseline; gap: 10px; padding-top: 9px; color: #344637; line-height: 1.45; }
-.photo-number { color: #58685b; font: .75rem/1.5 var(--font-mono); }
-.photo-caption { font-size: .9375rem; overflow-wrap: anywhere; }
+.photo-credit { display: flex; align-items: baseline; gap: 10px; padding-top: 10px; color: var(--editorial-ink); line-height: 1.45; }
+.photo-number { color: var(--editorial-muted); font: .75rem/1.5 var(--font-mono); }
+.photo-caption { font-size: .9375rem; font-weight: 550; overflow-wrap: anywhere; }
 .photo-wall.compact { grid-template-columns: repeat(auto-fill, minmax(min(155px, 100%), 1fr)); align-items: start; gap: 20px clamp(10px, 1.5vw, 22px); }
 .compact .photo-row { display: contents; }
 .compact .photo-frame { aspect-ratio: 16/11; }

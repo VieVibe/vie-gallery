@@ -145,7 +145,7 @@ onUnmounted(() => document.removeEventListener('paste', handlePaste))
 
 .upload-tile:hover,.upload-tile.drag-over {
   border-color:var(--brand-accent);
-  background:var(--mint-soft)
+  background:var(--brand-accent-subtle)
 }
 
 .upload-tile:focus-visible {
@@ -162,13 +162,13 @@ onUnmounted(() => document.removeEventListener('paste', handlePaste))
   padding: 8px 12px;
   flex-direction: row;
   gap: 7px;
-  border: 1px solid #c6d2c3;
-  border-radius: 6px;
-  background: #fdfdf8;
-  color: #264635;
+  border: 1px solid var(--brand-accent-border);
+  border-radius: var(--radius-md);
+  background: var(--brand-accent-subtle);
+  color: var(--brand-deep);
   font-size: .875rem;
 }
-.upload-tile.is-compact:hover:not(.is-uploading), .upload-tile.is-compact.drag-over { background: #eaf0e7; }
+.upload-tile.is-compact:hover:not(.is-uploading), .upload-tile.is-compact.drag-over { background: var(--brand-accent-selected); border-color: var(--brand-accent); }
 .is-compact .upload-icon { width: 16px; height: 20px; margin: 0; }
 .is-compact .upload-icon svg { width: 16px; height: 16px; }
 .is-compact .compact-upload-label { font-weight: 650; white-space: nowrap; }

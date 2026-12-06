@@ -1,0 +1,29 @@
+[
+  {
+    "direction": 1,
+    "search": "passed",
+    "create": "passed",
+    "lightbox": "passed",
+    "escape": "passed",
+    "primaryContrast": "5.78"
+  },
+  {
+    "direction": 2,
+    "search": "passed",
+    "create": "passed",
+    "lightbox": "passed",
+    "escape": "passed",
+    "primaryContrast": "6.34"
+  },
+  {
+    "direction": 3,
+    "search": "passed",
+    "create": "passed",
+    "lightbox": "passed",
+    "escape": "passed",
+    "primaryContrast": "5.51"
+  },
+  {
+    "comparison": "passed"
+  }
+]

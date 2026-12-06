@@ -611,7 +611,7 @@ function shareStatusLabel(status: string) {
   border-radius: 12px;
   display: grid;
   place-items: center;
-  background: var(--mint-soft);
+  background: var(--brand-accent-subtle);
   color: var(--brand-deep);
 }
 
@@ -671,7 +671,7 @@ function shareStatusLabel(status: string) {
   font-weight: 600;
   padding: 4px 8px;
   border-radius: 6px;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--border-control);
   background-color: var(--bg-surface);
   color: #334155;
   cursor: pointer;
@@ -680,7 +680,7 @@ function shareStatusLabel(status: string) {
 
 .visibility-select:focus {
   border-color: var(--brand-accent);
-  box-shadow: 0 0 0 2px var(--mint-soft);
+  box-shadow: 0 0 0 2px var(--brand-accent-selected);
 }
 
 .section-title {
@@ -704,8 +704,8 @@ function shareStatusLabel(status: string) {
 }
 
 .mode-banner.is-public {
-  background: var(--mint-soft);
-  border-color: var(--mint-soft);
+  background: var(--brand-accent-subtle);
+  border-color: var(--brand-accent-border);
 }
 
 .mode-banner.is-password {
@@ -790,7 +790,7 @@ function shareStatusLabel(status: string) {
 
 .download-status-badge.is-allowed {
   background: var(--mint-soft);
-  color: var(--brand-deep);
+  color: var(--status-success);
 }
 
 .download-status-badge.is-disabled {
@@ -862,8 +862,8 @@ function shareStatusLabel(status: string) {
 .confirmation-box {
   padding: 14px 16px;
   border-radius: 12px;
-  background: linear-gradient(135deg, var(--mint-soft), var(--mint-soft));
-  border: 1px solid var(--mint-soft);
+  background: var(--mint-soft);
+  border: 1px solid #c9e1d4;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -881,13 +881,13 @@ function shareStatusLabel(status: string) {
   gap: 4px;
   font-size: 12.5px;
   font-weight: 750;
-  color: var(--brand-deep);
+  color: var(--status-success);
 }
 
 .remaining-tag {
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--brand-accent);
+  color: var(--status-success);
   background: var(--mint-soft);
   padding: 2px 8px;
   border-radius: 9999px;
@@ -903,7 +903,7 @@ function shareStatusLabel(status: string) {
   flex: 1;
   padding: 8px 12px;
   border-radius: 8px;
-  border: 1px solid #a7f3d0;
+  border: 1px solid var(--border-control);
   background: var(--bg-surface);
   font-size: 12.5px;
   color: var(--brand-deep);
@@ -1008,7 +1008,7 @@ function shareStatusLabel(status: string) {
 
 .status-pill.is-active {
   background: var(--mint-soft);
-  color: var(--brand-deep);
+  color: var(--status-success);
 }
 
 .status-pill.is-expired {

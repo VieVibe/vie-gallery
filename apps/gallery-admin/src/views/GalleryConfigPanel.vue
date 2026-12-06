@@ -758,7 +758,7 @@ onUnmounted(() => {
     </header>
 
     <div class="config-caption">
-      <div><span class="config-eyebrow">阳光明媚 / 展示设计</span><h1>{{ galleryInfo?.name || '展厅配置' }}<span class="caption-divider">/</span><span class="caption-subtitle">让作品被看见</span></h1></div>
+      <div><span v-if="galleryInfo?.name" class="config-eyebrow">展厅配置</span><h1>{{ galleryInfo?.name || '展厅配置' }}</h1></div>
       <div class="config-status"><p role="status" class="status-chip" :class="`is-${draftStatus.tone}`">{{ draftStatus.text }}</p><p role="status" class="status-chip" :class="`is-${publishStatus.tone}`">{{ publishStatus.text }}</p></div>
     </div>
 
@@ -965,8 +965,6 @@ onUnmounted(() => {
   color:var(--text-primary)
 }
 
-.caption-divider { margin:0 12px; color:#c8ccc4; font-weight:350 }
-.caption-subtitle { font-size:17px; font-weight:400; letter-spacing:0; color:var(--text-secondary) }
 .tab-number { display:block; margin-bottom:5px; font-size:10px; font-weight:450; color:var(--text-tertiary); font-variant-numeric:tabular-nums; letter-spacing:.06em }
 .side-tab.active .tab-number { color:var(--brand-deep) }
 
@@ -1014,7 +1012,7 @@ onUnmounted(() => {
 
 .config-tab.is-active {
   color:var(--brand-deep);
-  background:var(--mint-soft)
+  background:var(--brand-accent-subtle)
 }
 
 .config-back-short { display:none }
@@ -1057,7 +1055,7 @@ onUnmounted(() => {
 
 .btn.outline:hover:not(:disabled) {
   color:var(--brand-deep);
-  background:var(--mint-soft)
+  background:var(--brand-accent-subtle)
 }
 
 .btn.solid:hover:not(:disabled) {
@@ -1091,7 +1089,7 @@ onUnmounted(() => {
 }
 
 .config-more[open] summary {
-  background:var(--mint-soft);
+  background:var(--brand-accent-selected);
   color:var(--brand-deep)
 }
 
@@ -1117,7 +1115,7 @@ onUnmounted(() => {
 }
 
 .config-more-menu .btn:hover {
-  background:var(--mint-soft)
+  background:var(--brand-accent-subtle)
 }
 
 .config-caption {
@@ -1125,18 +1123,24 @@ onUnmounted(() => {
   align-items:center;
   justify-content:space-between;
   gap:20px;
-  padding:22px 28px
+  margin:16px 28px;
+  padding:16px 24px;
+  border:0;
+  border-radius:var(--radius-md);
+  background:var(--studio-heading)
 }
 
 .config-eyebrow {
-  font-size:11px;
-  letter-spacing:.12em;
+  display:none;
+  font-size:12px;
+  font-weight:600;
   color:var(--brand-deep)
 }
 
 .config-caption h1 {
-  font-size:24px;
-  font-weight:650;
+  font-size:clamp(23px,2.5vw,30px);
+  font-weight:500;
+  line-height:1.25;
   letter-spacing:-.03em;
   margin-top:5px;
   overflow-wrap:anywhere
@@ -1165,7 +1169,7 @@ onUnmounted(() => {
 
 .status-chip.is-ok {
   background:var(--mint-soft);
-  color:var(--brand-deep);
+  color:var(--status-success);
   border-color:transparent
 }
 
@@ -1195,7 +1199,7 @@ onUnmounted(() => {
   border:1px solid var(--border-strong);
   border-radius:12px;
   scrollbar-width:thin;
-  scrollbar-color:#c5c9bf transparent
+  scrollbar-color:#b4c9a9 transparent
 }
 
 .side-heading {
@@ -1241,7 +1245,7 @@ onUnmounted(() => {
 
 .side-tab.active {
   color:var(--brand-deep);
-  background:var(--mint-soft)
+  background:var(--brand-accent-selected)
 }
 
 .config-side :deep(.side-block) {
@@ -1293,7 +1297,7 @@ onUnmounted(() => {
   padding:12px;
   margin-bottom:16px;
   border-left:2px solid var(--brand-accent);
-  background:var(--mint-soft);
+  background:var(--brand-accent-subtle);
   border-radius:4px
 }
 
@@ -1617,7 +1621,7 @@ onUnmounted(() => {
     grid-template-columns:360px minmax(0,1fr)
   }
   .config-caption {
-    padding:20px 24px
+    margin-inline:24px
   }
 }
 
@@ -1687,15 +1691,16 @@ onUnmounted(() => {
     padding:9px 8px
   }
   .config-caption {
-    padding:16px;
+    margin:12px;
+    padding:12px 16px;
     flex-direction:column;
     gap:8px
   }
-  .config-eyebrow,.side-heading { display:none }
+  .side-heading { display:none }
+  .config-eyebrow { display:block }
   .config-caption h1 {
     font-size:23px
   }
-  .caption-subtitle,.caption-divider { display:none }
   .config-status {
     max-width:none;
     justify-content:flex-start

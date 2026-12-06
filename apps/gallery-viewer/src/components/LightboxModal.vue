@@ -23,6 +23,7 @@ interface Props {
   paginationError?: string | null
   allowDownload?: boolean
   lightScene?: boolean
+  editorial?: boolean
   embedded?: boolean
   thumbnailRect?: { x: number; y: number; width: number; height: number } | null
 }
@@ -314,7 +315,7 @@ function fallbackPreview(event: Event, thumbnailUrl?: string | null) {
       v-if="isOpen && photo"
       ref="dialog"
       class="lightbox-overlay"
-      :class="{ 'light-scene': lightScene, 'is-embedded': embedded }"
+      :class="{ 'light-scene': lightScene, 'is-album-reader': editorial, 'is-embedded': embedded }"
       aria-modal="true"
       :aria-labelledby="titleId"
       :aria-describedby="helpId"
@@ -553,6 +554,20 @@ button:focus-visible, a:focus-visible { outline: 2px solid #a0c5b2; outline-offs
 .light-scene .thumbnail-btn { background: #dbe8dc; color: #385142; }
 .light-scene .thumbnail-btn[aria-current='true'] { border-color: #57856a; }
 .light-scene :is(button, a):focus-visible { outline-color: #488064; }
+.is-album-reader { color-scheme: dark; color: #f5f6fa; }
+.is-album-reader, .is-album-reader::backdrop { background: #191a1e; }
+.is-album-reader :is(.lightbox-topbar, .lightbox-bottombar) { background: #22242b; }
+.is-album-reader :is(.photo-indicator, .photo-meta, .message-detail) { color: #b7bfcd; }
+.is-album-reader .reading-track { color: #414652; }
+.is-album-reader .reading-track i { background: #b7df97; }
+.is-album-reader :is(.close-btn, .nav-btn, .retry-btn, .zoom-button):hover:enabled,
+.is-album-reader .download-action-btn:hover { background: #394353; }
+.is-album-reader :is(button, a, .image-wrapper):focus-visible { outline-color: #bde6a5; }
+.is-album-reader .loading-label { color: #d1d6e2; background: #22242bef; }
+.is-album-reader .photo-title { font-family: var(--editorial-display); }
+.is-album-reader .thumbnail-btn { border-radius: 4px; background: #2c303a; color: #b7bfcd; opacity: .7; }
+.is-album-reader .thumbnail-btn:is(:hover, [aria-current='true']) { opacity: 1; }
+.is-album-reader .thumbnail-btn[aria-current='true'] { border-color: #b7df97; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 @media (max-width: 480px) {
   .lightbox-stage { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) 44px; gap: 8px; }

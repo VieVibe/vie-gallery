@@ -196,11 +196,11 @@ test('the cover is visible while the first photo page and scene config are pendi
   }
 })
 
-test('a tall album cover keeps the first action in view on a short phone', async ({ page }) => {
+test('a tall cover and a long album title keep the first action in view on a short phone', async ({ page }) => {
   await mockGallery(page, { defaultView: true })
   await page.setViewportSize({ width: 320, height: 568 })
   await page.route('**/api/public/g/effects-fixture', route => route.fulfill({ json: {
-    slug: 'effects-fixture', title: '从清晨的林间薄雾走到海边等落日与晚潮', visibility: 'PUBLIC', accessState: 'READY', photoCount: 12,
+    slug: 'effects-fixture', title: '从清晨的林间薄雾走到海边等落日与晚潮再循着灯塔的微光慢慢走回那条旧路', visibility: 'PUBLIC', accessState: 'READY', photoCount: 12,
     cover: { url: '/fixtures/photo-0.svg', width: 500, height: 1000 }
   } }))
   await page.goto('/g/effects-fixture')

@@ -235,14 +235,14 @@ function statusLabel(status?: string) {
 }
 
 .photo-list-row:hover {
-  border-color: var(--mint-soft);
+  border-color: var(--brand-accent-border);
   box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06);
 }
 
 .photo-list-row.is-selected {
-  border-color: #79947c;
-  background: #edf3e9;
-  box-shadow: inset 3px 0 #45664a;
+  border-color: var(--brand-accent);
+  background: var(--brand-accent-subtle);
+  box-shadow: inset 3px 0 var(--brand-accent);
 }
 
 .photo-list-row.sortable-ghost {
@@ -394,21 +394,21 @@ function statusLabel(status?: string) {
 
 .row-status-ready {
   background: var(--mint-soft);
-  color: var(--brand-deep);
+  color: var(--status-success);
 }
 
 .row-status-processing {
-  background: rgba(245, 158, 11, 0.14);
-  color: #d97706;
+  background: var(--status-warning-surface);
+  color: var(--status-warning);
 }
 
 .row-status-failed {
-  background: rgba(239, 68, 68, 0.14);
-  color: #dc2626;
+  background: var(--status-error-surface);
+  color: var(--status-error);
 }
 
 .row-meta-tag.is-cover {
-  background: var(--mint-soft);
+  background: var(--brand-accent-subtle);
   color: var(--brand-deep);
   font-weight: 700;
 }

@@ -30,7 +30,7 @@
 .photo-search-field:focus-within {
   border-color: var(--border-focus);
   background: var(--bg-surface);
-  box-shadow: 0 0 0 2px var(--mint-soft-strong);
+  box-shadow: 0 0 0 2px var(--brand-accent-selected);
 }
 
 .photo-search-field svg { flex-shrink: 0; }
@@ -74,7 +74,7 @@
 .category-pill:hover { background: var(--bg-surface-subtle); }
 
 .category-pill[aria-pressed='true'] {
-  border-color: #acc0ae;
+  border-color: var(--brand-accent-border);
   background: var(--brand-accent-subtle);
   color: var(--brand-deep);
 }
@@ -158,7 +158,7 @@
 .batch-selected-badge { background: #ffffff20; }
 .floating-batch-bar .btn-ghost { color: inherit; }
 .floating-batch-bar .btn-ghost:hover { background: #ffffff20; }
-.floating-batch-bar button:focus-visible { outline-color: var(--brand-lime); }
+.floating-batch-bar button:focus-visible { outline-color: var(--focus-on-dark); }
 .photo-filter-toolbar button, .filter-summary button, .floating-batch-bar button { min-height: 44px; }
 .slide-up-enter-active, .slide-up-leave-active { transition: opacity 140ms ease, transform 140ms ease; }
 .slide-up-enter-from, .slide-up-leave-to { opacity: 0; transform: translate(-50%, 8px); }

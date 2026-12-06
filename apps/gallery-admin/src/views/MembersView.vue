@@ -195,39 +195,38 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="members-page">
-    <div class="members-scene" aria-hidden="true"></div>
-
-    <header class="members-nav">
-      <RouterLink to="/" class="brand">
+  <div class="members-page studio-layout">
+    <header class="members-nav studio-nav">
+      <RouterLink to="/" class="brand studio-brand">
         <BrandMark :size="28" />
         <span>阳光明媚</span>
       </RouterLink>
 
-      <nav class="top-tabs" aria-label="主导航">
-        <RouterLink to="/" class="top-tab">
+      <nav class="top-tabs studio-tabs" aria-label="主导航">
+        <RouterLink to="/" class="top-tab studio-tab">
           <Icon name="grid" :size="15" />
-          <span>我的空间</span>
+          <span>我的相册</span>
         </RouterLink>
-        <RouterLink to="/members" class="top-tab is-active" aria-current="page">
+        <RouterLink to="/members" class="top-tab studio-tab is-active" aria-current="page">
           <Icon name="users" :size="15" />
           <span>成员管理</span>
         </RouterLink>
       </nav>
 
-      <div class="user-chip" @keydown.esc.stop="closeMenuFromKeyboard">
+      <p class="studio-aside-note">把生活，慢慢收藏。<span>每一次翻看，都是好时光的重逢。</span></p>
+      <div class="user-chip studio-account" @keydown.esc.stop="closeMenuFromKeyboard">
         <button class="user-trigger" type="button" aria-label="账户菜单" :aria-expanded="userMenuOpen" @click.stop="userMenuOpen = !userMenuOpen" @keydown.esc="userMenuOpen = false">
         <span class="avatar">{{ userInitial }}</span>
         <span>{{ userDisplayName }}</span>
         <Icon name="chevron-down" :size="14" />
         </button>
-        <div v-if="userMenuOpen" class="user-menu" @click.stop>
+        <div v-if="userMenuOpen" class="user-menu studio-account-menu" @click.stop>
           <button type="button" @click="handleLogout">退出登录</button>
         </div>
       </div>
     </header>
 
-    <div class="members-body">
+    <div class="members-body studio-body">
       <section class="main-card">
         <div class="main-head">
           <div>

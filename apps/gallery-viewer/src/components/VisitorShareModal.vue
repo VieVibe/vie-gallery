@@ -6,6 +6,7 @@ import { galleryMediaUrl, type PublicGalleryResponse, type PublicPhoto } from '@
 
 const props = defineProps<{
   show: boolean
+  editorial?: boolean
   galleryTitle: string
   photoCount: number
   galleryCover?: PublicGalleryResponse['cover']
@@ -121,7 +122,7 @@ function keepFocusInDialog(event: KeyboardEvent) {
 
 <template>
   <Teleport to="body">
-    <dialog v-if="show" ref="dialog" class="share-sheet" :aria-labelledby="titleId" aria-modal="true" @keydown="keepFocusInDialog" @cancel.prevent="emit('close')" @click.self="emit('close')">
+    <dialog v-if="show" ref="dialog" class="share-sheet" :class="{ 'is-album-share': editorial }" :aria-labelledby="titleId" aria-modal="true" @keydown="keepFocusInDialog" @cancel.prevent="emit('close')" @click.self="emit('close')">
       <div class="share-content">
         <header class="sheet-header">
           <h2 :id="titleId">把影展分享给朋友</h2>
@@ -164,6 +165,19 @@ function keepFocusInDialog(event: KeyboardEvent) {
 .link-field { margin-top: 28px; }.link-field label { display: block; margin-bottom: 10px; font-size: 12px; font-weight: 500; }.link-field input { width: 100%; min-height: 46px; padding: 12px; border: 1px solid #bdc7b8; border-radius: 6px; color: #626c65; background: #f4f3ef; font-size: 13px; }
 .sheet-actions { display: flex; gap: 10px; margin-top: 16px; }.sheet-action { display: inline-flex; align-items: center; justify-content: center; gap: 9px; flex: 1; min-height: 46px; border-radius: 6px; font-size: 13px; font-weight: 500; }.copy { color: #fffefa; background: #26735d; }.copy:hover:not([aria-disabled='true']) { background: #1b5746; }.native { color: #26735d; background: #e8ede4; }.native:hover:not([aria-disabled='true']) { background: #dae4d6; }.sheet-action[aria-disabled='true'] { opacity: .6; cursor: wait; }
 .sheet-feedback { min-height: 38px; margin-top: 18px; color: #626c65; font-size: 12px; line-height: 1.7; }
+.is-album-share { border: 1px solid var(--editorial-line); color: var(--editorial-ink); background: #fff; box-shadow: 0 24px 80px #213b2838; }
+.is-album-share::backdrop { background: #213b2899; }
+.is-album-share .sheet-header h2 { font-family: var(--editorial-display); }
+.is-album-share .sheet-close { color: var(--editorial-muted); }
+.is-album-share .sheet-close:hover { color: var(--editorial-ink); background: var(--editorial-tint); }
+.is-album-share .sheet-gallery { padding: 10px; border: 1px solid var(--editorial-line); border-radius: 8px; background: var(--editorial-paper); color: var(--editorial-ink); }
+.is-album-share .share-cover { border-radius: 5px; background: var(--editorial-tint); }
+.is-album-share .sheet-gallery span, .is-album-share .sheet-feedback { color: var(--editorial-muted); }
+.is-album-share .link-field input { border-color: var(--editorial-control); color: var(--editorial-ink); background: var(--editorial-paper); }
+.is-album-share .copy { background: var(--editorial-accent); }
+.is-album-share .copy:hover:not([aria-disabled='true']) { background: var(--editorial-accent-hover); }
+.is-album-share :is(.native, .app-guide) { color: var(--editorial-accent-hover); background: var(--editorial-tint); }
+.is-album-share .native:hover:not([aria-disabled='true']) { background: var(--editorial-selected); }
 @media (max-width: 600px) { .share-sheet { inset: auto 0 0; width: 100%; max-height: calc(100dvh - 40px); margin: 0; border-radius: 16px 16px 0 0; }.share-content { padding: 24px 24px max(24px, env(safe-area-inset-bottom)); }.sheet-header h2 { font-size: 23px; } }
 @media (prefers-reduced-motion: no-preference) {
   .share-sheet[open] { animation: share-arrive .2s cubic-bezier(.2,.75,.2,1); }

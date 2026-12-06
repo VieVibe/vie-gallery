@@ -81,7 +81,7 @@ watch(() => currentUser.value?.user?.id, () => {
 .workspace-picker > svg { flex: none; }
 select { min-width: 0; max-width: 100%; min-height: 44px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; font: inherit; font-size: 13px; text-overflow: ellipsis; cursor: pointer; }
 button { display: grid; place-items: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%; color: var(--text-secondary); }
-button:hover:enabled { color: var(--brand-deep); background: var(--mint-soft); }
+button:hover:enabled { color: var(--brand-deep); background: var(--brand-accent-subtle); }
 p { margin-top: 8px; color: var(--text-secondary); font-size: 12px; line-height: 1.7; }
 p[role="alert"] { color: var(--status-error, #943d2c); }
 </style>

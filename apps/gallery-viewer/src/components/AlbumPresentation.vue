@@ -156,21 +156,21 @@ watch(() => props.loadingMore, async (loading, wasLoading) => {
 
 <style scoped>
 .album-main {
-  --album-stage: #edf6f4;
-  --album-rule: #dae8e6;
-  --album-ink: #263639;
-  width: min(100%, 1520px);
+  width: min(100%, var(--editorial-width));
   margin-inline: auto;
-  padding: clamp(14px, 2.1vw, 32px) clamp(16px, 3.4vw, 56px) 24px;
+  padding: clamp(14px, 2.4vw, 36px) var(--editorial-gutter) 24px;
 }
 .album-opening {
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-template-areas: 'cover' 'intro';
   align-items: center;
-  gap: clamp(18px, 3.2vw, 48px);
-  padding-bottom: clamp(22px, 4vw, 60px);
-  border-bottom: 1px solid var(--album-rule);
+  gap: clamp(18px, 3vw, 44px);
+  padding-bottom: clamp(22px, 3.4vw, 52px);
+  border-bottom: 0;
 }
+.album-opening::before { content: ''; position: absolute; z-index: -1; inset: calc(-1 * clamp(14px, 2.4vw, 36px)) calc(-1 * var(--editorial-gutter)) 0; background: var(--editorial-welcome); }
 .album-cover {
   --print-height: clamp(168px, 36svh, 380px);
   grid-area: cover;
@@ -178,34 +178,34 @@ watch(() => props.loadingMore, async (loading, wasLoading) => {
   display: grid;
   place-items: center;
   padding: 10px;
-  border-radius: clamp(12px, 1.6vw, 22px);
-  background: var(--album-stage);
+  border-radius: 3px;
+  background: #fff;
+  box-shadow: 0 12px 30px -12px #25463226;
 }
 .album-print {
   position: relative;
   width: min(100%, calc(var(--print-height) * var(--cover-ratio)));
   aspect-ratio: var(--cover-ratio);
   overflow: hidden;
-  border-radius: 5px;
-  background: #e5efed;
-  box-shadow: 0 12px 22px -15px #1a38327a;
+  border-radius: 3px;
+  background: var(--editorial-tint);
+  box-shadow: 0 0 0 1px #243c291a;
 }
 .album-intro {
   grid-area: intro;
   display: grid;
-  gap: clamp(16px, 2vw, 30px);
+  gap: clamp(16px, 2vw, 28px);
   min-width: 0;
 }
 .album-intro h1 {
-  color: var(--album-ink);
-  font: 710 clamp(2rem, 3.6vw, 3.65rem)/1.14 var(--font-sans);
-  letter-spacing: -.035em;
+  color: var(--editorial-ink);
+  font: 400 clamp(2rem, 3.8vw, 3.6rem)/1.2 var(--editorial-display);
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-.album-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; color: #4d645e; font-size: .875rem; }
+.album-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 12px; color: var(--editorial-muted); font-size: .875rem; }
 .album-count { font-variant-numeric: tabular-nums; }
-.album-progress { color: #365946; }
+.album-progress { color: var(--editorial-accent); }
 .album-progress:empty { display: none; }
 .album-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .album-start, .album-index-link, .album-more, .album-footer button {
@@ -215,30 +215,30 @@ watch(() => props.loadingMore, async (loading, wasLoading) => {
   gap: 10px;
   min-height: 44px;
   font-size: .875rem;
-  font-weight: 550;
+  font-weight: 600;
 }
-.album-start { padding: 0 18px; border-radius: 10px; color: #163f36; background: #bcebd9; }
+.album-start { padding: 0 18px; border-radius: 8px; color: #fff; background: var(--editorial-accent); }
 .album-start:disabled { opacity: .58; }
-.album-start:hover:enabled { background: #a7e2cc; }
-.album-index-link { padding: 0 13px; border: 1px solid #d2e2df; border-radius: 10px; color: #294d41; background: #fff; }
-.album-index-link:hover, .album-more:hover:not(:disabled), .album-footer button:hover { background: var(--album-stage); }
-.album-photos { margin-top: clamp(26px, 3.6vw, 54px); }
+.album-start:hover:enabled { background: var(--editorial-accent-hover); }
+.album-index-link { padding: 0 13px; border: 1px solid var(--editorial-line); border-radius: 8px; color: var(--editorial-accent); background: #fff; }
+.album-index-link:hover, .album-more:hover:not(:disabled), .album-footer button:hover { background: var(--editorial-tint); }
+.album-photos { margin-top: clamp(22px, 3vw, 46px); }
 .album-photos-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 16px;
-  margin-bottom: clamp(20px, 2.8vw, 42px);
+  margin-bottom: clamp(18px, 2.1vw, 32px);
 }
-.album-photos-heading h2 { color: var(--album-ink); font: 680 clamp(1.4rem, 2.4vw, 2.2rem)/1.3 var(--font-sans); }
+.album-photos-heading h2 { color: var(--editorial-ink); font: 500 clamp(1.25rem, 1.8vw, 1.6rem)/1.4 var(--font-sans); }
 .album-layout {
   position: relative;
   isolation: isolate;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  border-radius: 10px;
-  background: #e9f4f1;
+  border-radius: 8px;
+  background: var(--editorial-tint);
 }
 .album-layout::before {
   content: '';
@@ -246,9 +246,9 @@ watch(() => props.loadingMore, async (loading, wasLoading) => {
   z-index: -1;
   inset: 3px auto 3px 3px;
   width: calc(50% - 3px);
-  background: #fff;
-  border: 1px solid #c4d7cd;
-  border-radius: 7px;
+  background: var(--editorial-selected);
+  border: 1px solid #a9c8b2;
+  border-radius: 6px;
   transition: transform .24s var(--ease-smooth);
 }
 .album-layout.compact::before { transform: translateX(100%); }
@@ -259,13 +259,13 @@ watch(() => props.loadingMore, async (loading, wasLoading) => {
   gap: 6px;
   min-height: 44px;
   padding: 0 12px;
-  color: #4a5e4d;
+  color: var(--editorial-muted);
   font-size: .8125rem;
   border-radius: 7px;
 }
-.album-layout button[aria-pressed='true'] { color: #193c29; font-weight: 650; }
+.album-layout button[aria-pressed='true'] { color: var(--editorial-accent-hover); font-weight: 650; }
 .album-error { margin-top: 24px; color: #943d2c; text-align: center; }
-.album-more { display: flex; width: fit-content; margin: 32px auto 0; padding: 0 20px; border: 1px solid #a9c0b4; border-radius: 100px; color: #284c38; }
+.album-more { display: flex; width: fit-content; margin: 32px auto 0; padding: 0 20px; border: 1px solid var(--editorial-line); border-radius: 8px; color: var(--editorial-ink); background: #fff; }
 .album-more:disabled { opacity: .65; cursor: wait; }
 .album-footer {
   display: flex;
@@ -274,12 +274,12 @@ watch(() => props.loadingMore, async (loading, wasLoading) => {
   gap: 16px;
   margin-top: clamp(40px, 6vw, 88px);
   padding-top: 12px;
-  border-top: 1px solid var(--album-rule);
-  color: #536558;
+  border-top: 1px solid var(--editorial-line);
+  color: var(--editorial-muted);
   font-size: .8125rem;
   font-variant-numeric: tabular-nums;
 }
-.album-footer button { padding-inline: 10px; border-radius: 8px; color: #314b39; }
+.album-footer button { padding-inline: 10px; border-radius: 8px; color: var(--editorial-accent); }
 .album-footer button svg { transform: rotate(90deg); }
 @media (min-width: 860px) {
   .album-opening { grid-template: 'intro cover' / minmax(0, 1fr) minmax(0, 2.45fr); }
@@ -295,6 +295,9 @@ watch(() => props.loadingMore, async (loading, wasLoading) => {
   .album-intro h1 { font-size: clamp(1.65rem, 3vw, 2.5rem); }
 }
 @media (max-width: 680px) { .album-layout button { padding: 0 9px; } }
+@media (max-width: 420px) and (max-height: 640px) {
+  .album-intro h1 { font-size: clamp(1.75rem, 9.5vw, 2rem); }
+}
 @media (prefers-reduced-motion: reduce) {
   .album-layout::before { transition: none; }
 }

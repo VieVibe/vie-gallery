@@ -2,7 +2,7 @@
 .btn.solid { background: var(--brand-accent); color: var(--text-inverse); }
 .btn.solid:hover:not(:disabled) { background: var(--brand-deep); }
 .btn.ghost, .btn.outline { background: var(--bg-surface); border: 1px solid var(--border-strong); color: var(--text-primary); }
-.btn.ghost:hover:not(:disabled), .btn.outline:hover:not(:disabled) { background: var(--mint-soft); border-color: #a5b6a9; }
+.btn.ghost:hover:not(:disabled), .btn.outline:hover:not(:disabled) { background: var(--brand-accent-subtle); border-color: var(--brand-accent-border); }
 .btn-danger { background: var(--status-error); color: var(--text-inverse); }
 .btn-danger:hover:not(:disabled) { background: #883126; }
 .btn-icon { display: inline-grid; place-items: center; min-width: 40px; min-height: 40px; padding: 0; border-radius: 8px; }

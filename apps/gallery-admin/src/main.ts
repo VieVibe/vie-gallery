@@ -4,6 +4,7 @@ import App from './App.vue'
 import { useAuth } from './composables/useAuth'
 import { spaceRequest, type PrivateSpaceAccess } from './lib/privateSpace'
 import './styles.css'
+import './styles/studio-navigation.css'
 import './styles/animations.css'
 import './styles/buttons.css'
 

@@ -147,7 +147,7 @@ function handleSelectClick(event: Event) {
 
 .photo-card.is-selected {
   border-color: var(--brand-accent);
-  box-shadow: 0 0 0 1px var(--brand-accent), 0 8px 20px var(--mint-soft);
+  box-shadow: 0 0 0 1px var(--brand-accent), 0 8px 20px var(--brand-accent-subtle);
 }
 
 .photo-img-box {
@@ -216,26 +216,23 @@ function handleSelectClick(event: Event) {
   border-radius: 9999px;
   font-size: 10.5px;
   font-weight: 700;
-  color: var(--bg-surface);
-}
-
-.badge-status.is-ready {
-  background: var(--mint-soft);
 }
 
 .badge-status.is-processing {
-  background: rgba(245, 158, 11, 0.9);
+  color: var(--status-warning);
+  background: var(--status-warning-surface);
 }
 
 .badge-status.is-failed {
-  background: rgba(239, 68, 68, 0.9);
+  color: var(--status-error);
+  background: var(--status-error-surface);
 }
 
 .dot-pulse {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--bg-surface);
+  background: currentColor;
   animation: pulse 1.5s infinite ease-in-out;
 }
 
@@ -312,7 +309,7 @@ function handleSelectClick(event: Event) {
 }
 
 .card-menu button:hover {
-  background: var(--mint-soft);
+  background: var(--brand-accent-subtle);
 }
 
 .card-menu .danger {

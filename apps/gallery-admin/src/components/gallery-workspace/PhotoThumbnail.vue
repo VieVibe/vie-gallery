@@ -26,7 +26,7 @@ const label = computed(() => {
 
 <style scoped>
 .thumbnail, .thumbnail img, .unavailable { display: block; width: 100%; height: 100%; }
-.thumbnail { background: #e8ece2; }
+.thumbnail { background: var(--bg-surface-subtle); }
 .thumbnail img { object-fit: cover; }
 .unavailable {
   display: flex;
@@ -34,7 +34,7 @@ const label = computed(() => {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  color: #596a59;
+  color: var(--text-secondary);
   font-size: .75rem;
 }
 </style>

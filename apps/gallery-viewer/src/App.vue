@@ -718,6 +718,7 @@ function resetView() {
       <VisitorShareModal
         v-if="showShareSheet"
         :show="showShareSheet"
+        :editorial="viewMode === '2d'"
         :gallery-title="viewer.gallery.value?.title || ''"
         :photo-count="albumTotal"
         :gallery-cover="viewer.gallery.value?.cover"
@@ -741,7 +742,8 @@ function resetView() {
       :loading-more="viewer.loadingMore.value"
       :pagination-error="viewer.error.value"
       :allow-download="viewer.allowDownload.value"
-      :light-scene="viewMode === '2d' || !!collectionPreset"
+      :light-scene="viewMode === '3d' && !!collectionPreset"
+      :editorial="viewMode === '2d'"
       :embedded="isEmbedPreview()"
       @close="closeLightbox"
       @select="selectLightboxPhoto"

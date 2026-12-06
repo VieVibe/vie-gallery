@@ -64,6 +64,9 @@ const viewMode = ref<'grid' | 'list'>('grid')
 const menuId = ref<string | null>(null)
 const userMenuOpen = ref(false)
 const failedCoverUrls = ref(new Set<string>())
+const welcomeCovers = computed(() => galleries.value
+  .filter(gallery => gallery.coverThumbnailUrl && !failedCoverUrls.value.has(gallery.coverThumbnailUrl))
+  .slice(0, 3))
 
 // Keep the library's controls with this browser history entry when an album is opened.
 onBeforeRouteLeave(() => {
@@ -492,7 +495,7 @@ async function handleDeleteGallery() {
 </script>
 
 <template>
-  <main v-if="!currentUser" class="auth-immersive">
+  <div v-if="!currentUser" class="auth-immersive">
     <EffectShowcase />
     <section class="auth-card" aria-labelledby="creator-access">
       <div class="auth-header">
@@ -538,41 +541,54 @@ async function handleDeleteGallery() {
         </button>
       </form>
     </section>
-  </main>
+  </div>
 
   <!-- 我的空间 -->
-  <div v-else class="space-page">
+  <div v-else class="space-page studio-layout">
 
-    <header class="space-nav">
-      <RouterLink to="/" class="space-brand">
+    <header class="space-nav studio-nav">
+      <RouterLink to="/" class="space-brand studio-brand">
         <BrandMark :size="28" />
         <span class="space-brand-name">阳光明媚</span>
       </RouterLink>
 
-      <nav class="space-tabs" aria-label="主导航">
-        <RouterLink to="/" class="space-tab is-active">
+      <nav class="space-tabs studio-tabs" aria-label="主导航">
+        <RouterLink to="/" class="space-tab studio-tab is-active" aria-current="page">
           <Icon name="home" :size="16" />
           <span>我的相册</span>
         </RouterLink>
-        <RouterLink v-if="isOwner" to="/members" class="space-tab">
+        <RouterLink v-if="isOwner" to="/members" class="space-tab studio-tab">
           <Icon name="users" :size="16" />
           <span>成员管理</span>
         </RouterLink>
       </nav>
 
-      <div class="space-user" @keydown.esc.stop="closeMenuFromKeyboard" @keydown="navigateMenu" @focusout="closeMenuOnBlur">
+      <p class="studio-aside-note">把生活，慢慢收藏。<span>每一次翻看，都是好时光的重逢。</span></p>
+      <div class="space-user studio-account" @keydown.esc.stop="closeMenuFromKeyboard" @keydown="navigateMenu" @focusout="closeMenuOnBlur">
         <button class="space-user-trigger" type="button" :aria-expanded="userMenuOpen" aria-label="账户菜单" @click.stop="userMenuOpen = !userMenuOpen" @keydown.esc="userMenuOpen = false">
         <div class="space-avatar">{{ userInitial }}</div>
         <span class="space-user-name">{{ userDisplayName }}</span>
         <Icon name="chevron-down" :size="14" />
         </button>
-        <div v-if="userMenuOpen" class="space-user-menu" @click.stop>
+        <div v-if="userMenuOpen" class="space-user-menu studio-account-menu" @click.stop>
           <button type="button" @click="handleLogout">退出登录</button>
         </div>
       </div>
     </header>
 
-    <section class="space-body" aria-labelledby="album-library-title">
+    <section class="space-body studio-body" aria-labelledby="album-library-title">
+      <div class="library-welcome" :class="{ 'has-covers': welcomeCovers.length }">
+        <div class="welcome-copy">
+          <p>今天，也有值得记录的瞬间</p>
+          <h2>把日子，<br />过成一册。</h2>
+          <span>收藏山海，也收藏平凡生活里的好天气。</span>
+        </div>
+        <div v-if="welcomeCovers.length" class="welcome-collage" :data-count="welcomeCovers.length" aria-hidden="true">
+          <div v-for="gallery in welcomeCovers" :key="gallery.id" class="welcome-print">
+            <img :src="galleryMediaUrl(gallery.coverThumbnailUrl!)" alt="" @error="failedCoverUrls.add(gallery.coverThumbnailUrl!)" />
+          </div>
+        </div>
+      </div>
       <div class="space-heading">
         <div class="library-title">
           <h1 id="album-library-title">我的相册</h1>
@@ -633,11 +649,11 @@ async function handleDeleteGallery() {
             </div>
           </div>
           <div class="card-copy">
+            <h2><RouterLink class="album-card-link" :to="{ name: 'gallery-workspace', params: { id: gallery.id } }">{{ gallery.name }}</RouterLink></h2>
             <div class="card-states">
               <span class="status-meta" :data-status="gallery.status"><i aria-hidden="true"></i>{{ statusLabel(gallery) }}</span>
               <span class="card-access"><Icon :name="gallery.visibility === 'PUBLIC' ? 'globe' : gallery.visibility === 'PASSWORD' ? 'lock' : 'link'" :size="13" />{{ visibilityLabel(gallery) }}</span>
             </div>
-            <h2><RouterLink class="album-card-link" :to="{ name: 'gallery-workspace', params: { id: gallery.id } }">{{ gallery.name }}</RouterLink></h2>
             <div class="card-metadata">
               <span>{{ gallery.photoCount ?? 0 }} 张照片</span>
               <span v-if="gallery.updatedAt || gallery.createdAt">更新于 {{ formatTime(gallery.updatedAt || gallery.createdAt) }}</span>
