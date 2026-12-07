@@ -19,6 +19,9 @@ export interface SceneContext {
   scene: Three.Scene
   camera: Three.PerspectiveCamera
   textures: Three.Texture[]
+  portalChapter?: number
+  hasNextPortalGroup?(): boolean
+  crossPortalGroup?(): void
   makePhotos(count: number, width: number, height: number): PhotoInstances
   report(text: string): void
   onIndex?(index: number): void
@@ -30,6 +33,7 @@ export interface MemoryScene {
   action(name: string): void
   refreshTextures(): void
   setIndex?(index: number): void
+  getChapter?(): number
   dispose(): void
 }
 

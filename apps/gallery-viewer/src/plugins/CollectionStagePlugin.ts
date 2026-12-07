@@ -6,6 +6,7 @@ import { createMemoryLife } from '../scenes/MemoryLife'
 import { createMomentPortal } from '../scenes/MomentPortal'
 import { createPhotoSymphony } from '../scenes/PhotoSymphony'
 import { emptySceneInput, WORLD_GROUP_SIZE, type MemoryScene } from '../scenes/types'
+import { CHAPTER_COUNT } from '../scenes/chapterTiming'
 
 export interface MemoryWorldState {
   index: number; groupStart: number; groupCount: number; playing: boolean; sound: boolean; status: string
@@ -33,10 +34,10 @@ export class CollectionStagePlugin implements ViewerPlugin {
   private pointer: number | null = null
   private pendingStart: number | null = null
   private awaitingPhotos = false
+  private awaitingPortal = false
   private sound = false
   private audio: AudioContext | null = null
   private lastNote = 0
-  private resetting = false
 
   install(context: ViewerContext) {
     this.context = context
@@ -77,24 +78,36 @@ export class CollectionStagePlugin implements ViewerPlugin {
   }
   private photosChanged = () => {
     const nextStart = this.groupStart + this.group.length
-    if (this.awaitingPhotos && this.context.photos.length > nextStart) this.rebuild(nextStart)
+    if (this.awaitingPhotos && this.context.photos.length > nextStart) this.rebuild(nextStart, this.awaitingPortal)
     else if ((!this.group.length && this.context.photos.length) || this.group.some((photo, i) => this.context.photos[this.groupStart + i] !== photo)) this.rebuild(this.groupStart)
     // A lightbox may append a page in the background. Keep this artwork intact,
     // and prevent the newly created source meshes from rendering over it.
     this.markUsage()
-    this.awaitingPhotos = false
   }
-  private loadFinished = () => { this.awaitingPhotos = false; this.emitState() }
+  private loadFinished = () => {
+    if (this.awaitingPortal) this.status = '下一组照片加载失败。再次穿越可重试。'
+    this.awaitingPhotos = this.awaitingPortal = false
+    this.emitState()
+  }
+  private hasNextPortalGroup = () => this.group.length > 0 &&
+    (this.groupStart > 0 || this.groupStart + this.group.length < this.context.photos.length || Boolean(this.canvas.dataset.hasMore))
   private markUsage() {
     this.context.photos.forEach(photo => { photo.visible = false; delete photo.userData.worldUsage; photo.userData.prefetchTexture = false })
     this.group.forEach((photo, i) => {
       if (this.preset !== 'moment-portal') photo.userData.worldUsage = 'fragment'
-      else if (i === this.index - this.groupStart || i === (this.index - this.groupStart + 1) % this.group.length) photo.userData.worldUsage = 'full'
+      else {
+        const local = this.index - this.groupStart
+        const next = local + 1 < this.group.length || !this.hasNextPortalGroup() ? (local + 1) % this.group.length : local
+        if (i === local || i === next) photo.userData.worldUsage = 'full'
+      }
     })
   }
-  private rebuild(start: number) {
+  private rebuild(start: number, advancePortal = false) {
     this.pointerCancel()
-    this.awaitingPhotos = false; this.pendingStart = null
+    this.awaitingPhotos = this.awaitingPortal = false; this.pendingStart = null
+    const portalChapter = this.preset === 'moment-portal'
+      ? ((this.artwork?.getChapter?.() ?? 0) + (advancePortal ? 1 : 0)) % CHAPTER_COUNT
+      : undefined
     this.artwork?.dispose()
     this.groupStart = Math.max(0, Math.min(start, Math.max(0, this.context.photos.length - 1)))
     this.group = this.context.photos.slice(this.groupStart, this.groupStart + WORLD_GROUP_SIZE)
@@ -105,14 +118,12 @@ export class CollectionStagePlugin implements ViewerPlugin {
     const camera = this.context.camera as THREE.PerspectiveCamera
     camera.fov = 45; camera.near = .08; camera.far = 160
     this.context.scene.fog = null
-    this.artwork = factories[this.preset]({ THREE, scene: this.context.scene, camera, textures: this.textures,
+    this.artwork = factories[this.preset]({ THREE, scene: this.context.scene, camera, textures: this.textures, portalChapter,
+      hasNextPortalGroup: this.hasNextPortalGroup,
+      crossPortalGroup: () => { this.pendingStart = this.groupStart + this.group.length },
       makePhotos: makePhotoInstances(this.textures), report: this.report, onIndex: local => {
-        const previous = this.index
         this.index = this.groupStart + local
         this.markUsage(); this.emitState()
-        if (!this.resetting && local === 0 && this.group.length > 0 && previous === this.groupStart + this.group.length - 1) {
-          this.pendingStart = this.groupStart + this.group.length
-        }
       } })
     this.onResize(this.canvas.clientWidth || 1024, this.canvas.clientHeight || 700)
     this.input = emptySceneInput(); this.input.reducedMotion = this.context.reducedMotion()
@@ -127,25 +138,29 @@ export class CollectionStagePlugin implements ViewerPlugin {
     })
     if (changed) this.artwork?.refreshTextures()
   }
-  private nextGroup(start: number) {
-    if (start < this.context.photos.length) { this.rebuild(Math.max(0, start)); return }
+  private nextGroup(start: number, throughPortal = false) {
+    if (start < this.context.photos.length) { this.rebuild(Math.max(0, start), throughPortal); return }
     if (this.canvas.dataset.hasMore && !this.awaitingPhotos) {
-      this.awaitingPhotos = true; this.context.emit('stage:load-more')
-    } else if (!this.canvas.dataset.hasMore) this.rebuild(0)
+      this.awaitingPhotos = true
+      this.awaitingPortal = throughPortal
+      if (throughPortal) this.report('正在载入下一组照片。')
+      this.context.emit('stage:load-more')
+    } else if (!this.canvas.dataset.hasMore) this.rebuild(0, throughPortal)
   }
   private action = (name: string) => {
     if (this.suspended) return
     if (name === 'reset') { this.reset(); return }
     if (name === 'next-group') { this.nextGroup(this.groupStart + this.group.length); return }
     if (name === 'previous-group') { this.nextGroup(Math.max(0, this.groupStart - WORLD_GROUP_SIZE)); return }
+    if (this.awaitingPortal && name !== 'pause') return
     if (name === 'pause') this.playing = !this.playing && !this.context.reducedMotion()
     else { this.playing = !this.context.reducedMotion(); this.artwork?.action(name); this.note() }
     this.context.emit('stage:interaction'); this.emitState()
   }
   private reset = () => {
-    this.awaitingPhotos = false; this.pendingStart = null
-    this.pointerCancel(); this.playing = false; this.time = 0; this.resetting = true
-    this.artwork?.action('reset'); this.resetting = false
+    this.awaitingPhotos = this.awaitingPortal = false; this.pendingStart = null
+    this.pointerCancel(); this.playing = false; this.time = 0
+    this.artwork?.action('reset')
     this.input = emptySceneInput(); this.input.reducedMotion = this.context.reducedMotion()
     this.artwork?.update(0, 0, this.input); this.emitState()
   }
@@ -153,7 +168,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
   private select = (index: number) => {
     if (!Number.isFinite(index) || !this.context.photos.length) return
     if (index >= this.context.photos.length && this.canvas.dataset.hasMore) { this.nextGroup(index); return }
-    this.awaitingPhotos = false; this.pendingStart = null
+    this.awaitingPhotos = this.awaitingPortal = false; this.pendingStart = null
     const target = (index + this.context.photos.length) % this.context.photos.length
     if (target < this.groupStart || target >= this.groupStart + this.group.length) this.rebuild(Math.floor(target / WORLD_GROUP_SIZE) * WORLD_GROUP_SIZE)
     this.index = target; this.artwork?.setIndex?.(target - this.groupStart); this.markUsage(); this.emitState()
@@ -172,7 +187,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
     this.input.x = x; this.input.y = y; this.input.active = true
   }
   private pointerDown = (event: PointerEvent) => {
-    if (this.suspended || this.pointer !== null || event.button !== 0) return
+    if (this.suspended || this.awaitingPortal || this.pointer !== null || event.button !== 0) return
     this.pointer = event.pointerId; this.position(event)
     this.input.down = this.input.pressed = true; this.playing = !this.context.reducedMotion()
     this.canvas.setPointerCapture(event.pointerId); this.canvas.focus({ preventScroll: true })
@@ -189,7 +204,8 @@ export class CollectionStagePlugin implements ViewerPlugin {
     const id = this.pointer; this.pointer = null
     if (this.canvas.hasPointerCapture(id)) this.canvas.releasePointerCapture(id)
   }
-  private pointerCancel = () => {
+  private pointerCancel = (event?: PointerEvent) => {
+    if (event && event.pointerId !== this.pointer) return
     const id = this.pointer; this.pointer = null
     this.input.down = false; this.input.pressed = false; this.input.released = false
     if (id !== null && this.canvas.hasPointerCapture(id)) this.canvas.releasePointerCapture(id)
@@ -227,7 +243,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
     const dt = this.playing && !this.input.reducedMotion ? Math.min(delta, .05) : 0
     this.time += dt; this.artwork?.update(this.time, dt, this.input)
     this.input.pressed = this.input.released = false; this.input.dx = this.input.dy = this.input.speed = 0
-    if (this.pendingStart !== null) { const start = this.pendingStart; this.pendingStart = null; this.nextGroup(start) }
+    if (this.pendingStart !== null) { const start = this.pendingStart; this.pendingStart = null; this.nextGroup(start, true) }
   }
   onResize(width: number, height: number) { this.artwork?.resize(width, height) }
   uninstall() {

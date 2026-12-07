@@ -1,7 +1,17 @@
 import type * as Three from 'three'
 import type { SceneContext, SceneInput, MemoryScene } from './types'
+import { smoothStep } from './chapterTiming'
 
-export function createMomentPortal({ THREE, scene, camera, textures, report, onIndex }: SceneContext): MemoryScene {
+const corridors = [
+  { name: '裂隙开启', lobes: 5, relief: .10, twist: .75, swell: .23, x: .43, y: .23, wave: 1.35, tint: '#dcebe5' },
+  { name: '折纸长廊', lobes: 4, relief: -.20, twist: -.38, swell: .12, x: -.65, y: .52, wave: 1.7, tint: '#ffe7b9' },
+  { name: '螺旋回廊', lobes: 3, relief: .24, twist: 4.3, swell: .33, x: .94, y: .50, wave: 2.5, tint: '#c9dbff' },
+  { name: '花瓣拱门', lobes: 7, relief: .26, twist: -.95, swell: .29, x: .20, y: -.45, wave: 1.45, tint: '#ffceed' },
+  { name: '波浪通道', lobes: 2, relief: .27, twist: 1.68, swell: .22, x: 1.1, y: .69, wave: 3.1, tint: '#bbf6eb' },
+  { name: '光井抵达', lobes: 10, relief: .13, twist: -.23, swell: -.22, x: .13, y: .16, wave: 1.0, tint: '#fff0c8' }
+];
+
+export function createMomentPortal({ THREE, scene, camera, textures, report, onIndex, portalChapter = 0, hasNextPortalGroup, crossPortalGroup }: SceneContext): MemoryScene {
   const root = new THREE.Group();
   root.name = 'moment-portal';
   scene.add(root);
@@ -17,6 +27,8 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
   const baseZ = 8.4;
   const photoNames = textures.map((_, index) => `第 ${index + 1} 幅影像`);
   let world = 0;
+  let chapter = portalChapter;
+  let corridor = corridors[chapter];
   let progress = 0;
   let automatic = false;
   let reduced = false;
@@ -26,8 +38,10 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
   let pointerY = 0;
   let phase = 0;
   let lastStep = -1;
+  let waitForRelease = false;
   const aim = new THREE.Vector3();
   const point = new THREE.Vector3();
+  const vertices = new Float32Array(slices * (bands + 1) * 2 * 3);
   const positions = new Float32Array(slices * bands * 18);
   const uvs = new Float32Array(slices * bands * 12);
   const colors = new Float32Array(slices * bands * 18);
@@ -85,22 +99,24 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
   }
 
   function centerX(s: number) {
-    return Math.sin(s * Math.PI * 1.35) * 0.43;
+    return Math.sin(s * Math.PI * corridor.wave) * corridor.x;
   }
 
   function centerY(s: number) {
-    return Math.sin(s * Math.PI * 1.8) * 0.23;
+    return Math.sin(s * Math.PI * (corridor.wave + .45)) * corridor.y;
   }
 
   // Every strip belongs to one photograph; its center is pulled into space.
-  function vertex(slice: number, band: number, side: number, out: Three.Vector3) {
+  function buildVertex(slice: number, band: number, side: number, out: Three.Vector3) {
     const a0 = (slice + side) / slices * Math.PI * 2;
     const s = Math.max(0, (band - 1) / (bands - 1));
     const opening = 1 - arrival * 0.88;
     const curl = progress * 0.6;
-    const twist = s * (0.75 + world * 0.07) + Math.sin(s * 7.2 + phase * 0.24) * 0.045;
+    const unfolding = smoothStep(progress);
+    const twist = s * corridor.twist * (1 + unfolding * .36) + Math.sin(s * 7.2 + phase * .65) * .045;
     const angle = a0 + (band > 1 ? twist : 0);
-    const jagged = 1 + Math.sin(a0 * 5 + world) * 0.075 + Math.cos(a0 * 9) * 0.035;
+    const flutes = Math.cos(a0 * corridor.lobes);
+    const jagged = 1 + flutes * corridor.relief * (1 + unfolding * .22) + Math.cos(a0 * 9) * .025;
     const breathing = 1 + Math.sin(phase * 0.65 + a0 * 3) * 0.016;
     if (band === 0) {
       const outerX = Math.max(10, aspect * 7.4);
@@ -109,14 +125,19 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
       out.set(Math.cos(a0) * reach, Math.sin(a0) * reach, 0.15 + curl * Math.sin(a0 * 3));
       return out;
     }
-    const taper = 1 + Math.sin(s * Math.PI) * 0.23;
-    const flare = 1 + curl * (1 - s) * 1.35;
+    const taper = 1 + Math.sin(s * Math.PI) * corridor.swell + Math.sin(s * Math.PI * 4) * corridor.relief * .32;
+    const flare = 1 + curl * (1 - s) * 1.35 + smoothStep((progress - .78) / .22) * s * 1.9;
     const rx = radiusX() * taper * jagged * opening * flare * breathing;
     const ry = 2.41 * taper * jagged * opening * flare * breathing;
     const split = band > 1 ? (side ? -1 : 1) * (0.006 + curl * 0.012) : 0;
-    const z = -s * depth - (band === 1 ? 0.7 : 0) + Math.sin(a0 * 4 + s * 9) * s * 0.3;
+    const z = -s * depth - (band === 1 ? 0.7 : 0) + flutes * Math.sin(s * 9) * s * corridor.relief * 2.7;
     out.set(centerX(s) + Math.cos(angle + split) * rx, centerY(s) + Math.sin(angle + split) * ry, z);
     return out;
+  }
+
+  const vertexOffset = (slice: number, band: number, side: number) => ((slice * (bands + 1) + band) * 2 + side) * 3;
+  function vertex(slice: number, band: number, side: number, out: Three.Vector3) {
+    return out.fromArray(vertices, vertexOffset(slice, band, side));
   }
 
   function imageUv(x: number, y: number, band: number, slice: number, side: number, output: Float32Array, offset: number) {
@@ -138,6 +159,11 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
   }
 
   function rebuild() {
+    for (let slice = 0; slice < slices; slice++) {
+      for (let band = 0; band <= bands; band++) {
+        for (let side = 0; side < 2; side++) buildVertex(slice, band, side, point).toArray(vertices, vertexOffset(slice, band, side));
+      }
+    }
     let p = 0;
     let uv = 0;
     for (let slice = 0; slice < slices; slice++) {
@@ -152,11 +178,11 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
           positions[p + 2] = point.z;
           imageUv(point.x, point.y, b, slice, side, uvs, uv);
           const s = Math.max(0, (b - 1) / (bands - 1));
-          const foldShadow = 0.69 + 0.22 * Math.cos(slice * 0.69 + s * 6.5);
-          const shade = b === 0 ? 0.88 : (b === 1 ? 0.91 : foldShadow);
-          colors[p] = shade * 0.94;
+          const foldShadow = .69 + .18 * Math.cos(slice / slices * Math.PI * 2 * corridor.lobes + s * 6.5 - progress * 5);
+          const shade = b <= 1 ? THREE.MathUtils.lerp(b === 0 ? .88 : .91, 1, arrival) : foldShadow;
+          colors[p] = shade * THREE.MathUtils.lerp(.94, 1, arrival);
           colors[p + 1] = shade;
-          colors[p + 2] = shade * 0.98;
+          colors[p + 2] = shade * THREE.MathUtils.lerp(.98, 1, arrival);
           p += 3;
           uv += 2;
         }
@@ -190,7 +216,7 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
 
     for (let i = 0; i < fragments; i++) {
       const s = (i + 0.8) / fragments;
-      const angle = i * 2.39996 + s * 0.8 + Math.sin(phase * 0.18 + i) * 0.045;
+      const angle = i * 2.39996 + s * corridor.twist + Math.sin(phase * .8 + i) * .08;
       const radial = 1.13 + random(i + 6) * 0.35;
       const x = centerX(s) + Math.cos(angle) * radiusX() * radial * (1 + progress * 0.35);
       const y = centerY(s) + Math.sin(angle) * 2.41 * radial * (1 + progress * 0.35);
@@ -211,40 +237,59 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
       fragmentPositions[j + 8] = z + size * 2.3;
     }
     fragmentGeometry.attributes.position.needsUpdate = true;
-    seamMaterial.opacity = 0.24 + progress * 0.12;
+    seamMaterial.color.set(corridor.tint);
+    seamMaterial.opacity = .21 + progress * .16;
   }
 
+  const destinationIndex = () => world === textures.length - 1 && hasNextPortalGroup?.() ? world : (world + 1) % textures.length;
+
   function arrive() {
-    world = (world + 1) % textures.length;
-    onIndex?.(world);
     progress = 0;
     automatic = false;
     arrival = reduced ? 0 : 1;
+    lastStep = -1;
+    if (world === textures.length - 1 && hasNextPortalGroup?.()) {
+      waitForRelease = true;
+      crossPortalGroup?.();
+      return;
+    }
+    chapter = (chapter + 1) % corridors.length;
+    corridor = corridors[chapter];
+    world = (world + 1) % textures.length;
+    onIndex?.(world);
     material.map = textures[world];
     fragmentMaterial.map = textures[world];
-    destinationMaterial.map = textures[(world + 1) % textures.length];
+    destinationMaterial.map = textures[destinationIndex()];
     fitDestination();
-    lastStep = -1;
-    report(`已进入${photoNames[world] || '下一幕'}。继续按住，穿过下一刻。`);
+    report(`已进入${photoNames[world] || '下一幕'} · ${corridor.name}。继续按住，穿过下一刻。`);
   }
 
   function pose() {
     const travel = Math.pow(progress, 1.12);
     const z = baseZ - travel * (depth + baseZ - 3.7);
     const s = Math.max(0, -z / depth);
-    camera.position.set(centerX(s) + pointerX * (0.39 - progress * 0.18), centerY(s) + pointerY * 0.24, z);
-    aim.set(centerX(Math.min(1, s + 0.24)) + pointerX * 0.1, centerY(Math.min(1, s + 0.24)) + pointerY * 0.08, z - 8);
+    const handoff = smoothStep((progress - .69) / .31);
+    const steer = (1 - handoff) * (1 - arrival);
+    camera.position.set(THREE.MathUtils.lerp(centerX(s), centerX(1), handoff) + pointerX * .39 * steer,
+      THREE.MathUtils.lerp(centerY(s), centerY(1), handoff) + pointerY * .24 * steer, z);
+    const ahead = Math.min(1, s + .24);
+    aim.set(THREE.MathUtils.lerp(centerX(ahead) * (1 - arrival), centerX(1), handoff) + pointerX * .10 * steer,
+      THREE.MathUtils.lerp(centerY(ahead) * (1 - arrival), centerY(1), handoff) + pointerY * .08 * steer,
+      THREE.MathUtils.lerp(z - 8, -depth - 2, handoff));
     camera.lookAt(aim);
     camera.rotation.z += Math.sin(travel * Math.PI) * 0.075;
     fitDestination();
   }
 
   function fitDestination() {
-    const img = textures[(world + 1) % textures.length].image as { width?: number; height?: number } | undefined;
+    const img = textures[destinationIndex()].image as { width?: number; height?: number } | undefined;
     const imageAspect = img && img.width && img.height ? img.width / img.height : 1.5;
     const projection = (camera.position.z + depth + 2) / Math.max(2, camera.position.z + depth);
+    const coverHeight = (camera.position.z + depth + 2) * Math.tan(camera.fov * Math.PI / 360) * 2;
     const width = radiusX() * 2.3 * projection;
-    const height = Math.max(2.41 * 2.3 * projection, width / imageAspect);
+    const tunnelHeight = Math.max(2.41 * 2.3 * projection, width / imageAspect);
+    const fullHeight = coverHeight * Math.max(1, aspect / imageAspect);
+    const height = THREE.MathUtils.lerp(tunnelHeight, fullHeight, smoothStep((progress - .72) / .28));
     destination.scale.set(height * imageAspect, height, 1);
     destination.position.x = centerX(1);
     destination.position.y = centerY(1);
@@ -261,20 +306,23 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
   }
 
   function update(t: number, dt: number, input: SceneInput) {
+    const changedMotion = reduced !== Boolean(input.reducedMotion);
     reduced = Boolean(input.reducedMotion);
     const delta = Math.min(Math.max(dt, 0), 0.06);
+    if (!input.down) waitForRelease = false;
+    if (delta === 0 && !changedMotion && !input.pressed && !automatic) return;
     phase = reduced ? 0 : t;
-    const smoothing = reduced || delta === 0 ? 1 : 1 - Math.exp(-delta * 5);
-    pointerX += ((input.x || 0) - pointerX) * smoothing;
-    pointerY += ((input.y || 0) - pointerY) * smoothing;
+    const smoothing = reduced ? 1 : 1 - Math.exp(-delta * 5);
+    pointerX += ((reduced ? 0 : input.x || 0) - pointerX) * smoothing;
+    pointerY += ((reduced ? 0 : input.y || 0) - pointerY) * smoothing;
     if (reduced) {
-      if (input.pressed) progress += 0.34;
-      if (input.down && input.dy > 0.16) progress += 0.34;
+      const finish = input.pressed || automatic;
+      progress = 0;
       arrival = 0;
-      if (automatic) arrive();
+      if (finish) arrive();
     } else {
       if (input.pressed) progress += 0.035;
-      if (input.down) progress += delta * 0.25 + Math.max(0, input.dy || 0) * 0.24;
+      if (input.down && !waitForRelease) progress += delta * 0.25 + Math.max(0, input.dy || 0) * 0.24;
       if (automatic) progress += delta * (0.38 + progress * 0.33);
       arrival = Math.max(0, arrival - delta * 1.25);
     }
@@ -295,11 +343,13 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
   function action(name: string) {
     if (name === 'primary') {
       if (reduced) arrive();
-      else automatic = true;
-      report(reduced ? `已进入${photoNames[world] || '下一幕'}。` : '正在穿过影像。');
+      else { automatic = true; report(`${corridor.name} · 正在穿过影像。`); }
     }
     if (name === 'reset') {
       world = 0;
+      chapter = 0;
+      corridor = corridors[chapter];
+      phase = 0;
       onIndex?.(0);
       progress = 0;
       arrival = 0;
@@ -309,7 +359,7 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
       lastStep = -1;
       material.map = textures[0];
       fragmentMaterial.map = textures[0];
-      destinationMaterial.map = textures[1 % textures.length];
+      destinationMaterial.map = textures[destinationIndex()];
       fitDestination();
       report('回到起点。按住画面，穿过这一刻。');
     }
@@ -318,13 +368,15 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
   }
 
   resize(1024, 700);
+  report(`${corridor.name} · 按住画面，穿过这一刻。`);
   return {
     update,
     resize,
     action,
+    getChapter: () => chapter,
     refreshTextures() {
       material.map = textures[world]; fragmentMaterial.map = textures[world];
-      destinationMaterial.map = textures[(world + 1) % textures.length];
+      destinationMaterial.map = textures[destinationIndex()];
       material.needsUpdate = fragmentMaterial.needsUpdate = destinationMaterial.needsUpdate = true;
       fitDestination(); rebuild();
     },

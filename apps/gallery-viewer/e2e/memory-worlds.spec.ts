@@ -113,3 +113,32 @@ test('creator preview starts with the album and opens its published world on dem
   await page.getByRole('navigation', { name: '影像世界' }).getByRole('button', { name: /记忆生命体/ }).click()
   await expect(page.getByRole('button', { name: /声音/ })).toHaveCount(0)
 })
+
+test('portal holds the last photo during a failed page and continues its next chapter on retry', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await mockGallery(page, { count: 51, config: VIEWER_PRESETS['moment-portal'] })
+  let requests = 0
+  await page.route('**/api/public/g/effects-fixture/photos?*', route => {
+    if (new URL(route.request().url()).searchParams.get('page') === '1' && ++requests === 1) {
+      return route.fulfill({ status: 503, json: { message: 'Fixture page unavailable' } })
+    }
+    return route.fallback()
+  })
+  await page.goto('/g/effects-fixture')
+  const current = page.getByRole('button', { name: '查看当前作品' })
+  const nextGroup = page.getByRole('button', { name: /下一组回忆/ })
+  await nextGroup.click()
+  await expect(current).toContainText('Sample 25')
+  await nextGroup.click()
+  await expect(current).toContainText('Sample 49')
+  await page.locator('canvas').press('ArrowRight')
+  await expect(current).toContainText('Sample 50')
+  const cross = page.getByRole('button', { name: SPATIAL_PRESETS.find(world => world.id === 'moment-portal')!.action, exact: true })
+  await cross.click()
+  await expect(page.locator('.world-status')).toContainText('再次穿越可重试')
+  await expect(current).toContainText('Sample 50')
+  await cross.click()
+  await expect(current).toContainText('Sample 51')
+  await expect(page.locator('.world-status')).toContainText('折纸长廊')
+  expect(requests).toBe(2)
+})

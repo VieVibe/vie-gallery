@@ -117,3 +117,46 @@ test('pause holds artwork transforms through later render frames', () => {
     }
   } finally { f.dispose() }
 })
+
+test('portal keeps the next chapter when crossing between photo groups', () => {
+  const f = setup(26), { context, plugin } = f
+  const corridor = () => {
+    const walls = context.scene.getObjectByName('moment-portal')!.children[0] as THREE.Mesh
+    return Array.from(walls.geometry.attributes.position.array)
+  }
+  try {
+    context.config = applyViewerPreset('moment-portal', context.config); context.reducedMotion = () => true
+    context.emit('config:update')
+    context.emit('world:action', 'primary'); plugin.update(0)
+    const second = corridor()
+    context.emit('stage:reset')
+    assert.notDeepEqual(corridor(), second)
+    context.emit('stage:select', 23)
+    context.emit('world:action', 'primary'); plugin.update(0)
+    assert.equal(f.state().index, 24)
+    assert.ok(corridor().every((value, i) => value === second[i]), 'crossing must advance to the same chapter as an in-group arrival')
+  } finally { f.dispose() }
+})
+
+test('a failed portal page keeps the last photo and advances just once on retry', () => {
+  const f = setup(24), { context, plugin } = f
+  try {
+    context.config = applyViewerPreset('moment-portal', context.config); context.reducedMotion = () => true
+    context.emit('config:update')
+    context.emit('stage:select', 23)
+    let requests = 0
+    context.on('stage:load-more', () => requests++)
+    context.emit('world:action', 'primary'); plugin.update(0)
+    assert.equal(requests, 1)
+    assert.equal(f.state().index, 23)
+    context.emit('world:action', 'primary'); plugin.update(0)
+    assert.equal(requests, 1)
+    context.emit('stage:load-finished')
+    context.emit('world:action', 'primary'); plugin.update(0)
+    assert.equal(requests, 2)
+    context.photos = [...context.photos, photo()]
+    context.emit('photos:loaded')
+    assert.equal(f.state().index, 24)
+    assert.match(f.state().status, /折纸长廊/)
+  } finally { f.dispose() }
+})

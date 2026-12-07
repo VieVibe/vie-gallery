@@ -8,9 +8,9 @@ import { makePhotoInstances } from '../src/scenes/PhotoInstances'
 import type { MemoryScene, SceneContext, SceneInput } from '../src/scenes/types'
 
 const input = (): SceneInput => ({ x: 0, y: 0, down: false, pressed: false, released: false, dx: 0, dy: 0, speed: 0, active: true, reducedMotion: false })
-function fixture(factory: (context: SceneContext) => MemoryScene) {
+function fixture(factory: (context: SceneContext) => MemoryScene, count = 3) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1024 / 700, .1, 200)
-  const textures = Array.from({ length: 3 }, () => new THREE.Texture())
+  const textures = Array.from({ length: count }, () => new THREE.Texture())
   const indices: number[] = []
   const api = factory({ THREE, scene, camera, textures, makePhotos: makePhotoInstances(textures), report: () => {}, onIndex: index => indices.push(index) })
   api.resize(1024, 700)
@@ -38,6 +38,46 @@ test('holding living memory contracts the artwork and release changes its form',
   f.api.action('reset'); f.api.update(0, 0, input())
   assert.deepEqual(transforms(f.scene), original)
   f.api.dispose()
+})
+
+for (const [name, factory] of Object.entries({ life: createMemoryLife, symphony: createPhotoSymphony })) {
+  test(`${name} presents six distinct compositions and returns smoothly to its opening pose`, () => {
+    const f = fixture(factory)
+    try {
+      const sample = () => transforms(f.scene).filter((_, i) => i % 16 === 12 || i % 16 === 13 || i % 16 === 14)
+      const distance = (a: number[], b: number[]) => Math.sqrt(a.reduce((sum, v, i) => sum + (v - b[i]) ** 2, 0) / a.length)
+      const first = sample(), chapters = [first]
+      let beforeSeam: number[] = []
+      for (let n = 1; n <= 2160; n++) {
+        f.api.update(n / 20, .05, f.controls)
+        if (n % 360 === 0 && n < 2160) chapters.push(sample())
+        if (n === 2159) beforeSeam = sample()
+      }
+      for (let i = 1; i < chapters.length; i++) {
+        assert.ok(chapters.slice(0, i).every(previous => distance(previous, chapters[i]) > .45), `chapter ${i + 1} repeats an earlier composition`)
+      }
+      assert.ok(distance(sample(), first) < .005, 'the unassisted sequence should return to its opening pose')
+      assert.ok(distance(sample(), beforeSeam) < .035, 'the loop seam must not jump')
+    } finally { f.api.dispose() }
+  })
+}
+
+test('a single-photo portal traverses six different corridors before repeating', () => {
+  const f = fixture(createMomentPortal, 1)
+  try {
+    const root = f.scene.getObjectByName('moment-portal')!
+    const walls = root.children[0] as THREE.Mesh
+    const positions = () => Array.from(walls.geometry.attributes.position.array)
+    f.controls.reducedMotion = true; f.api.update(0, 0, f.controls)
+    const first = positions(), chapters = new Set([first.join(',')])
+    for (let i = 0; i < 6; i++) {
+      f.api.action('primary')
+      if (i < 5) chapters.add(positions().join(','))
+    }
+    assert.equal(chapters.size, 6)
+    assert.deepEqual(positions(), first)
+    assert.deepEqual(f.indices, [0, 0, 0, 0, 0, 0])
+  } finally { f.api.dispose() }
 })
 
 test('portal advances to the next actual source photo and reset returns to the first', () => {

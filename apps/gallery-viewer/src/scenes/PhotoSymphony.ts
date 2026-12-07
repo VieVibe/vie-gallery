@@ -1,10 +1,13 @@
 import type * as Three from 'three'
 import type { SceneContext, SceneInput, MemoryScene } from './types'
+import { chapterAt } from './chapterTiming'
 
 export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report }: SceneContext): MemoryScene {
   const TAU = Math.PI * 2;
   const BASE = 624;
   const TRAIL = 216;
+  const chapters = ['舒展丝带', '对向双流', '环形合奏', '编织波面', '螺旋高潮', '散落归位'];
+  const accents = [.22, .38, .16, .6, .44, .75];
   const root = new THREE.Group();
   root.name = 'photo-symphony';
   scene.add(root);
@@ -24,6 +27,7 @@ export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report }
   let lastX = 0;
   let lastY = 0;
   let time = 0;
+  let announcedChapter = 0;
   let chord = 0;
   let chordAge = 20;
   let score = 0;
@@ -92,27 +96,84 @@ export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report }
     lineColors[k + 2] = lineColors[k + 5] = b * strength;
   }
 
-  // The same continuous curve supplies both the image fabric and its luminous selvedge.
+  const POINTS = BASE + 3 * 2 * 101;
+  const poses = chapters.map(() => new Float32Array(POINTS * 6));
+  const angles = new Float32Array(POINTS);
+  const bands = new Uint8Array(POINTS);
+  const center = new THREE.Vector3(), tangent = new THREE.Vector3();
+  function path(form: number, a: number, band: number, out: Three.Vector3) {
+    const lane = band - 1;
+    switch (form) {
+      case 0: return out.set(6.8 * Math.sin(a) * (1 - band * .115),
+        (2.32 + band * .2) * Math.sin(2 * a + band * .19) + lane * .42,
+        (2.2 - band * .34) * Math.cos(a) + lane * .56);
+      case 1: {
+        const side = band === 1 ? -1 : 1;
+        return out.set(Math.sin(a * side) * (6.2 - band * .28), (Math.cos(a) * 1.18 + 1.1) * side + lane * .6,
+          Math.sin(a * 2 + band) * 1.4 + lane * .7);
+      }
+      case 2: {
+        const r = 1 - band * .19;
+        return out.set(Math.cos(a) * 5.8 * r, Math.sin(a) * 3.45 * r, Math.sin(a + band * .5) * 1.5 + lane * .6);
+      }
+      case 3: return out.set(Math.sin(a) * (6.15 - band * .27), Math.cos(a * 3 + band * 1.5) * 1.4 + lane * 1.3,
+        Math.sin(a * 3 + band * 1.5) * 1.8 + Math.cos(a) * 1.15);
+      case 4: {
+        const x = (a / TAU - .5) * 11.8;
+        const turn = a * 2.5 + band * TAU / 3;
+        return out.set(x, 2.1 * Math.sin(turn) + x * .26, 2.55 * Math.cos(turn));
+      }
+      default: {
+        const spin = a + band * TAU / 3;
+        const r = 2.2 + 2.65 * (.5 + .5 * Math.cos(a)) + .52 * Math.sin(a * 7);
+        return out.set(Math.cos(spin) * r * 1.22, Math.sin(spin) * r * .65,
+          2.8 * Math.sin(a * 2 + band) + .45 * Math.cos(a * 11));
+      }
+    }
+  }
+
+  // Cache both the photo poses and the matching contours, so new chapters do not add geometry.
+  function prepare(i: number, a: number, band: number, edge: number) {
+    angles[i] = a; bands[i] = band;
+    const k = i * 6;
+    for (let form = 0; form < poses.length; form++) {
+      path(form, a, band, center);
+      path(form, a + .001, band, tangent).sub(center);
+      const heading = Math.atan2(tangent.y, tangent.x);
+      const twist = .5 * Math.cos(a + band * .8 + form * .7);
+      const across = edge * Math.cos(twist);
+      poses[form].set([
+        center.x - Math.sin(heading) * across, center.y + Math.cos(heading) * across,
+        center.z + edge * Math.sin(twist), twist, -Math.atan2(tangent.z, Math.hypot(tangent.x, tangent.y)), heading
+      ], k);
+    }
+  }
+  for (let i = 0; i < BASE; i++) {
+    const row = i % 4;
+    prepare(i, Math.floor((i % 208) / 4) / 52 * TAU + row * .006, Math.floor(i / 208), (row - 1.5) * .245);
+  }
+  for (let edge = 0; edge < 6; edge++) {
+    for (let j = 0; j <= 100; j++) prepare(BASE + edge * 101 + j, j / 100 * TAU, Math.floor(edge / 2), (edge % 2 ? 1 : -1) * .58);
+  }
+
   const p = new Float64Array(6);
-  function curve(a: number, band: number, edge: number, pulse: number) {
-    const s = Math.sin(a);
-    const c = Math.cos(a);
-    const bend = band * 0.19 + score * 0.085;
-    const a2 = 2 * a + bend;
-    const scale = 1 - band * 0.115;
+  function curve(i: number, chapter: ReturnType<typeof chapterAt>, pulse: number) {
+    const { from, to, mix, phase } = chapter;
+    const a = angles[i], band = bands[i], k = i * 6;
+    for (let j = 0; j < 6; j++) {
+      const first = poses[from][k + j];
+      let delta = poses[to][k + j] - first;
+      if (j >= 3) delta -= TAU * Math.round(delta / TAU);
+      p[j] = first + delta * (reduced ? 0 : mix);
+    }
+    if (reduced) return;
     const ripple = pulse * Math.sin(a * 3 - chordAge * 4.4 + band * 1.3);
-    const breath = Math.sin(time * 0.48 + a * 2 + band) * 0.055;
-    const dx = 6.8 * c * scale;
-    const dy = (2.32 + band * 0.2) * 2 * Math.cos(a2);
-    const dz = -(2.2 - band * 0.34) * s;
-    const d = Math.hypot(dx, dy);
-    const twist = 0.5 * Math.cos(a + band * 0.8);
-    p[0] = 6.8 * s * scale - dy / d * edge * Math.cos(twist) + ripple * s * 0.7;
-    p[1] = (2.32 + band * 0.2) * Math.sin(a2) + (band - 1) * 0.42 + dx / d * edge * Math.cos(twist) + breath + ripple * 0.52;
-    p[2] = (2.2 - band * 0.34) * c + (band - 1) * 0.56 + edge * Math.sin(twist) + ripple * 1.4;
-    p[3] = twist;
-    p[4] = -Math.atan2(dz, d);
-    p[5] = Math.atan2(dy, dx);
+    const drift = Math.sin(phase * 13 + a * 2 + band);
+    const amount = accents[from] + (accents[to] - accents[from]) * mix;
+    p[0] += ripple * Math.sin(a) * .7 + Math.sin(phase * 6) * p[0] * amount * .12;
+    p[1] += drift * amount + ripple * .52;
+    p[2] += Math.cos(phase * 19 - a * 3) * amount + ripple * 1.4;
+    p[3] += drift * .13;
   }
 
   function addNode(x: number, y: number, angle: number, z: number, strength = 1) {
@@ -133,15 +194,13 @@ export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report }
     lastPointerY = (-px * s + py * c) / root.scale.y;
   }
 
-  function render(input: SceneInput) {
+  function render() {
     const pulse = reduced ? chord : chord * Math.exp(-chordAge * 0.7);
+    const chapter = chapterAt(time);
     lineCount = 0;
     for (let i = 0; i < BASE; i++) {
-      const band = Math.floor(i / 208);
-      const sample = Math.floor((i % 208) / 4);
-      const row = i % 4;
-      const a = sample / 52 * TAU + row * 0.006;
-      curve(a, band, (row - 1.5) * 0.245, pulse);
+      const band = bands[i], a = angles[i];
+      curve(i, chapter, pulse);
       dummy.position.set(p[0], p[1], p[2]);
       dummy.rotation.set(p[3], p[4], p[5], 'ZYX');
       const stitch = 0.96 + Math.sin(i * 7.31) * 0.055;
@@ -152,15 +211,14 @@ export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report }
       photos.setColor(i, tint);
     }
 
-    for (let band = 0; band < 3; band++) {
-      for (let edge = -1; edge <= 1; edge += 2) {
-        curve(0, band, edge * 0.58, pulse);
-        let x = p[0], y = p[1], z = p[2];
-        for (let j = 1; j <= 100; j++) {
-          curve(j / 100 * TAU, band, edge * 0.58, pulse);
-          line(x, y, z, p[0], p[1], p[2], 0.9, 0.69 + band * 0.09, 0.67 + band * 0.14, 0.43 + pulse * 0.3);
-          x = p[0]; y = p[1]; z = p[2];
-        }
+    for (let edge = 0; edge < 6; edge++) {
+      const start = BASE + edge * 101, band = bands[start];
+      curve(start, chapter, pulse);
+      let x = p[0], y = p[1], z = p[2];
+      for (let j = 1; j <= 100; j++) {
+        curve(start + j, chapter, pulse);
+        line(x, y, z, p[0], p[1], p[2], 0.9, 0.69 + band * 0.09, 0.67 + band * 0.14, 0.43 + pulse * 0.3);
+        x = p[0]; y = p[1]; z = p[2];
       }
     }
 
@@ -180,7 +238,7 @@ export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report }
       const y = nodes[k + 1] + Math.cos(a) * breath;
       const z = nodes[k + 2] + Math.sin(age * 0.7 + i * 0.15) * (reduced ? 0 : 0.17);
       dummy.position.set(x, y, z);
-      dummy.rotation.set(0.3 * Math.sin(i * 0.13 + time * 0.3), 0.15, a, 'ZYX');
+      dummy.rotation.set(0.3 * Math.sin(i * 0.13 + (reduced ? 0 : time * 0.3)), 0.15, a, 'ZYX');
       const width = nodes[k + 6];
       dummy.scale.set(0.56 * width, (1.1 + 0.4 * Math.sin(i * 0.2)) * width, 1);
       dummy.updateMatrix();
@@ -210,7 +268,7 @@ export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report }
     lineGeometry.attributes.position.needsUpdate = true;
     lineGeometry.attributes.color.needsUpdate = true;
     glowMaterial.uniforms.uChord.value = pulse;
-    dust.rotation.z = time * 0.012;
+    dust.rotation.z = reduced ? 0 : Math.sin(chapter.phase) * .26;
     photos.flush();
   }
 
@@ -230,7 +288,7 @@ export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report }
 
   function action(name: string) {
     if (name === 'reset') {
-      head = nodeCount = stroke = score = 0;
+      head = nodeCount = stroke = score = announcedChapter = 0;
       chord = 0; chordAge = 20; time = 0; drawing = false;
       report('乐谱已重置。拖动，在照片之间写下新的轨迹。');
       return;
@@ -256,9 +314,16 @@ export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report }
 
   resize(1024, 700);
   return {
-    update(t, dt, input) {
+    update(_t, dt, input) {
       reduced = !!input.reducedMotion;
-      if (!reduced) { time += Math.min(dt, 0.05); chordAge += Math.min(dt, 0.05); }
+      if (!reduced) {
+        time += Math.min(dt, 0.05); chordAge += Math.min(dt, 0.05);
+        const { from } = chapterAt(time);
+        if (from !== announcedChapter) {
+          announcedChapter = from;
+          report(chapters[from] + ' · 拖动留下笔迹');
+        }
+      }
       localPointer(input.x || 0, input.y || 0);
       if (input.pressed || (input.down && !drawing)) {
         drawing = true; stroke++;
@@ -283,7 +348,7 @@ export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report }
         drawing = false;
         report('这道笔迹已留在空间里。继续书写，或按下演奏，让整组照片一起回应。');
       }
-      render(input);
+      render();
     },
     resize,
     action,
