@@ -37,6 +37,8 @@
 * { margin: 0; }
 html, body, #app { width: 100%; min-height: 100%; }
 html { scroll-padding-top: 110px; }
+/* Tabbing between pinned layout controls should not scroll the photos underneath. */
+html:has(.album-layout:focus-within) { scroll-padding-block-start: 0; }
 body { min-width: 320px; }
 button, input, select, textarea { font: inherit; }
 button { cursor: pointer; border: 0; background: none; }
@@ -56,6 +58,8 @@ input::placeholder { color: var(--text-sub); opacity: 1; }
   --bg-deep: var(--editorial-paper);
   --text-main: var(--editorial-ink);
   --text-sub: var(--editorial-muted);
+  --editorial-header-top: max(10px, env(safe-area-inset-top));
+  --editorial-header-height: calc(var(--editorial-header-top) + max(44px, 1.75rem) + 10px + 1px);
 }
 :is(.is-editorial, .visitor-state, .is-album-share) {
   --accent: var(--editorial-accent);
@@ -66,7 +70,8 @@ input::placeholder { color: var(--text-sub); opacity: 1; }
   background: var(--editorial-selected);
 }
 #app .is-editorial .exhibition-header {
-  padding: max(10px, env(safe-area-inset-top)) max(var(--editorial-gutter), calc((100% - var(--editorial-width)) / 2 + var(--editorial-gutter))) 10px;
+  min-height: var(--editorial-header-height);
+  padding: var(--editorial-header-top) max(var(--editorial-gutter), calc((100% - var(--editorial-width)) / 2 + var(--editorial-gutter))) 10px;
   border-color: var(--editorial-line);
   background: var(--editorial-welcome);
 }

@@ -76,6 +76,57 @@ test('retry refreshes the task queue even when an older read is still pending', 
   await expect(panel.getByRole('heading', { name: '排队中 · 1' })).toBeVisible({ timeout: 2500 })
 })
 
+test('task filters explain empty results and count every finished upload on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await mockWorkspace(page, async page => {
+    await page.route('**/api/galleries/*/photo-tasks?**', route => route.fulfill({ json: { items: [
+      { id: 'done', filename: '晨雾.jpg', status: 'SUCCEEDED' },
+      { id: 'stopped', filename: '雨滴.jpg', status: 'CANCELLED' },
+      { id: 'failed', filename: '山脊.jpg', status: 'FAILED', errorMessage: '文件读取失败' }
+    ] } }))
+  })
+  await page.getByText('上传进度与记录', { exact: true }).click()
+  const panel = page.locator('.task-panel')
+  const active = panel.getByRole('button', { name: /^进行中/ })
+  await active.click()
+  await expect(panel.getByRole('status')).toContainText('没有进行中的任务')
+  await expect(active).toHaveAttribute('aria-pressed', 'true')
+
+  const finished = panel.getByRole('button', { name: /^已结束\s*3$/ })
+  await finished.click()
+  await expect(panel.locator('.task-item')).toHaveCount(3)
+  const collapse = panel.getByRole('button', { name: '已结束 · 3' })
+  await collapse.click()
+  await expect(collapse).toHaveAttribute('aria-expanded', 'false')
+  await expect(panel.getByText('雨滴.jpg')).toBeHidden()
+  await panel.getByRole('button', { name: /^失败\s*1$/ }).click()
+  await expect(panel.locator('.task-item')).toHaveCount(1)
+  await expect(panel.getByText('文件读取失败')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  for (const button of await panel.getByRole('group', { name: '筛选上传记录' }).getByRole('button').all()) {
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }
+})
+
+test('a failed upload still has a selectable request number when clipboard access is denied', async ({ page }) => {
+  const requestId = 'upload-01-abcdef0123456789'
+  await mockWorkspace(page, async page => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: () => Promise.reject(new Error('clipboard denied')) }
+    }))
+    await page.route('**/api/galleries/*/photo-tasks?**', route => route.fulfill({ json: { items: [
+      { id: 'failed', filename: '山脊.jpg', status: 'FAILED', requestId }
+    ] } }))
+  })
+  await page.getByText('上传进度与记录', { exact: true }).click()
+  const task = page.locator('.task-item').filter({ hasText: '山脊.jpg' })
+  await task.getByRole('button', { name: /复制/ }).click()
+  const number = task.getByRole('textbox', { name: '请求编号' })
+  await expect(number).toBeFocused()
+  expect(await number.evaluate((input: HTMLInputElement) => input.value.slice(input.selectionStart!, input.selectionEnd!))).toBe(requestId)
+  await expect(task.getByRole('status')).toContainText('手动复制')
+})
+
 test('a mobile creator can upload and return to the album actions from deep in a collection', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 700 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

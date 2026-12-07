@@ -14,7 +14,24 @@ const wall = ref<HTMLElement | null>(null)
 function focusPhoto(index: number) {
   wall.value?.querySelectorAll<HTMLButtonElement>('.photo-card')[index]?.focus()
 }
-defineExpose({ focusPhoto })
+
+let lastReadingPhoto: HTMLButtonElement | undefined
+function captureReadingPhoto(top: number) {
+  if (!wall.value) return
+  const bounds = wall.value.getBoundingClientRect()
+  if (bounds.top >= top || bounds.bottom <= top) {
+    lastReadingPhoto = undefined
+    return
+  }
+  const first = Array.from(wall.value.querySelectorAll<HTMLButtonElement>('.photo-card'))
+    .find(card => card.getBoundingClientRect().bottom > top)
+  // A compact row can contain several works. Keep the original one on a round trip.
+  if (first && lastReadingPhoto?.isConnected &&
+    Math.abs(lastReadingPhoto.getBoundingClientRect().top - first.getBoundingClientRect().top) < 1) return lastReadingPhoto
+  lastReadingPhoto = first
+  return first
+}
+defineExpose({ focusPhoto, captureReadingPhoto })
 </script>
 
 <template>

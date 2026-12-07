@@ -367,6 +367,38 @@ test('the thumbnail index fits a phone, keeps reading order and focuses newly lo
   await expect(page).toHaveURL(/#s=visitor-link$/)
 })
 
+for (const width of [320, 1280]) {
+  test(`changing layouts mid-album keeps the reading position at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 720 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await mockGallery(page, { count: 50, defaultView: true })
+    await page.goto('/g/effects-fixture#s=visitor-link')
+    const photo = page.locator('.photo-row').nth(7).getByRole('button').first()
+    await photo.evaluate(card => window.scrollBy({ top: card.getBoundingClientRect().top - 100, behavior: 'instant' }))
+
+    const layout = page.getByRole('group', { name: '照片排列方式' })
+    const thumbnails = layout.getByRole('button', { name: '缩略图' })
+    await expect(thumbnails).toBeInViewport({ ratio: 1, timeout: 3000 })
+    const bounds = (await thumbnails.boundingBox())!
+    await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+    await expect(thumbnails).toHaveAttribute('aria-pressed', 'true')
+    const toolbar = (await layout.boundingBox())!
+    const after = (await photo.boundingBox())!
+    expect(after.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height)
+    expect(after.y).toBeLessThan(toolbar.y + toolbar.height + 70)
+    await expect(page).toHaveURL(/#s=visitor-link$/)
+
+    const album = layout.getByRole('button', { name: '画册' })
+    await page.keyboard.press('Shift+Tab')
+    await expect(album).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(album).toHaveAttribute('aria-pressed', 'true')
+    const restored = (await photo.boundingBox())!
+    expect(restored.y).toBeGreaterThanOrEqual(toolbar.y + toolbar.height)
+    expect(restored.y).toBeLessThan(toolbar.y + toolbar.height + 70)
+  })
+}
+
 test('the album page control pauses input while loading and restores keyboard reading to the new work', async ({ page }) => {
   await mockGallery(page, { count: 51, defaultView: true })
   let releaseNextPage!: () => void

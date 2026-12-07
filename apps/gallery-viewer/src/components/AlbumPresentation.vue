@@ -51,6 +51,7 @@ const coverSources = computed(() => {
 const photosPending = computed(() => !props.photos.length && props.total > 0)
 const titleHeading = ref<HTMLElement | null>(null)
 const photoHeading = ref<HTMLElement | null>(null)
+const photoToolbar = ref<HTMLElement | null>(null)
 
 const compact = defineModel<boolean>('compact', { default: false })
 const moreButton = ref<HTMLButtonElement | null>(null)
@@ -68,6 +69,19 @@ function showIndex() {
 function showCover() {
   titleHeading.value?.focus({ preventScroll: true })
   window.scrollTo({ top: 0, behavior: scrollBehavior() })
+}
+
+async function changeLayout(nextCompact: boolean) {
+  if (compact.value === nextCompact) return
+  const toolbar = photoToolbar.value
+  const anchor = toolbar && photoWall.value?.captureReadingPhoto(toolbar.getBoundingClientRect().bottom)
+  compact.value = nextCompact
+  if (!anchor || !toolbar) return
+  await nextTick()
+  if (anchor.isConnected) {
+    const offset = anchor.getBoundingClientRect().top - toolbar.getBoundingClientRect().bottom - 8
+    window.scrollBy({ top: offset, behavior: 'instant' })
+  }
 }
 
 function loadMore() {
@@ -118,13 +132,13 @@ watch(() => props.photos.length, async (count, firstNew) => {
     </section>
 
     <section v-if="photos.length" id="album-photos" class="album-photos" aria-labelledby="album-photos-title" :aria-busy="loadingMore">
-      <header class="album-photos-heading">
+      <header ref="photoToolbar" class="album-photos-heading">
         <h2 id="album-photos-title" ref="photoHeading" tabindex="-1">全部照片</h2>
         <div v-if="total > 1" class="album-layout" role="group" aria-label="照片排列方式" :class="{ compact }">
-          <button type="button" :aria-pressed="!compact" aria-controls="album-wall" @click="compact = false">
+          <button type="button" :aria-pressed="!compact" aria-controls="album-wall" @click="changeLayout(false)">
             <Icon name="photo" :size="16" />画册
           </button>
-          <button type="button" :aria-pressed="compact" aria-controls="album-wall" @click="compact = true">
+          <button type="button" :aria-pressed="compact" aria-controls="album-wall" @click="changeLayout(true)">
             <Icon name="grid" :size="16" />缩略图
           </button>
         </div>
@@ -212,14 +226,23 @@ watch(() => props.photos.length, async (count, firstNew) => {
 .album-index-link { padding: 0 13px; border: 1px solid var(--editorial-line); border-radius: 8px; color: var(--editorial-accent); background: #fff; }
 .album-index-link:hover, .album-more:hover:not([aria-disabled='true']), .album-footer button:hover { background: var(--editorial-tint); }
 .album-photos { margin-top: clamp(22px, 3vw, 46px); }
+.album-photos-heading:has(.album-layout) {
+  position: sticky;
+  top: var(--editorial-header-height);
+  z-index: 2;
+}
 .album-photos-heading {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px 16px;
-  margin-bottom: clamp(18px, 2.1vw, 32px);
+  margin: 0 calc(-1 * var(--editorial-gutter)) clamp(14px, 1.8vw, 26px);
+  padding: 6px var(--editorial-gutter);
+  border-bottom: 1px solid var(--editorial-line);
+  background: var(--editorial-paper);
 }
+.album-photos :deep(.photo-card) { scroll-margin-block-start: 32px; }
 .album-photos-heading h2 { color: var(--editorial-ink); font: 500 clamp(1.25rem, 1.8vw, 1.6rem)/1.4 var(--font-sans); }
 .album-layout {
   position: relative;

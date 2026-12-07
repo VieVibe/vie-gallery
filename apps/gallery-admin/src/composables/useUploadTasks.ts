@@ -15,6 +15,10 @@ export type TaskFilter = 'ALL' | 'ACTIVE' | 'FAILED' | 'COMPLETED'
 
 const ACTIVE_STATUSES: UploadTaskStatus[] = ['QUEUED', 'PROCESSING', 'CANCEL_REQUESTED']
 
+export function isFinishedTask(task: UploadTask) {
+  return task.status === 'SUCCEEDED' || task.status === 'CANCELLED' || task.status === 'FAILED'
+}
+
 export interface UseUploadTasksOptions {
   onPhotoStatusChange?: () => void | Promise<void>
 }
@@ -90,7 +94,7 @@ export function useUploadTasks(
   const filteredTasks = computed(() => tasks.value.filter(task => {
     if (filter.value === 'ACTIVE') return ACTIVE_STATUSES.includes(task.status)
     if (filter.value === 'FAILED') return task.status === 'FAILED'
-    if (filter.value === 'COMPLETED') return ['SUCCEEDED', 'CANCELLED'].includes(task.status)
+    if (filter.value === 'COMPLETED') return isFinishedTask(task)
     return true
   }))
 

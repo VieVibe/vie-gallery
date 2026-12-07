@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, useId, watch } from 'vue'
+import type { TaskFilter, UploadTask, UploadTaskSummary } from '@vie/gallery-contracts'
+import { isFinishedTask } from '../../composables/useUploadTasks'
 import Icon from '../Icon.vue'
-import type { UploadTask, UploadTaskSummary, TaskFilter } from '@vie/gallery-contracts'
 
 const props = withDefaults(defineProps<{
   tasks: UploadTask[]
@@ -21,613 +22,283 @@ const emit = defineEmits<{
 }>()
 
 const completedOpen = ref(true)
-const copiedRequestId = ref<string | null>(null)
+const completedListId = useId()
+const queued = computed(() => props.tasks.filter(task => task.status === 'QUEUED'))
+const processing = computed(() => props.tasks.filter(task => task.status === 'PROCESSING' || task.status === 'CANCEL_REQUESTED'))
+const finished = computed(() => props.tasks.filter(isFinishedTask))
+const failed = computed(() => finished.value.filter(task => task.status === 'FAILED'))
+const total = computed(() => Object.values(props.summary).reduce((sum, count) => sum + count, 0))
 
-watch(() => props.filter, (val) => {
-  if (val === 'COMPLETED' || val === 'FAILED') {
-    completedOpen.value = true
-  }
+const filters = computed(() => ({
+  ALL: { label: '全部', count: props.tasks.length, empty: '还没有上传记录。' },
+  ACTIVE: { label: '进行中', count: queued.value.length + processing.value.length, empty: '当前记录中没有进行中的任务。' },
+  FAILED: { label: '失败', count: failed.value.length, empty: '当前记录中没有失败的任务。' },
+  COMPLETED: { label: '已结束', count: finished.value.length, empty: '当前记录中没有已结束的任务。' }
+}))
+
+const groups = computed(() => {
+  const showActive = props.filter === 'ALL' || props.filter === 'ACTIVE'
+  return [
+    { title: '排队中', tasks: queued.value, visible: showActive, collapsible: false },
+    { title: '处理中', tasks: processing.value, visible: showActive, collapsible: false },
+    { title: '失败任务', tasks: failed.value, visible: props.filter === 'FAILED', collapsible: false },
+    { title: '已结束', tasks: finished.value, visible: props.filter === 'ALL' || props.filter === 'COMPLETED', collapsible: true }
+  ].filter(group => group.visible && group.tasks.length)
 })
 
-const readyTasks = computed(() => props.tasks.filter(t => t.status === 'QUEUED'))
-const processingTasks = computed(() => props.tasks.filter(t => t.status === 'PROCESSING' || t.status === 'CANCEL_REQUESTED'))
-const failedTasks = computed(() => props.tasks.filter(t => t.status === 'FAILED'))
-const succeededOrCancelledTasks = computed(() => props.tasks.filter(t => t.status === 'SUCCEEDED' || t.status === 'CANCELLED'))
-const completedTasks = computed(() => props.tasks.filter(t => t.status === 'SUCCEEDED' || t.status === 'CANCELLED' || t.status === 'FAILED'))
-
-const showReady = computed(() => props.filter === 'ALL' || props.filter === 'ACTIVE')
-const showProcessing = computed(() => props.filter === 'ALL' || props.filter === 'ACTIVE')
-const showCompleted = computed(() => props.filter === 'ALL' || props.filter === 'COMPLETED')
-const showFailedOnly = computed(() => props.filter === 'FAILED')
+watch(() => props.filter, () => { completedOpen.value = true })
 
 function fileLabel(task: UploadTask) {
   return task.filename || '未命名文件'
 }
 
-function statusCopy(task: UploadTask) {
-  if (task.status === 'QUEUED') return '排队中'
-  if (task.status === 'CANCEL_REQUESTED') return '正在取消…'
-  if (task.status === 'PROCESSING') return task.stage ? `处理中 · ${task.stage}` : '处理中'
-  if (task.status === 'FAILED') return task.errorMessage || '处理失败'
-  if (task.status === 'CANCELLED') return '已取消'
-  return '已完成'
+const resultIcons: Partial<Record<UploadTask['status'], string>> = {
+  SUCCEEDED: 'check',
+  FAILED: 'alert-circle',
+  CANCELLED: 'x'
 }
 
-async function copyRequestId(id: string) {
-  try {
-    await navigator.clipboard.writeText(id)
-    copiedRequestId.value = id
-    setTimeout(() => {
-      if (copiedRequestId.value === id) copiedRequestId.value = null
-    }, 2000)
-  } catch {
-    // Ignore clipboard failure
+function statusCopy(task: UploadTask) {
+  switch (task.status) {
+    case 'QUEUED': return '等待处理'
+    case 'PROCESSING': return '处理中'
+    case 'CANCEL_REQUESTED': return '正在取消…'
+    case 'FAILED': return task.errorMessage || '处理失败'
+    case 'CANCELLED': return '已取消'
+    default: return '已完成'
   }
+}
+
+const copyFeedback = ref<{ taskId: string; manual: boolean } | null>(null)
+let feedbackTimer: number | undefined
+let copyAttempt = 0
+onUnmounted(() => window.clearTimeout(feedbackTimer))
+
+async function copyRequestId(task: UploadTask, event: MouseEvent) {
+  if (!task.requestId) return
+  const attempt = ++copyAttempt
+  const button = event.currentTarget as HTMLButtonElement
+  const focus = document.activeElement
+  let manual = false
+  try {
+    await navigator.clipboard.writeText(task.requestId)
+  } catch {
+    manual = true
+  }
+  if (attempt !== copyAttempt || !button.isConnected) return
+  if (manual && document.activeElement === focus) {
+    const input = button.parentElement?.querySelector('input')
+    input?.focus({ preventScroll: true })
+    input?.select()
+  }
+  window.clearTimeout(feedbackTimer)
+  copyFeedback.value = { taskId: task.id, manual }
+  if (!manual) feedbackTimer = window.setTimeout(() => { copyFeedback.value = null }, 2000)
 }
 </script>
 
 <template>
-  <section class="task-panel">
+  <section class="task-panel" aria-label="上传任务中心">
     <header class="task-head">
-      <div class="task-title">
-        <Icon name="check-circle" :size="18" />
-        <h2>上传任务中心</h2>
+      <div class="task-summary-bar" role="group" aria-label="相册任务总数">
+        <span class="summary-chip queued">排队 <strong>{{ summary.queued }}</strong></span>
+        <span class="summary-chip processing">处理中 <strong>{{ summary.processing + summary.cancelRequested }}</strong></span>
+        <span class="summary-chip succeeded">已完成 <strong>{{ summary.succeeded }}</strong></span>
+        <span v-if="summary.failed" class="summary-chip failed">失败 <strong>{{ summary.failed }}</strong></span>
+        <span v-if="summary.cancelled" class="summary-chip">已取消 <strong>{{ summary.cancelled }}</strong></span>
       </div>
-      <button
-        class="refresh-btn"
-        type="button"
-        :title="refreshing ? '正在刷新…' : '刷新任务列表'"
-        :disabled="refreshing"
-        @click="emit('refresh')"
-      >
-        <Icon name="refresh" :size="14" :class="{ spinning: refreshing }" />
+      <button class="refresh-btn" type="button" :title="refreshing ? '正在刷新…' : '刷新任务列表'"
+        :aria-disabled="loading || refreshing" @click="!loading && !refreshing && emit('refresh')">
+        <Icon name="refresh" :size="16" :class="{ spinning: refreshing }" />
+        {{ refreshing ? '刷新中' : '刷新' }}
       </button>
     </header>
 
-    <!-- 顶部汇总统计条 -->
-    <div class="task-summary-bar">
-      <span class="summary-chip queued">排队 <strong>{{ summary.queued }}</strong></span>
-      <span class="summary-sep">·</span>
-      <span class="summary-chip processing">处理中 <strong>{{ summary.processing + summary.cancelRequested }}</strong></span>
-      <span class="summary-sep">·</span>
-      <span class="summary-chip succeeded">已完成 <strong>{{ summary.succeeded }}</strong></span>
-      <span v-if="summary.failed > 0" class="summary-sep">·</span>
-      <span v-if="summary.failed > 0" class="summary-chip failed">失败 <strong>{{ summary.failed }}</strong></span>
-      <span v-if="summary.cancelled > 0" class="summary-sep">·</span>
-      <span v-if="summary.cancelled > 0" class="summary-chip cancelled">已取消 <strong>{{ summary.cancelled }}</strong></span>
-    </div>
-
-    <!-- 筛选过滤 Tabs -->
-    <div class="task-filter-chips">
-      <button
-        class="filter-chip"
-        :class="{ active: filter === 'ALL' }"
-        type="button"
-        @click="emit('update:filter', 'ALL')"
-      >
-        全部 ({{ tasks.length }})
-      </button>
-      <button
-        class="filter-chip"
-        :class="{ active: filter === 'ACTIVE' }"
-        type="button"
-        @click="emit('update:filter', 'ACTIVE')"
-      >
-        进行中 ({{ readyTasks.length + processingTasks.length }})
-      </button>
-      <button
-        class="filter-chip"
-        :class="{ active: filter === 'FAILED' }"
-        type="button"
-        @click="emit('update:filter', 'FAILED')"
-      >
-        失败 ({{ failedTasks.length }})
-      </button>
-      <button
-        class="filter-chip"
-        :class="{ active: filter === 'COMPLETED' }"
-        type="button"
-        @click="emit('update:filter', 'COMPLETED')"
-      >
-        已完成 ({{ succeededOrCancelledTasks.length }})
+    <p v-if="tasks.length && total > tasks.length" class="record-range">显示最近 {{ tasks.length }} 条记录，共 {{ total }} 条。</p>
+    <div class="task-filter-chips" role="group" aria-label="筛选上传记录">
+      <button v-for="(option, key) in filters" :key="key" class="filter-chip" type="button"
+        :aria-pressed="filter === key" @click="emit('update:filter', key)">
+        {{ option.label }} <span class="filter-count">{{ option.count }}</span>
       </button>
     </div>
 
-    <div v-if="loading && !tasks.length" class="task-empty">正在同步任务队列…</div>
-    <div v-else-if="error" class="task-empty error-state">
-      <p>{{ error.message }}</p>
-      <button class="pause-btn" type="button" @click="emit('refresh')">重试</button>
+    <p v-if="loading && !tasks.length" class="task-empty" role="status">正在读取上传记录…</p>
+    <div v-else-if="error" class="task-empty task-error">
+      <p role="alert">{{ error.message }}</p>
+      <button class="btn btn-secondary" type="button" :aria-disabled="refreshing" @click="!refreshing && emit('refresh')">
+        {{ refreshing ? '正在重试…' : '重试加载' }}
+      </button>
     </div>
-    <div v-else-if="!tasks.length" class="task-empty">还没有上传任务。把照片拖到左侧即可开始。</div>
+    <p v-else-if="!filters[filter].count" class="task-empty" role="status">
+      {{ filters[filter].empty }}<span v-if="filter === 'ALL' && canWrite">添加照片后，可在这里查看处理进度。</span>
+    </p>
 
     <div v-else class="task-groups">
-      <!-- 排队中 -->
-      <section v-if="showReady && readyTasks.length" class="task-group">
-        <h3>排队中 · {{ readyTasks.length }}</h3>
-        <div v-for="task in readyTasks" :key="task.id" class="task-item">
-          <img v-if="task.thumbnailUrl || task.photoThumbnailUrl" :src="task.thumbnailUrl || task.photoThumbnailUrl || undefined" class="thumb" />
-          <div v-else class="thumb-fallback"><Icon name="photo" :size="14" /></div>
-          <div class="task-copy">
-            <strong>{{ fileLabel(task) }}</strong>
-            <span>{{ statusCopy(task) }}</span>
-          </div>
-          <span class="ready-tag">排队</span>
-          <button v-if="canWrite" class="icon-x" type="button" title="取消任务" @click="emit('cancel', task)">
-            <Icon name="x" :size="14" />
-          </button>
-        </div>
-      </section>
-
-      <!-- 处理中 -->
-      <section v-if="showProcessing && processingTasks.length" class="task-group">
-        <h3>处理中 · {{ processingTasks.length }}</h3>
-        <div v-for="task in processingTasks" :key="task.id" class="task-item processing">
-          <img v-if="task.thumbnailUrl || task.photoThumbnailUrl" :src="task.thumbnailUrl || task.photoThumbnailUrl || undefined" class="thumb" />
-          <div v-else class="thumb-fallback"><Icon name="photo" :size="14" /></div>
-          <div class="task-copy">
-            <strong>{{ fileLabel(task) }}</strong>
-            <div class="bar"><div class="fill" :style="{ width: `${task.progress || 0}%` }"></div></div>
-          </div>
-          <span v-if="task.status === 'CANCEL_REQUESTED'" class="cancelling-tag">正在取消</span>
-          <span v-else class="pct">{{ task.progress || 0 }}%</span>
-          <button
-            v-if="canWrite && task.status !== 'CANCEL_REQUESTED'"
-            class="icon-x"
-            type="button"
-            title="取消任务"
-            @click="emit('cancel', task)"
-          >
-            <Icon name="pause" :size="14" />
-          </button>
-        </div>
-      </section>
-
-      <!-- 仅失败筛选视图 -->
-      <section v-if="showFailedOnly" class="task-group">
-        <h3 class="failed-header">失败任务 · {{ failedTasks.length }}</h3>
-        <p v-if="!failedTasks.length" class="group-empty">没有失败的任务。</p>
-        <div v-for="task in failedTasks" :key="task.id" class="task-item failed">
-          <div class="thumb-fallback failed-thumb"><Icon name="x" :size="14" /></div>
-          <div class="task-copy">
-            <strong>{{ fileLabel(task) }}</strong>
-            <span class="error-msg">{{ task.errorMessage || '处理失败' }}</span>
-            <div v-if="task.requestId" class="request-id-row">
-              <span class="req-id">ID: {{ task.requestId }}</span>
-              <button class="copy-req-btn" type="button" @click="copyRequestId(task.requestId)">
-                {{ copiedRequestId === task.requestId ? '已复制' : '复制' }}
-              </button>
-            </div>
-          </div>
-          <button
-            v-if="canWrite && task.retryable"
-            class="retry-btn"
-            type="button"
-            title="重试任务"
-            @click="emit('retry', task)"
-          >
-            <Icon name="refresh" :size="13" />
-            <span>重试</span>
-          </button>
-        </div>
-      </section>
-
-      <!-- 已完成折叠区（在全部或已完成模式） -->
-      <section v-if="showCompleted && completedTasks.length" class="task-group">
-        <button class="collapse" type="button" @click="completedOpen = !completedOpen">
-          <span>已结束 · {{ completedTasks.length }}</span>
-          <Icon name="chevron-down" :size="14" :class="{ rotated: !completedOpen }" />
+      <section v-for="group in groups" :key="group.title" class="task-group">
+        <button v-if="group.collapsible" class="collapse" type="button" :aria-expanded="completedOpen"
+          :aria-controls="completedListId" @click="completedOpen = !completedOpen">
+          {{ group.title }} · {{ group.tasks.length }}
+          <Icon name="chevron-down" :size="16" :class="{ rotated: !completedOpen }" />
         </button>
-        <div v-if="completedOpen" class="completed-list">
-          <div v-for="task in (filter === 'COMPLETED' ? succeededOrCancelledTasks : completedTasks)" :key="task.id" class="task-item">
-            <div v-if="task.status === 'SUCCEEDED'" class="thumb-fallback success-thumb">
-              <Icon name="check" :size="14" />
-            </div>
-            <div v-else-if="task.status === 'CANCELLED'" class="thumb-fallback cancelled-thumb">
-              <Icon name="x" :size="14" />
-            </div>
-            <div v-else class="thumb-fallback failed-thumb">
-              <Icon name="x" :size="14" />
-            </div>
+        <h3 v-else>{{ group.title }} · {{ group.tasks.length }}</h3>
+        <ul v-show="!group.collapsible || completedOpen" :id="group.collapsible ? completedListId : undefined" class="task-list">
+          <li v-for="task in group.tasks" :key="task.id" class="task-item" :data-status="task.status">
+            <span class="task-thumb" aria-hidden="true">
+              <Icon :name="resultIcons[task.status] || 'photo'" :size="18" />
+              <img v-if="!isFinishedTask(task) && (task.thumbnailUrl || task.photoThumbnailUrl)" :key="task.thumbnailUrl || task.photoThumbnailUrl || undefined"
+                :src="task.thumbnailUrl || task.photoThumbnailUrl || undefined" alt="" loading="lazy" decoding="async"
+                @error="($event.currentTarget as HTMLImageElement).hidden = true" />
+            </span>
             <div class="task-copy">
-              <strong>{{ fileLabel(task) }}</strong>
-              <span :class="{ 'error-msg': task.status === 'FAILED' }">{{ statusCopy(task) }}</span>
-              <div v-if="task.status === 'FAILED' && task.requestId" class="request-id-row">
-                <span class="req-id">ID: {{ task.requestId }}</span>
-                <button class="copy-req-btn" type="button" @click="copyRequestId(task.requestId)">
-                  {{ copiedRequestId === task.requestId ? '已复制' : '复制' }}
-                </button>
+              <strong :title="fileLabel(task)">{{ fileLabel(task) }}</strong>
+              <span class="task-state">{{ statusCopy(task) }}</span>
+              <div v-if="task.status === 'PROCESSING'" class="task-progress">
+                <progress :value="task.progress" max="100" :aria-label="fileLabel(task) + '的处理进度'" />
+                <span aria-hidden="true">{{ task.progress }}%</span>
               </div>
             </div>
-            <button
-              v-if="canWrite && task.status === 'FAILED' && task.retryable"
-              class="retry-btn"
-              type="button"
-              title="重试任务"
-              @click="emit('retry', task)"
-            >
-              <Icon name="refresh" :size="13" />
-              <span>重试</span>
+            <button v-if="canWrite && (task.status === 'QUEUED' || task.status === 'PROCESSING')" class="task-action"
+              type="button" title="取消任务" :aria-label="'取消任务：' + fileLabel(task)" @click="emit('cancel', task)">取消</button>
+            <button v-else-if="canWrite && task.status === 'FAILED' && task.retryable" class="task-action retry-btn"
+              type="button" title="重试任务" :aria-label="'重试任务：' + fileLabel(task)" @click="emit('retry', task)">
+              <Icon name="refresh" :size="14" />重试
             </button>
-          </div>
-        </div>
+            <div v-if="task.status === 'FAILED' && task.requestId" class="request-details">
+              <div class="request-id-row">
+                <label>请求编号<input :value="task.requestId" readonly spellcheck="false" /></label>
+                <button class="task-action copy-req-btn" type="button" aria-label="复制请求编号" @click="copyRequestId(task, $event)">复制</button>
+              </div>
+              <p v-if="copyFeedback?.taskId === task.id" class="copy-feedback" role="status">
+                {{ copyFeedback.manual ? '可手动复制上方编号。' : '请求编号已复制。' }}
+              </p>
+            </div>
+          </li>
+        </ul>
       </section>
     </div>
-
-    <aside class="tip-box">
-      <Icon name="leaf" :size="16" />
-      <div>
-        <strong>提示</strong>
-        <p>上传完成后，系统将自动优化图片质量，为您的展厅带来更好的浏览体验。</p>
-      </div>
-    </aside>
   </section>
 </template>
 
 <style scoped>
 .task-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 18px;
-  background: var(--bg-surface);
-  border-radius: 16px;
-  box-shadow: 0 10px 28px rgba(15, 40, 28, 0.06);
+  display: grid;
+  gap: 12px;
+  padding: 0 clamp(0px, 1vw, 14px) 8px;
+  color: var(--text-primary);
+  font-size: .875rem;
 }
-
-.task-head {
+.task-head, .task-summary-bar, .task-filter-chips, .task-progress, .request-id-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
 }
+.task-head {
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 4px 4px 12px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-subtle);
+}
+.task-panel button { min-height: 44px; border-radius: var(--radius-md); }
+.refresh-btn, .task-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  padding-inline: 10px;
+  color: var(--brand-deep);
+  font-size: .8125rem;
+  font-weight: 600;
+}
+.refresh-btn:hover, .task-action:hover, .collapse:hover { background: var(--brand-accent-subtle); }
+.refresh-btn { flex-shrink: 0; }
+.task-panel button[aria-disabled='true'] { cursor: wait; color: var(--text-tertiary); }
 
-.task-title {
+.task-summary-bar {
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+.summary-chip { display: inline-flex; align-items: baseline; gap: 6px; color: var(--text-secondary); font-size: .8125rem; }
+.summary-chip strong { color: var(--text-primary); font-variant-numeric: tabular-nums; }
+.summary-chip.failed strong, [data-status='FAILED'] .task-state { color: var(--status-error); }
+.record-range { color: var(--text-secondary); font-size: .8125rem; }
+.task-filter-chips { gap: 6px; flex-wrap: wrap; }
+.filter-chip {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--brand-accent);
+  padding-inline: 12px;
+  border: 1px solid var(--border-strong);
+  color: var(--text-secondary);
+  font-size: .8125rem;
+  font-weight: 600;
 }
-
-.task-title h2 {
-  font-size: 15px;
-  font-weight: 750;
-  color: var(--text-primary);
-  margin: 0;
+.filter-chip:hover { background: var(--bg-surface-subtle); }
+.filter-chip[aria-pressed='true'] { border-color: var(--brand-accent-border); background: var(--brand-accent-subtle); color: var(--brand-deep); }
+.filter-count { font-variant-numeric: tabular-nums; }
+.task-empty { padding: 20px 12px; border-block: 1px solid var(--border-subtle); color: var(--text-secondary); text-align: center; }
+.task-error p { margin-bottom: 6px; color: var(--status-error); overflow-wrap: anywhere; }
+.task-groups { display: grid; gap: 14px; }
+.task-group h3, .collapse { color: var(--text-secondary); font-size: .8125rem; font-weight: 650; }
+.collapse { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding-inline: 6px; }
+.collapse .rotated { transform: rotate(-90deg); }
+.task-list { list-style: none; padding: 0; }
+.task-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+  padding-block: 10px;
+  border-bottom: 1px solid var(--border-subtle);
 }
-
-.refresh-btn {
+.task-thumb {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: var(--bg-app);
-  color: var(--text-secondary);
-  border: none;
-  cursor: pointer;
-  transition: background-color .18s, border-color .18s, color .18s;
-}
-
-.refresh-btn:hover:not(:disabled) {
-  background: var(--border-strong);
-  color: var(--text-primary);
-}
-
-.refresh-btn:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.spinning {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
-}
-
-.task-summary-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
-  background: var(--bg-app);
-  border: 1px solid var(--border-strong);
-  border-radius: 10px;
-  font-size: 11px;
-  color: var(--text-secondary);
-}
-
-.summary-chip strong {
-  color: var(--text-primary);
-  font-weight: 700;
-}
-
-.summary-chip.queued strong { color: #0284c7; }
-.summary-chip.processing strong { color: var(--brand-accent); }
-.summary-chip.succeeded strong { color: var(--brand-accent); }
-.summary-chip.failed strong { color: #dc2626; }
-.summary-chip.cancelled strong { color: var(--text-secondary); }
-
-.summary-sep {
-  color: #cbd5e1;
-}
-
-.task-filter-chips {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-}
-
-.filter-chip {
-  padding: 4px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-surface);
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background-color .18s, border-color .18s, color .18s;
-}
-
-.filter-chip:hover {
-  border-color: var(--brand-accent);
-  color: var(--brand-accent);
-}
-
-.filter-chip.active {
-  background: var(--brand-accent-selected);
-  border-color: var(--brand-accent);
-  color: var(--brand-accent);
-  font-weight: 700;
-}
-
-.task-empty {
-  font-size: 13px;
-  color: var(--text-tertiary);
-  padding: 12px 0;
-  text-align: center;
-}
-
-.task-empty.error-state {
-  color: #dc2626;
-}
-
-.group-empty {
-  font-size: 12px;
-  color: var(--text-tertiary);
-  padding: 8px 0;
-}
-
-.task-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.task-group h3,
-.collapse {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text-secondary);
-  margin-bottom: 8px;
-  border: none;
-  background: transparent;
-  padding: 0;
-  cursor: pointer;
-}
-
-.task-group h3.failed-header {
-  color: #dc2626;
-}
-
-.collapse .rotated {
-  transform: rotate(-90deg);
-}
-
-.task-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--bg-app);
-}
-
-.task-item:last-child {
-  border-bottom: none;
-}
-
-.thumb,
-.thumb-fallback {
   width: 36px;
   height: 36px;
-  border-radius: 8px;
-  object-fit: cover;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  color: var(--text-secondary);
   background: var(--bg-surface-subtle);
-  color: var(--brand-accent);
-  display: grid;
-  place-items: center;
-  flex-shrink: 0;
 }
-
-.thumb-fallback.success-thumb {
-  background: var(--mint-soft);
-  color: var(--status-success);
-}
-
-.thumb-fallback.failed-thumb {
-  background: #fef2f2;
-  color: #dc2626;
-}
-
-.thumb-fallback.cancelled-thumb {
-  background: var(--bg-app);
-  color: var(--text-tertiary);
-}
-
-.task-copy {
-  flex: 1;
-  min-width: 0;
-}
-
-.task-copy strong {
+.task-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+[data-status='FAILED'] .task-thumb { color: var(--status-error); background: var(--status-error-surface); }
+[data-status='SUCCEEDED'] .task-thumb { color: var(--status-success); background: var(--mint-soft); }
+.task-copy { min-width: 0; }
+.task-copy strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.task-state, .task-progress, .request-id-row, .copy-feedback { color: var(--text-secondary); font-size: .8125rem; overflow-wrap: anywhere; }
+.task-progress { gap: 8px; max-width: 24rem; font-variant-numeric: tabular-nums; }
+.task-progress progress { flex: 1; min-width: 0; height: 6px; accent-color: var(--brand-accent); }
+.retry-btn { background: var(--brand-accent-subtle); }
+.retry-btn:hover { background: var(--brand-accent-selected); }
+.request-details { grid-column: 2 / -1; }
+.request-id-row { gap: 8px; }
+.request-id-row label { flex: 1; min-width: 0; max-width: 26rem; }
+.request-id-row input {
   display: block;
-  font-size: 12px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-app);
   color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  font: .8125rem/1.5 var(--font-mono);
 }
-
-.task-copy span {
-  font-size: 11px;
-  color: var(--text-tertiary);
+.copy-req-btn { align-self: end; }
+@media (max-width: 480px) {
+  .task-filter-chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .filter-chip { justify-content: center; gap: 4px; padding-inline: 4px; }
+  .task-item { column-gap: 8px; }
+  .request-details { grid-column: 1 / -1; }
+  .request-id-row input { font-size: 1rem; }
 }
-
-.task-copy span.error-msg {
-  color: #dc2626;
+@media (max-width: 360px) {
+  .task-filter-chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filter-chip { justify-content: space-between; padding-inline: 12px; }
 }
-
-.request-id-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-top: 2px;
-}
-
-.req-id {
-  font-family: monospace;
-  font-size: 11px;
-  color: var(--text-tertiary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 140px;
-}
-
-.copy-req-btn {
-  font-size: 11px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  border: 1px solid #cbd5e1;
-  background: var(--bg-app);
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-
-.ready-tag {
-  font-size: 11px;
-  font-weight: 750;
-  color: var(--brand-accent);
-  background: var(--brand-accent-subtle);
-  padding: 2px 6px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
-.cancelling-tag {
-  font-size: 11px;
-  font-weight: 750;
-  color: #f59e0b;
-  background: #fef3c7;
-  padding: 2px 6px;
-  border-radius: 999px;
-  white-space: nowrap;
-}
-
-.pct {
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--brand-accent);
-}
-
-.bar {
-  height: 5px;
-  margin-top: 6px;
-  border-radius: 999px;
-  background: var(--border-strong);
-  overflow: hidden;
-}
-
-.fill {
-  height: 100%;
-  background: var(--brand-accent);
-  transition: width 0.3s ease;
-}
-
-.icon-x {
-  width: 24px;
-  height: 24px;
-  display: grid;
-  place-items: center;
-  color: var(--text-tertiary);
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  border-radius: 6px;
-}
-
-.icon-x:hover {
-  background: var(--bg-app);
-  color: #ef4444;
-}
-
-.retry-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  border-radius: 6px;
-  border: 1px solid #fecaca;
-  background: #fef2f2;
-  color: #dc2626;
-  font-size: 11px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color .18s, border-color .18s, color .18s;
-}
-
-.retry-btn:hover {
-  background: #fee2e2;
-}
-
-.pause-btn {
-  padding: 5px 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 650;
-  color: var(--brand-accent);
-  background: var(--brand-accent-subtle);
-  border: none;
-  cursor: pointer;
-}
-
-.tip-box {
-  display: flex;
-  gap: 10px;
-  padding: 12px;
-  border-radius: 12px;
-  background: var(--brand-accent-subtle);
-  color: var(--brand-deep);
-}
-
-.tip-box strong {
-  display: block;
-  font-size: 12px;
-  margin-bottom: 2px;
-}
-
-.tip-box p {
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-  margin: 0;
+@media (prefers-reduced-motion: no-preference) {
+  .spinning { animation: task-spin 1s linear infinite; }
+  @keyframes task-spin { to { transform: rotate(360deg); } }
 }
 </style>
