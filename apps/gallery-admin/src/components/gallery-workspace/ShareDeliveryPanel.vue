@@ -236,7 +236,7 @@ function shareStatusLabel(status: string) {
 <template>
   <Transition name="modal-fade">
     <div v-if="show" class="modal-backdrop" @click.self="$emit('close')">
-      <div ref="modalRoot" class="share-modal-card" :class="{ 'is-poster-studio': activeShareTab === 'poster' }" role="dialog" aria-modal="true" aria-labelledby="share-delivery-title" tabindex="-1">
+      <div ref="modalRoot" class="share-modal-card ripple-surface" :class="{ 'is-poster-studio': activeShareTab === 'poster' }" role="dialog" aria-modal="true" aria-labelledby="share-delivery-title" tabindex="-1">
         <!-- Header -->
         <header class="modal-header">
           <div class="header-title">

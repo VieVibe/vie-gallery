@@ -645,8 +645,8 @@ async function reloadGalleryAccess() {
 </script>
 
 <template>
-  <div class="album-workspace">
-    <header v-if="currentUser" class="workspace-nav">
+  <div class="album-workspace ripple-surface">
+    <header v-if="currentUser" class="workspace-nav green-flow ripple-surface">
       <RouterLink to="/" class="workspace-brand"><BrandMark :size="28" /><span>阳光明媚</span></RouterLink>
       <div class="workspace-account" @focusout="!($event.currentTarget as HTMLElement).contains($event.relatedTarget as Node | null) && (userMenuOpen = false)">
         <button class="workspace-user-chip" type="button" :aria-expanded="userMenuOpen" aria-label="账户菜单" @click="userMenuOpen = !userMenuOpen">
@@ -703,7 +703,7 @@ async function reloadGalleryAccess() {
     <div v-else-if="workspace.gallery.value" ref="workspaceBody" class="workspace-body">
       <RouterLink to="/" class="workspace-back"><Icon name="arrow-left" :size="16" />我的相册</RouterLink>
 
-      <section class="workspace-heading" aria-labelledby="workspace-album-title">
+      <section class="workspace-heading green-flow ripple-surface" aria-labelledby="workspace-album-title">
         <button v-if="coverPhoto" class="workspace-cover" type="button" aria-label="查看相册封面" @click="openLightbox(coverPhoto, false)">
           <PhotoThumbnail :photo="coverPhoto" compact />
           <span>封面</span>
@@ -782,6 +782,7 @@ async function reloadGalleryAccess() {
             :loading="taskCenter.loading.value"
             :refreshing="taskCenter.refreshing.value"
             :error="taskCenter.error.value"
+            :upload-progress="workspace.uploading.value ? workspace.uploadProgress.value : undefined"
             :can-write="canPhotoWrite"
             :filter="taskCenter.filter.value"
             @update:filter="taskCenter.filter.value = $event"
@@ -791,7 +792,7 @@ async function reloadGalleryAccess() {
           />
         </details>
 
-        <details v-if="canConfig" class="workspace-disclosure workspace-spatial" @toggle="revealSpatialSettings">
+        <details v-if="canConfig" class="workspace-disclosure workspace-spatial" data-no-ripple @toggle="revealSpatialSettings">
           <summary><Icon name="gallery" :size="17" /><span>空间展示</span><Icon name="chevron-down" :size="16" class="disclosure-chevron" /></summary>
           <QuickStylePicker
             v-if="spatialOpened"
@@ -806,7 +807,7 @@ async function reloadGalleryAccess() {
         </details>
       </div>
 
-      <section id="workspace-photos" class="photo-panel" aria-labelledby="workspace-photos-title">
+      <section id="workspace-photos" class="photo-panel ripple-surface" aria-labelledby="workspace-photos-title">
         <div ref="toolbarStart" class="toolbar-start" aria-hidden="true"></div>
         <div class="photo-toolbar" :class="{ 'is-pinned': toolbarPinned }">
           <div class="photo-toolbar-title">

@@ -1,6 +1,25 @@
 import { expect, test } from '@playwright/test'
 import { mockGallery } from './helpers/mockGallery'
 
+test('a pointer tap gives the album temporary background feedback and respects reduced motion', async ({ page }) => {
+  await mockGallery(page, { defaultView: true })
+  await page.goto('/g/effects-fixture')
+  const header = page.locator('.exhibition-header')
+  await expect(header).toHaveCSS('background-image', /radial-gradient/)
+  const thumbnails = page.getByRole('button', { name: '缩略图', exact: true })
+  await thumbnails.click()
+  await expect(thumbnails).toHaveAttribute('aria-pressed', 'true')
+  const ripple = page.locator('#album-photos > .surface-ripple')
+  await expect(ripple).toHaveCSS('pointer-events', 'none')
+  await expect(ripple).toHaveAttribute('aria-hidden', 'true')
+  await expect(ripple).toHaveCount(0)
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.getByRole('button', { name: '画册', exact: true }).click()
+  await expect(ripple).toHaveCount(0)
+  await expect(header).toHaveCSS('animation-name', 'none')
+})
+
 test('new visitors see the chosen cover and can start reading without starting WebGL', async ({ page }) => {
   await mockGallery(page, { defaultView: true })
   await page.route('**/api/public/g/effects-fixture', route => route.fulfill({

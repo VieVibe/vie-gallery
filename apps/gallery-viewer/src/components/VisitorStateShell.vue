@@ -1,7 +1,7 @@
 <template>
   <main class="visitor-state">
-    <header class="state-brand"><img src="/favicon.svg" width="28" height="28" alt="" /><span>阳光明媚</span></header>
-    <section class="state-content"><slot /></section>
+    <header class="state-brand green-flow ripple-surface"><img src="/favicon.svg" width="28" height="28" alt="" /><span>阳光明媚</span></header>
+    <section class="state-content ripple-surface"><slot /></section>
   </main>
 </template>
 
@@ -14,11 +14,13 @@
   min-height: 64px;
   padding: max(10px, env(safe-area-inset-top)) var(--editorial-gutter) 10px;
   border-bottom: 1px solid var(--editorial-line);
-  background: #fff;
+  position: relative;
+  background-color: var(--green-surface);
   font: 700 1.1rem/1.4 var(--font-sans);
 }
 .state-brand img { flex: 0 0 auto; }
 .state-content {
+  position: relative;
   width: min(480px, calc(100% - 2 * var(--editorial-gutter)));
   margin: 36px auto max(36px, env(safe-area-inset-bottom));
   padding: clamp(22px, 4vw, 42px);

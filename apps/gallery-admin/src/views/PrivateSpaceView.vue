@@ -178,8 +178,8 @@ onBeforeUnmount(() => { pauseRequested.value = true; window.removeEventListener(
 </script>
 
 <template>
-  <div class="private-space studio-layout">
-    <header class="space-header studio-nav">
+  <div class="private-space studio-layout ripple-surface">
+    <header class="space-header studio-nav green-flow ripple-surface">
       <div class="space-brand studio-brand"><BrandMark :size="30" /><span>阳光明媚</span></div>
       <nav class="studio-tabs private-nav" aria-label="主导航"><button class="studio-tab is-active" aria-current="page" @click="navigate('')">私人空间</button></nav>
       <p class="studio-aside-note">珍贵的原件，安心收好。<span>留住画质，也留住每一刻的细节。</span></p>
@@ -239,7 +239,7 @@ onBeforeUnmount(() => { pauseRequested.value = true; window.removeEventListener(
 
 <style scoped>
 .private-space { min-height: 100dvh; background: var(--bg-app); }
-.space-header { min-height: 68px; padding: 8px max(var(--studio-gutter), calc((100% - var(--studio-width)) / 2)); border-bottom: 1px solid var(--border-strong); background: var(--bg-surface); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.space-header { min-height: 68px; padding: 8px max(var(--studio-gutter), calc((100% - var(--studio-width)) / 2)); border-bottom: 1px solid var(--border-strong); background-color: var(--green-surface); display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .space-brand, .account, .toolbar-actions, .download-tools { display: flex; align-items: center; gap: 16px; }
 .space-brand { gap: 9px; font-weight: 650; white-space: nowrap; }
 .private-nav button { min-height: 44px; color: var(--brand-deep); font-size: 14px; }

@@ -98,7 +98,7 @@ watch(() => props.photos.length, async (count, firstNew) => {
 
 <template>
   <main class="album-main">
-    <section class="album-opening" :class="{ 'long-title': longTitle }" aria-labelledby="album-title">
+    <section class="album-opening green-flow ripple-surface" :class="{ 'long-title': longTitle }" aria-labelledby="album-title">
       <figure class="album-cover" :style="{ '--cover-ratio': coverRatio }">
         <div class="album-print">
           <AlbumImage
@@ -131,7 +131,7 @@ watch(() => props.photos.length, async (count, firstNew) => {
       </div>
     </section>
 
-    <section v-if="photos.length" id="album-photos" class="album-photos" aria-labelledby="album-photos-title" :aria-busy="loadingMore">
+    <section v-if="photos.length" id="album-photos" class="album-photos ripple-surface" aria-labelledby="album-photos-title" :aria-busy="loadingMore">
       <header ref="photoToolbar" class="album-photos-heading">
         <h2 id="album-photos-title" ref="photoHeading" tabindex="-1">全部照片</h2>
         <div v-if="total > 1" class="album-layout" role="group" aria-label="照片排列方式" :class="{ compact }">
@@ -161,7 +161,7 @@ watch(() => props.photos.length, async (count, firstNew) => {
 .album-main {
   width: min(100%, var(--editorial-width));
   margin-inline: auto;
-  padding: clamp(14px, 2.4vw, 36px) var(--editorial-gutter) 24px;
+  padding: 0 var(--editorial-gutter) 24px;
 }
 .album-opening {
   position: relative;
@@ -170,10 +170,10 @@ watch(() => props.photos.length, async (count, firstNew) => {
   grid-template-areas: 'cover' 'intro';
   align-items: center;
   gap: clamp(18px, 3vw, 44px);
-  padding-bottom: clamp(22px, 3.4vw, 52px);
+  margin-inline: calc(-1 * var(--editorial-gutter));
+  padding: clamp(14px, 2.4vw, 36px) var(--editorial-gutter) clamp(22px, 3.4vw, 52px);
   border-bottom: 0;
 }
-.album-opening::before { content: ''; position: absolute; z-index: -1; inset: calc(-1 * clamp(14px, 2.4vw, 36px)) calc(-1 * var(--editorial-gutter)) 0; background: var(--editorial-welcome); }
 .album-cover {
   --print-height: clamp(168px, 36svh, 380px);
   grid-area: cover;
@@ -249,7 +249,7 @@ watch(() => props.photos.length, async (count, firstNew) => {
   isolation: isolate;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--editorial-tint);
 }
 .album-layout::before {
@@ -258,10 +258,11 @@ watch(() => props.photos.length, async (count, firstNew) => {
   z-index: -1;
   inset: 3px auto 3px 3px;
   width: calc(50% - 3px);
-  background: var(--editorial-selected);
-  border: 1px solid #a9c8b2;
-  border-radius: 6px;
-  transition: transform .24s var(--ease-smooth);
+  background: linear-gradient(150deg, #f0f9ef, #d7eddd);
+  box-shadow: inset 0 1px 0 #fff, 0 2px 5px #28664a1a;
+  border: 1px solid #accfb7;
+  border-radius: 999px;
+  transition: transform .38s cubic-bezier(.2,.85,.25,1.12);
 }
 .album-layout.compact::before { transform: translateX(100%); }
 .album-layout button {
@@ -273,9 +274,18 @@ watch(() => props.photos.length, async (count, firstNew) => {
   padding: 0 12px;
   color: var(--editorial-muted);
   font-size: .8125rem;
-  border-radius: 7px;
+  border-radius: 999px;
 }
-.album-layout button[aria-pressed='true'] { color: var(--editorial-accent-hover); font-weight: 650; }
+.album-layout button[aria-pressed='true'] { color: var(--editorial-accent); font-weight: 650; }
+.album-start { border-radius: 999px; box-shadow: inset 0 1px 0 #ffffff24, 0 4px 12px #28664a24; }
+.album-cover { box-shadow: 0 2px 4px #20212606, 0 18px 48px -20px #20212630; }
+.album-photos-heading { background: #f8fcf7f0; backdrop-filter: blur(14px) saturate(1.1); }
+@media (prefers-reduced-motion: no-preference) {
+  .album-start { transition: transform .22s var(--ease-smooth), box-shadow .22s; }
+  .album-start:active:enabled { transform: scale(.97); }
+  .album-layout button { transition: color .14s, scale .22s var(--ease-smooth); }
+  .album-layout button:active { scale: .96; }
+}
 .album-error { margin-top: 24px; color: #943d2c; text-align: center; }
 .album-more { display: flex; width: fit-content; margin: 32px auto 0; padding: 0 20px; border: 1px solid var(--editorial-line); border-radius: 8px; color: var(--editorial-ink); background: #fff; }
 .album-more[aria-disabled='true'] { opacity: .65; cursor: wait; }

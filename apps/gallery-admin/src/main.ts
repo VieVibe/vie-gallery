@@ -7,6 +7,8 @@ import './styles.css'
 import './styles/studio-navigation.css'
 import './styles/animations.css'
 import './styles/buttons.css'
+import '../../../packages/gallery-ui/surface-motion.css'
+import { installSurfaceRipples } from '../../../packages/gallery-ui/surface-motion'
 
 const router = createRouter({
   history: createWebHistory('/app/'),
@@ -76,3 +78,4 @@ router.beforeEach(async (to) => {
 })
 
 createApp(App).use(router).mount('#app')
+installSurfaceRipples('.ripple-surface, .admin-shell')

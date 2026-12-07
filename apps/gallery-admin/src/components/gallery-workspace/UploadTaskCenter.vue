@@ -9,6 +9,7 @@ const props = withDefaults(defineProps<{
   summary: UploadTaskSummary
   loading: boolean
   refreshing?: boolean
+  uploadProgress?: number
   error?: Error | null
   canWrite?: boolean
   filter: TaskFilter
@@ -98,7 +99,14 @@ async function copyRequestId(task: UploadTask, event: MouseEvent) {
 </script>
 
 <template>
-  <section class="task-panel" aria-label="上传任务中心">
+  <section class="task-panel ripple-surface" aria-label="上传任务中心">
+    <Transition name="transfer">
+      <div v-if="uploadProgress !== undefined" class="transfer-status green-flow">
+        <Icon name="upload" :size="18" aria-hidden="true" />
+        <span>正在上传 {{ uploadProgress }}%</span>
+        <progress :value="uploadProgress" max="100" aria-label="本批照片上传进度" />
+      </div>
+    </Transition>
     <header class="task-head">
       <div class="task-summary-bar" role="group" aria-label="相册任务总数">
         <span class="summary-chip queued">排队 <strong>{{ summary.queued }}</strong></span>
@@ -234,7 +242,21 @@ async function copyRequestId(task: UploadTask, event: MouseEvent) {
   font-weight: 600;
 }
 .filter-chip:hover { background: var(--bg-surface-subtle); }
-.filter-chip[aria-pressed='true'] { border-color: var(--brand-accent-border); background: var(--brand-accent-subtle); color: var(--brand-deep); }
+.filter-chip[aria-pressed='true'] { border-color: var(--brand-accent-border); background: var(--brand-accent-selected); color: var(--brand-deep); }
+.task-panel .filter-chip { border-radius: 999px; }
+.transfer-status {
+  display: grid;
+  grid-template-columns: auto auto minmax(24px, 1fr);
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  color: var(--brand-deep);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.transfer-status progress { width: 100%; height: 6px; accent-color: var(--brand-accent); }
 .filter-count { font-variant-numeric: tabular-nums; }
 .task-empty { padding: 20px 12px; border-block: 1px solid var(--border-subtle); color: var(--text-secondary); text-align: center; }
 .task-error p { margin-bottom: 6px; color: var(--status-error); overflow-wrap: anywhere; }
@@ -298,6 +320,10 @@ async function copyRequestId(task: UploadTask, event: MouseEvent) {
   .filter-chip { justify-content: space-between; padding-inline: 12px; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .transfer-enter-active { transition: clip-path .4s var(--ease-spring), opacity .22s; }
+  .transfer-leave-active { transition: clip-path .26s ease, opacity .2s; }
+  .transfer-enter-from, .transfer-leave-to { clip-path: inset(0 64% 0 0 round 999px); opacity: 0; }
+  .transfer-enter-to, .transfer-leave-from { clip-path: inset(0 round 999px); }
   .spinning { animation: task-spin 1s linear infinite; }
   @keyframes task-spin { to { transform: rotate(360deg); } }
 }

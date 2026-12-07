@@ -495,9 +495,9 @@ async function handleDeleteGallery() {
 </script>
 
 <template>
-  <div v-if="!currentUser" class="auth-immersive">
+  <div v-if="!currentUser" class="auth-immersive ripple-surface">
     <EffectShowcase />
-    <section class="auth-card" aria-labelledby="creator-access">
+    <section class="auth-card ripple-surface" aria-labelledby="creator-access">
       <div class="auth-header">
         <h2 id="creator-access">{{ authMode === 'register' ? '创建你的账户' : '欢迎回到你的空间' }}</h2>
         <p>{{ authMode === 'register' ? '创建账户后即可布置你的第一个展厅。' : '登录后继续整理照片与布置展厅。' }}</p>
@@ -544,9 +544,9 @@ async function handleDeleteGallery() {
   </div>
 
   <!-- 我的空间 -->
-  <div v-else class="space-page studio-layout">
+  <div v-else class="space-page studio-layout ripple-surface">
 
-    <header class="space-nav studio-nav">
+    <header class="space-nav studio-nav green-flow ripple-surface">
       <RouterLink to="/" class="space-brand studio-brand">
         <BrandMark :size="28" />
         <span class="space-brand-name">阳光明媚</span>
@@ -577,7 +577,7 @@ async function handleDeleteGallery() {
     </header>
 
     <section class="space-body studio-body" aria-labelledby="album-library-title">
-      <div class="library-welcome" :class="{ 'has-covers': welcomeCovers.length }">
+      <div class="library-welcome green-flow ripple-surface" :class="{ 'has-covers': welcomeCovers.length }">
         <div class="welcome-copy">
           <p>今天，也有值得记录的瞬间</p>
           <h2>把日子，<br />过成一册。</h2>
@@ -704,7 +704,7 @@ async function handleDeleteGallery() {
       <div v-if="showCreateModal" class="modal-backdrop" @click.self="!creating && (showCreateModal = false)">
         <div
           ref="createModalRoot"
-          class="modal-card"
+          class="modal-card ripple-surface"
           role="dialog"
           aria-modal="true"
           aria-labelledby="create-title"

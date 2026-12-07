@@ -36,7 +36,7 @@ const { root } = useModalFocus(computed(() => props.show), {
     <div v-if="show" class="modal-backdrop" @click.self="!loading && emit('cancel')">
       <div
         ref="root"
-        class="modal-card"
+        class="modal-card ripple-surface"
         role="dialog"
         aria-modal="true"
         :aria-labelledby="'confirm-title'"

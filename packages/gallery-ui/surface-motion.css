@@ -1,0 +1,46 @@
+:root {
+  --green-surface: #e8f4e6;
+  --green-flow-size: 165% 150%;
+  --green-flow:
+    radial-gradient(ellipse at 35% 10%, #f9fff5 0%, transparent 46%),
+    radial-gradient(ellipse at 72% 85%, #cee9d9 0%, transparent 49%),
+    linear-gradient(112deg, #ecf7ed, #dcedd2 52%, #ebf7ed);
+}
+
+.green-flow {
+  background-color: var(--green-surface);
+  background-image: var(--green-flow);
+  background-size: var(--green-flow-size);
+  background-position: 55% 50%;
+}
+
+:where(.ripple-surface) { position: relative; }
+.ripple-surface { isolation: isolate; }
+.surface-ripple {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  overflow: clip;
+  border-radius: inherit;
+}
+.surface-ripple span {
+  position: absolute;
+  width: 220px;
+  height: 220px;
+  border: 1px solid #378d6066;
+  border-radius: 50%;
+  box-shadow: 0 0 0 13px #378d601c, inset 0 0 24px #a0d9ad38;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .green-flow { animation: green-flow 4.6s ease-in-out both; }
+  @keyframes green-flow {
+    from { background-position: 0% 25%; }
+    to { background-position: 100% 75%; }
+  }
+  @keyframes surface-open {
+    from { opacity: 0; transform: translateY(5px) scale(.97); }
+    to { opacity: 1; transform: none; }
+  }
+}

@@ -123,7 +123,7 @@ function keepFocusInDialog(event: KeyboardEvent) {
 <template>
   <Teleport to="body">
     <dialog v-if="show" ref="dialog" class="share-sheet" :class="{ 'is-album-share': editorial }" :aria-labelledby="titleId" aria-modal="true" @keydown="keepFocusInDialog" @cancel.prevent="emit('close')" @click.self="emit('close')">
-      <div class="share-content">
+      <div class="share-content" :class="{ 'ripple-surface': editorial }">
         <header class="sheet-header">
           <h2 :id="titleId">把影展分享给朋友</h2>
           <button ref="closeButton" class="sheet-close" type="button" aria-label="关闭分享" @click="emit('close')"><Icon name="x" :size="20" /></button>

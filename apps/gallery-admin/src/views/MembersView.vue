@@ -195,8 +195,8 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="members-page studio-layout">
-    <header class="members-nav studio-nav">
+  <div class="members-page studio-layout ripple-surface">
+    <header class="members-nav studio-nav green-flow ripple-surface">
       <RouterLink to="/" class="brand studio-brand">
         <BrandMark :size="28" />
         <span>阳光明媚</span>

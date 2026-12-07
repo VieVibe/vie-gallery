@@ -705,7 +705,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="config-page" :class="{ 'is-full': isFullscreen, 'is-collection-config': !!currentSpatialPreset }">
+  <div class="config-page" data-no-ripple :class="{ 'is-full': isFullscreen, 'is-collection-config': !!currentSpatialPreset }">
     <div class="config-scene" aria-hidden="true"></div>
 
     <header class="config-nav">

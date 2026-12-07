@@ -643,7 +643,7 @@ function resetView() {
         <button type="button" @click="webglFallbackMessage = ''">知道了</button>
       </div>
 
-      <header class="exhibition-header" :inert="isImmersive || undefined">
+      <header class="exhibition-header" :class="{ 'green-flow ripple-surface': viewMode === '2d' }" :inert="isImmersive || undefined">
         <button type="button" class="exhibition-brand" @click="returnToStart" :aria-label="viewMode === '3d' ? '阳光明媚 · 回到展厅起点' : '阳光明媚 · 回到封面'"><img src="/favicon.svg" width="30" height="30" alt="" /><span>阳光明媚</span></button>
         <div class="exhibition-tools">
           <button type="button" class="exhibition-mode" :disabled="showEarlyAlbum" @click="toggleViewMode">

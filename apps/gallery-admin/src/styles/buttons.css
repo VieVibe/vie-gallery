@@ -1,4 +1,26 @@
 /* Shared controls: motion stays local to the control that owns it. */
+.btn-primary, .workspace-button.primary, .space-create-btn {
+  border-radius: 999px;
+  background: var(--control-fill);
+  box-shadow: var(--control-shadow);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .btn, .workspace-button, .space-create-btn {
+    transition: background-color 180ms, box-shadow 180ms, transform 220ms var(--ease-spring);
+  }
+  .btn:active:not(:disabled), .workspace-button:active:not(:disabled), .space-create-btn:active {
+    transform: scale(.97);
+  }
+  :where(.auth-tabs, .studio-tabs, .status-filter-group, .view-toggle, .photo-filter-toolbar, .task-filter-chips, .share-tabs) button {
+    transition: scale 220ms var(--ease-spring), background-color 180ms, color 180ms;
+  }
+  :where(.auth-tabs, .studio-tabs, .status-filter-group, .view-toggle, .photo-filter-toolbar, .task-filter-chips, .share-tabs) button:active:enabled {
+    scale: .96;
+  }
+  .modal-fade-enter-active :is(.modal-card, .share-modal-card) {
+    animation: surface-open 240ms var(--ease-spring);
+  }
+}
 .btn.solid { background: var(--brand-accent); color: var(--text-inverse); }
 .btn.solid:hover:not(:disabled) { background: var(--brand-deep); }
 .btn.ghost, .btn.outline { background: var(--bg-surface); border: 1px solid var(--border-strong); color: var(--text-primary); }

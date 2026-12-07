@@ -18,7 +18,7 @@ import BrandMark from './components/BrandMark.vue'
 </template>
 
 <style scoped>
-.admin-shell { min-height: 100dvh; background: var(--bg-app); color: var(--text-primary); }
+.admin-shell { position: relative; isolation: isolate; min-height: 100dvh; background: var(--bg-app); color: var(--text-primary); }
 .skip-link { position: fixed; left: 20px; top: 12px; z-index: 2000; padding: 12px 18px; border-radius: 8px; background: var(--brand-deep); color: white; transform: translateY(-200%); opacity: 0; pointer-events: none; }
 .skip-link:focus { transform: translateY(0); opacity: 1; pointer-events: auto; }
 .content-viewport:focus { outline: none; }
