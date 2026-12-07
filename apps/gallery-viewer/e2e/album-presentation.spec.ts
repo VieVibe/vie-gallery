@@ -314,6 +314,27 @@ test('the reader makes a pending next page explicit instead of leaving the next 
   }
 })
 
+test('the reader can retry a failed next page without losing keyboard focus', async ({ page }) => {
+  await mockGallery(page, { count: 51, defaultView: true })
+  let failNextPage = true
+  await page.route('**/api/public/g/effects-fixture/photos?**', async route => {
+    if (new URL(route.request().url()).searchParams.get('page') !== '1' || !failNextPage) return route.fallback()
+    failNextPage = false
+    await route.fulfill({ status: 500, json: { message: '照片暂时不可用' } })
+  })
+
+  await page.goto('/g/effects-fixture')
+  await page.getByRole('button', { name: '查看照片 50：Sample 50' }).click()
+  const dialog = page.getByRole('dialog')
+  const next = dialog.getByRole('button', { name: '下一张' })
+  await next.focus()
+  await page.keyboard.press('Enter')
+  await expect(dialog.getByRole('status')).toContainText(/加载失败/)
+  await expect(next).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog).toHaveAccessibleName('Sample 51')
+})
+
 test('the thumbnail index fits a phone, keeps reading order and focuses newly loaded photos', async ({ page }) => {
   await mockGallery(page, { count: 51, defaultView: true })
   await page.setViewportSize({ width: 320, height: 720 })
@@ -362,9 +383,36 @@ test('the album page control pauses input while loading and restores keyboard re
     await more.focus()
     await page.keyboard.press('Enter')
     await expect(more).toHaveText('正在加载…')
-    await expect(more).toHaveAttribute('disabled', '')
+    await expect(more).toBeDisabled()
+    await expect(more).toBeFocused()
     releaseNextPage()
     await expect(page.getByRole('button', { name: '查看照片 51：Sample 51' })).toBeFocused()
+  } finally {
+    releaseNextPage()
+  }
+})
+
+test('loading another album page leaves focus where the visitor moved it', async ({ page }) => {
+  await mockGallery(page, { count: 51, defaultView: true })
+  let releaseNextPage!: () => void
+  const nextPage = new Promise<void>(resolve => { releaseNextPage = resolve })
+  await page.route('**/api/public/g/effects-fixture/photos?**', async route => {
+    if (new URL(route.request().url()).searchParams.get('page') !== '1') return route.fallback()
+    await nextPage
+    await route.fallback()
+  })
+
+  try {
+    await page.goto('/g/effects-fixture')
+    const more = page.locator('button.album-more')
+    await more.focus()
+    await page.keyboard.press('Enter')
+    await expect(more).toBeDisabled()
+    const backToCover = page.getByRole('button', { name: '回到封面', exact: true })
+    await backToCover.focus()
+    releaseNextPage()
+    await expect(page.getByRole('button', { name: '查看照片 51：Sample 51' })).toBeVisible()
+    await expect(backToCover).toBeFocused({ timeout: 3000 })
   } finally {
     releaseNextPage()
   }

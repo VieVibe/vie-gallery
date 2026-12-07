@@ -1,6 +1,21 @@
 import { test, expect } from '@playwright/test'
 import { mockGallery } from './helpers/mockGallery'
 
+test('the narrow photo reader displays a full-width image with controls below it', async ({ page }) => {
+  await mockGallery(page, { defaultView: true })
+  await page.setViewportSize({ width: 540, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/g/effects-fixture')
+  await page.getByRole('button', { name: '查看照片 2：Sample 2', exact: true }).click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog.getByRole('button', { name: '放大照片' })).toBeEnabled()
+  const image = (await dialog.getByRole('img', { name: 'Sample 2' }).boundingBox())!
+  const next = (await dialog.getByRole('button', { name: '下一张' }).boundingBox())!
+  expect(image.width).toBeGreaterThan(500)
+  expect(image.width / image.height).toBeCloseTo(1.5, 2)
+  expect(next.y).toBeGreaterThan(image.y + image.height)
+})
+
 test('photo details can be enlarged, panned with the keyboard and reset on the next photo', async ({ page }) => {
   await mockGallery(page, { defaultView: true })
   await page.setViewportSize({ width: 390, height: 844 })

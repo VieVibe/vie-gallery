@@ -8,7 +8,7 @@ import { mockGallery } from '../../gallery-viewer/e2e/helpers/mockGallery'
 async function studio(page: Page, arrangement: SpatialPreset = 'memory-life') {
   const config = applySpatialPreset(VIEWER_PRESETS['memory-life'], arrangement)
   config.camera.autoRotate = false
-  let draft = JSON.stringify(config), saves = 0, failSave = false
+  let draft = JSON.stringify(config), saves = 0, failSave = false, failLoad = false
   const errors: string[] = []
   page.on('pageerror', error => errors.push(error.message))
   await mockGallery(page, { config, shared: true, count: 8 })
@@ -36,10 +36,11 @@ async function studio(page: Page, arrangement: SpatialPreset = 'memory-life') {
       if (failSave) return route.fulfill({ status: 503 })
       draft = route.request().postDataJSON().configJson
     }
+    if (route.request().method() === 'GET' && failLoad) return route.fulfill({ status: 503 })
     return route.fulfill({ json: { configJson: draft, schemaVersion: 1 } })
   })
   await page.route('**/api/galleries/studio/viewer-config/versions**', route => route.fulfill({ json: { items: [], total: 0 } }))
-  return { draft: () => JSON.parse(draft), saves: () => saves, fail: () => { failSave = true }, errors }
+  return { draft: () => JSON.parse(draft), saves: () => saves, fail: () => { failSave = true }, setLoadFailure: (failing: boolean) => { failLoad = failing }, errors }
 }
 
 test('three worlds save, survive reload and remain usable in narrow layouts', async ({ page }, info) => {
@@ -52,10 +53,22 @@ test('three worlds save, survive reload and remain usable in narrow layouts', as
     await picker.getByRole('button', { name: new RegExp(`^${world.label}`) }).click()
     await expect.poll(() => data.draft().layout.params.arrangement).toBe(world.id)
   }
+  await expect(picker.getByRole('status')).toHaveText('风格已保存')
   await page.reload(); await page.locator('.workspace-spatial > summary').click()
   await expect(picker.getByRole('button', { name: /^照片交响/ })).toHaveAttribute('aria-pressed', 'true')
-  await page.setViewportSize({ width: 390, height: 844 })
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 844 })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    const rows = await picker.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+      const { x, y, width, height } = button.getBoundingClientRect()
+      return { x, y, width, bottom: y + height }
+    }))
+    for (let index = 1; index < rows.length; index++) {
+      expect(rows[index].x).toBe(rows[0].x)
+      expect(rows[index].width).toBe(rows[0].width)
+      expect(rows[index].y).toBeGreaterThanOrEqual(rows[index - 1].bottom)
+    }
+  }
   await picker.screenshot({ path: info.outputPath('memory-worlds-picker-mobile.png') })
   expect(data.errors).toEqual([])
 })
@@ -65,10 +78,31 @@ test('a failed quick save restores the previously selected world', async ({ page
   await page.goto('/app/galleries/studio')
   await page.locator('.workspace-spatial > summary').click()
   const picker = page.locator('.quick-styles')
-  await picker.getByRole('button', { name: /^穿过这一刻/ }).click()
-  await expect(picker.getByRole('status')).toContainText('风格没有保存')
+  const portal = picker.getByRole('button', { name: /^穿过这一刻/ })
+  await expect(portal).toBeEnabled()
+  await portal.focus()
+  await page.keyboard.press('Enter')
+  await expect(picker.getByRole('alert')).toContainText('风格没有保存')
+  await expect(portal).toBeFocused({ timeout: 3000 })
   await expect(picker.getByRole('button', { name: /^记忆生命体/ })).toHaveAttribute('aria-pressed', 'true')
   expect(data.draft().layout.params.arrangement).toBe('memory-life')
+})
+
+test('a failed quick load announces the error and lets the creator retry', async ({ page }) => {
+  const data = await studio(page)
+  data.setLoadFailure(true)
+  await page.goto('/app/galleries/studio')
+  await page.locator('.workspace-spatial > summary').click()
+  const picker = page.getByRole('region', { name: '选择展示风格' })
+  const defaultWorld = picker.getByRole('button', { name: /^记忆生命体/ })
+  await expect(picker.getByRole('alert')).toContainText('风格没有载入')
+  await expect(defaultWorld).toBeDisabled()
+
+  data.setLoadFailure(false)
+  await picker.getByRole('button', { name: '重试载入' }).click()
+  await expect(picker.getByRole('alert')).toBeEmpty()
+  await expect(defaultWorld).toBeEnabled()
+  await expect(defaultWorld).toHaveAttribute('aria-pressed', 'true')
 })
 
 test('the real embedded preview switches all three worlds without replacing photo identities', async ({ page }, info) => {

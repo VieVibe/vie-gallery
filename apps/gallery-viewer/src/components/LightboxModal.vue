@@ -48,7 +48,7 @@ const isOpen = computed(() => props.show && !!photo.value)
 const totalPhotos = computed(() => Math.max(props.photos.length, props.total ?? 0))
 const canAdvance = computed(() => props.currentIndex + 1 < totalPhotos.value)
 const nextPageNeeded = computed(() => canAdvance.value && props.currentIndex + 1 === props.photos.length)
-const nextDisabled = computed(() => !canAdvance.value || (nextPageNeeded.value && props.loadingMore))
+const waitingForNext = computed(() => nextPageNeeded.value && props.loadingMore)
 const titleId = useId()
 const helpId = useId()
 const status = ref<'loading' | 'ready' | 'error'>('loading')
@@ -400,12 +400,13 @@ function fallbackPreview(event: Event, thumbnailUrl?: string | null) {
           </div>
         </div>
         <div class="loading-status" role="status" aria-live="polite">
-          <span v-if="nextPageNeeded && loadingMore" class="loading-label">正在加载下一张…</span>
+          <span v-if="waitingForNext" class="loading-label">正在加载下一张…</span>
           <span v-else-if="nextPageNeeded && paginationError" class="loading-label">加载失败，点击下一张重试</span>
           <span v-else-if="status === 'loading'" class="loading-label">正在加载照片…</span>
           <span v-else-if="status === 'ready'" class="sr-only">照片已加载</span>
         </div>
-        <button type="button" class="nav-btn next-btn" :disabled="nextDisabled" aria-label="下一张" @click="select(currentIndex + 1)">
+        <button type="button" class="nav-btn next-btn" :disabled="!canAdvance" :aria-disabled="waitingForNext || undefined"
+          aria-label="下一张" @click="select(currentIndex + 1)">
           <Icon name="arrow-right" :size="24" />
         </button>
       </div>
@@ -499,7 +500,7 @@ function fallbackPreview(event: Event, thumbnailUrl?: string | null) {
   transition: background 0.15s ease;
 }
 .download-action-btn, .retry-btn { gap: 8px; padding: 8px 16px; font-size: 13px; text-decoration: none; }
-.close-btn:hover, .nav-btn:hover:not(:disabled), .retry-btn:hover, .download-action-btn:hover { background: #415448; }
+.close-btn:hover, .nav-btn:hover:not(:disabled, [aria-disabled='true']), .retry-btn:hover, .download-action-btn:hover { background: #415448; }
 button:focus-visible, a:focus-visible { outline: 2px solid #a0c5b2; outline-offset: 4px; }
 .lightbox-stage {
   position: relative;
@@ -531,6 +532,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid #a0c5b2; outline-offs
 }
 .nav-btn { width: 44px; height: 44px; border-radius: 50%; }
 .nav-btn:disabled { opacity: 0.25; cursor: default; }
+.nav-btn[aria-disabled='true'] { opacity: .5; cursor: wait; }
 .loading-status { position: absolute; inset: 0; display: grid; place-items: end center; padding-bottom: 18px; pointer-events: none; }
 .loading-label { padding: 10px 16px; border: 1px solid #ffffff14; border-radius: 24px; background: #171d1ad9; color: #c2cbc1; font-size: 12px; }
 .image-message { max-width: 100%; padding: 12px; text-align: center; overflow-wrap: anywhere; }
@@ -549,7 +551,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid #a0c5b2; outline-offs
 .light-scene :is(.index-current, .photo-title, .close-btn, .nav-btn, .retry-btn, .download-action-btn) { color: #243d2f; }
 .light-scene :is(.photo-indicator, .photo-meta, .message-detail) { color: #506758; }
 .light-scene :is(.close-btn, .nav-btn, .retry-btn, .download-action-btn, .loading-label) { border-color: #bfcec0; background: #f5f8f1; }
-.light-scene :is(.close-btn, .nav-btn:not(:disabled), .retry-btn, .download-action-btn):hover { background: #dcebdd; }
+.light-scene :is(.close-btn, .nav-btn:not(:disabled, [aria-disabled='true']), .retry-btn, .download-action-btn):hover { background: #dcebdd; }
 .light-scene .loading-label { color: #385142; }
 .light-scene .thumbnail-btn { background: #dbe8dc; color: #385142; }
 .light-scene .thumbnail-btn[aria-current='true'] { border-color: #57856a; }
@@ -560,7 +562,7 @@ button:focus-visible, a:focus-visible { outline: 2px solid #a0c5b2; outline-offs
 .is-album-reader :is(.photo-indicator, .photo-meta, .message-detail) { color: #b7bfcd; }
 .is-album-reader .reading-track { color: #414652; }
 .is-album-reader .reading-track i { background: #b7df97; }
-.is-album-reader :is(.close-btn, .nav-btn, .retry-btn, .zoom-button):hover:enabled,
+.is-album-reader :is(.close-btn, .nav-btn, .retry-btn, .zoom-button):hover:enabled:not([aria-disabled='true']),
 .is-album-reader .download-action-btn:hover { background: #394353; }
 .is-album-reader :is(button, a, .image-wrapper):focus-visible { outline-color: #bde6a5; }
 .is-album-reader .loading-label { color: #d1d6e2; background: #22242bef; }
@@ -569,17 +571,20 @@ button:focus-visible, a:focus-visible { outline: 2px solid #a0c5b2; outline-offs
 .is-album-reader .thumbnail-btn:is(:hover, [aria-current='true']) { opacity: 1; }
 .is-album-reader .thumbnail-btn[aria-current='true'] { border-color: #b7df97; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
-@media (max-width: 480px) {
+@media (max-width: 600px) {
+  .lightbox-topbar { padding-top: max(8px, env(safe-area-inset-top)); padding-bottom: 8px; }
   .lightbox-stage { grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) 44px; gap: 8px; }
   .image-wrapper { grid-column: 1 / -1; grid-row: 1; }
   .prev-btn { grid-column: 1; grid-row: 2; justify-self: end; }
   .next-btn { grid-column: 2; grid-row: 2; justify-self: start; }
   .loading-status { bottom: 60px; }
+  .lightbox-bottombar { padding-top: 10px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .photo-title { font-size: 16px; }
+  .thumbnail-nav { gap: clamp(5px, 2vw, 10px); margin-top: 10px; }
 }
 @media (max-height: 440px) {
-  .lightbox-topbar { padding-top: 4px; padding-bottom: 4px; }
-  .lightbox-bottombar { padding-top: 4px; padding-bottom: 4px; }
+  .lightbox-topbar { padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: 4px; }
+  .lightbox-bottombar { padding-top: 4px; padding-bottom: max(4px, env(safe-area-inset-bottom)); }
   .thumbnail-nav, .photo-meta { display: none; }
   .lightbox-stage { grid-template-columns: 44px minmax(0, 1fr) 44px; grid-template-rows: minmax(0, 1fr); }
   .image-wrapper { grid-column: 2; grid-row: 1; }
