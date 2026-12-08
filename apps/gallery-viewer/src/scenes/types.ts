@@ -20,6 +20,7 @@ export interface SceneContext {
   camera: Three.PerspectiveCamera
   textures: Three.Texture[]
   portalChapter?: number
+  getQuality?(): 'low' | 'mid' | 'high'
   hasNextPortalGroup?(): boolean
   crossPortalGroup?(): void
   makePhotos(count: number, width: number, height: number): PhotoInstances

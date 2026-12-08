@@ -119,6 +119,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
     camera.fov = 45; camera.near = .08; camera.far = 160
     this.context.scene.fog = null
     this.artwork = factories[this.preset]({ THREE, scene: this.context.scene, camera, textures: this.textures, portalChapter,
+      getQuality: () => this.context.config.quality === 'auto' ? 'mid' : this.context.config.quality,
       hasNextPortalGroup: this.hasNextPortalGroup,
       crossPortalGroup: () => { this.pendingStart = this.groupStart + this.group.length },
       makePhotos: makePhotoInstances(this.textures), report: this.report, onIndex: local => {

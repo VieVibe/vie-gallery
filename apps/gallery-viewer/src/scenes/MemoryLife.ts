@@ -1,9 +1,10 @@
 import type * as Three from 'three'
 import type { SceneContext, SceneInput, MemoryScene } from './types'
 import { CHAPTER_SECONDS, CYCLE_SECONDS, chapterAt, smoothStep } from './chapterTiming'
+import { createEffectTrails } from './EffectTrails'
 
 // A photographic organism. All artwork remains one connected, breathing gesture.
-export function createMemoryLife({ THREE, scene, camera, makePhotos, report }: SceneContext): MemoryScene {
+export function createMemoryLife({ THREE, scene, camera, makePhotos, report, getQuality }: SceneContext): MemoryScene {
   const COLS = 30, ROWS = 21, BODY = COLS * ROWS, STREAMS = 7, STEPS = 30;
   const COUNT = BODY + STREAMS * STEPS, STRIDE = 8;
   const names = ['光翼', '深海之心', '旋生', '花冠绽放', '双螺旋', '星群聚合'];
@@ -17,11 +18,13 @@ export function createMemoryLife({ THREE, scene, camera, makePhotos, report }: S
   camera.far = 100;
   const photos = makePhotos(COUNT, 1, 1);
   root.add(photos.group);
+  const trails = createEffectTrails(root, '#99dfff', getQuality);
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
   const TAU = Math.PI * 2;
   const hash = (n: number) => { const x = Math.sin(n * 78.233 + 19.19) * 43758.5453; return x - Math.floor(x); };
   const shapes = names.map(() => new Float32Array(COUNT * STRIDE));
+  const lights = new Float32Array(COUNT);
   const put = (array: Float32Array, i: number, x: number, y: number, z: number, rx: number, ry: number, rz: number, sx: number, sy: number) => {
     const k = i * STRIDE;
     array[k] = x; array[k + 1] = y; array[k + 2] = z;
@@ -124,6 +127,7 @@ export function createMemoryLife({ THREE, scene, camera, makePhotos, report }: S
       Math.sin(orbit) * .4, Math.cos(orbit) * .4, orbit + 1.57, .27 * size, .2 * size);
 
     const light = 0.58 + hash(i + 3) * 0.42;
+    lights[i] = light;
     tint.setRGB(light * 0.96, light * 0.985, light);
     photos.setColor(i, tint);
   }
@@ -141,9 +145,11 @@ export function createMemoryLife({ THREE, scene, camera, makePhotos, report }: S
     linePairs.push(row * COLS + COLS - 1, (row + 1) * COLS + COLS - 1);
   }
   const linePositions = new Float32Array(linePairs.length * 3);
+  const lineColors = new Float32Array(linePositions.length);
   const lineGeometry = new THREE.BufferGeometry();
   lineGeometry.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
-  const lineMaterial = new THREE.LineBasicMaterial({ color: '#b6d8e8', transparent: true, opacity: 0.18, depthWrite: false });
+  lineGeometry.setAttribute('color', new THREE.BufferAttribute(lineColors, 3).setUsage(THREE.DynamicDrawUsage));
+  const lineMaterial = new THREE.LineBasicMaterial({ color: '#b6d8e8', vertexColors: true, transparent: true, opacity: 0.32, depthWrite: false });
   const threads = new THREE.LineSegments(lineGeometry, lineMaterial);
   threads.frustumCulled = false;
   root.add(threads);
@@ -151,9 +157,17 @@ export function createMemoryLife({ THREE, scene, camera, makePhotos, report }: S
   const auraGeometry = new THREE.PlaneGeometry(22, 19);
   const auraMaterial = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { energy: { value: 0 } },
+    uniforms: { energy: { value: 0 }, pulse: { value: 0 }, radius: { value: .1 } },
     vertexShader: 'varying vec2 uvv; void main(){ uvv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: 'varying vec2 uvv; uniform float energy; void main(){ vec2 p=(uvv-.5)*vec2(1.,1.1); float g=exp(-dot(p,p)*21.); float h=exp(-dot(p,p)*70.); gl_FragColor=vec4(vec3(.045,.12,.20)*g+vec3(.04,.12,.19)*h*energy,g*.45); }'
+    fragmentShader: `varying vec2 uvv; uniform float energy, pulse, radius;
+      void main(){
+        vec2 p=(uvv-.5)*vec2(1.,1.1);
+        float g=exp(-dot(p,p)*21.);
+        float h=exp(-dot(p,p)*70.);
+        float ring=exp(-pow((length(p)-radius)*34.,2.))*pulse;
+        vec3 light=vec3(.045,.12,.20)*g+vec3(.04,.16,.24)*h*energy+vec3(.08,.27,.38)*ring;
+        gl_FragColor=vec4(light,clamp(g*.5+ring*.3,0.,.8));
+      }`
   });
   const aura = new THREE.Mesh(auraGeometry, auraMaterial);
   aura.position.set(0, -0.1, -4);
@@ -223,24 +237,30 @@ export function createMemoryLife({ THREE, scene, camera, makePhotos, report }: S
     const phase = reduced ? 0 : chapterAt(time).phase;
     const activity = motion[form] + (motion[chapter.to] - motion[form]) * chapter.mix;
     const breathing = reduced ? 1 : 1 + Math.sin(phase * 23) * 0.018;
-    const burst = reduced ? 0 : Math.sin(Math.min(bloomAge, 1.25) * Math.PI / 1.25) * Math.exp(-bloomAge * 0.72) * 0.40;
-    const contraction = (1 - charge * 0.86) * breathing * (1 + burst);
+    const burst = reduced ? 0 : Math.sin(Math.min(bloomAge / 1.6, 1) * Math.PI) ** 2;
+    const contraction = (1 - charge * 0.86) * breathing * (1 + burst * .14);
     root.rotation.y = (portrait ? 0.12 : -0.18) + steerX * (portrait ? 0.18 : 0.28) + Math.sin(phase * 4) * .12;
     root.rotation.x = 0.06 - steerY * 0.12;
     root.rotation.z = (portrait ? -0.055 : 0.12) - steerX * 0.06 + Math.sin(phase * 5) * activity * .23;
     root.position.x = (portrait ? 0 : 2.15) + steerX * 0.25;
     auraMaterial.uniforms.energy.value = charge + burst + (reduced ? 0 : (.5 - .5 * Math.cos(phase * 9)) * activity);
-    lineMaterial.opacity = .19 - activity * .18 + charge * .17;
+    auraMaterial.uniforms.pulse.value = burst;
+    auraMaterial.uniforms.radius.value = .09 + Math.min(bloomAge, 1.6) * .13;
+    aura.position.x = root.position.x;
+    aura.position.y = root.position.y;
+    lineMaterial.opacity = .3 + charge * .22 + burst * .22;
 
     for (let i = 0; i < COUNT; i++) {
       const k = i * STRIDE;
+      const v = i < BODY ? Math.floor(i / COLS) / (ROWS - 1) : ((i - BODY) % STEPS) / (STEPS - 1);
+      // Stagger inside the common transition window, so every layer still meets the loop seam.
+      const layeredBlend = smoothStep((blend - v * .16) / (1 - v * .16));
       for (let j = 0; j < STRIDE; j++) {
         const start = from[k + j];
         let delta = to[k + j] - start;
         if (j >= 3 && j <= 5) delta -= TAU * Math.round(delta / TAU);
-        current[k + j] = start + delta * blend;
+        current[k + j] = start + delta * layeredBlend;
       }
-      const v = i < BODY ? Math.floor(i / COLS) / (ROWS - 1) : ((i - BODY) % STEPS) / (STEPS - 1);
       const u = i < BODY ? (i % COLS) / (COLS - 1) * 2 - 1 : (Math.floor((i - BODY) / STEPS) - 3) / 3;
       const tissue = i < BODY ? 0.11 : 0.24 * v;
       const wave = reduced ? 0 : Math.sin(phase * 31 + v * 5 + u * 2.2) * tissue
@@ -249,6 +269,10 @@ export function createMemoryLife({ THREE, scene, camera, makePhotos, report }: S
       x *= 1 + Math.sin(phase * 7) * activity * .14;
       if (i < BODY) { y += wave * Math.abs(u); z += wave * 1.45; }
       else { x += wave; z += wave * 0.8; }
+      const release = reduced ? 0 : Math.sin(Math.PI * Math.max(0, Math.min(1, (bloomAge - v * .35) / 1.15))) ** 2;
+      x *= 1 + release * .16;
+      y += (v - .5) * release * .8;
+      z += release * Math.sin(u * 3 + v * 2) * .55;
       // A hold pulls every part into the same knot; release sends a coherent pulse through it.
       const swirl = charge * (0.7 + v * 0.65);
       const cs = Math.cos(swirl), sn = Math.sin(swirl);
@@ -261,6 +285,9 @@ export function createMemoryLife({ THREE, scene, camera, makePhotos, report }: S
       dummy.scale.set(current[k + 6] * cellScale, current[k + 7] * cellScale, 1);
       dummy.updateMatrix();
       photos.setMatrix(i, dummy.matrix);
+      const light = lights[i] * (1 + release * .18);
+      tint.setRGB(light * .96, light * .985, light);
+      photos.setColor(i, tint);
       const p = i * 3;
       rendered[p] = xx; rendered[p + 1] = yy; rendered[p + 2] = zz + 0.025;
     }
@@ -270,8 +297,21 @@ export function createMemoryLife({ THREE, scene, camera, makePhotos, report }: S
       linePositions[dest] = rendered[source];
       linePositions[dest + 1] = rendered[source + 1];
       linePositions[dest + 2] = rendered[source + 2];
+      const glow = reduced ? .45 : .28 + .72 * Math.max(0, Math.cos(i * .12 - phase * 28)) ** 8;
+      lineColors[dest] = glow * .7; lineColors[dest + 1] = glow * .9; lineColors[dest + 2] = glow;
     }
     lineGeometry.attributes.position.needsUpdate = true;
+    lineGeometry.attributes.color.needsUpdate = true;
+    for (let i = 0; i < trails.count; i++) {
+      const angle = i * 2.399963, lane = (i % 7) / 6;
+      const r = .65 + Math.min(bloomAge, 1.6) * (2.2 + lane * 1.8);
+      const length = (.16 + burst * .85) * (portrait || getQuality?.() === 'low' ? .6 : 1);
+      const z = Math.sin(i * 1.7) * 1.5;
+      const k = i * 6, cs = Math.cos(angle), sn = Math.sin(angle);
+      trails.positions[k] = cs * (r - length); trails.positions[k + 1] = sn * (r - length) * .7; trails.positions[k + 2] = z;
+      trails.positions[k + 3] = cs * r; trails.positions[k + 4] = sn * r * .7; trails.positions[k + 5] = z + length * .3;
+    }
+    trails.commit(burst, reduced);
   }
 
   resize(1024, 700);
@@ -292,6 +332,7 @@ export function createMemoryLife({ THREE, scene, camera, makePhotos, report }: S
       disposed = true;
       scene.remove(root, aura, dust);
       photos.dispose(); lineGeometry.dispose(); lineMaterial.dispose();
+      trails.dispose();
       auraGeometry.dispose(); auraMaterial.dispose(); dustGeometry.dispose(); dustMaterial.dispose();
     }
   };

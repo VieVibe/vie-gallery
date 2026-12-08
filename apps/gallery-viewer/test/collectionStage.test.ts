@@ -38,6 +38,19 @@ test('only the active group is admitted to textures and a pending page advances 
   assert.equal(context.scene.children.length, 0)
   assert.equal(context.bus.listenerCount('world:action'), 0)
 })
+
+test('an active world adopts a changed quality budget without replacing its artwork', () => {
+  const f = setup(24)
+  try {
+    f.context.emit('world:action', 'primary')
+    f.plugin.update(.05)
+    const trails = f.context.scene.getObjectByName('effect-trails') as THREE.LineSegments
+    assert.ok(trails)
+    f.context.config.quality = 'low'; f.context.emit('config:update'); f.plugin.update(.05)
+    assert.equal(f.context.scene.getObjectByName('effect-trails'), trails)
+    assert.ok(trails.geometry.drawRange.count <= 64)
+  } finally { f.dispose() }
+})
 test('switching worlds reuses source photos, bounds full image loading, supports reduced motion and resets', () => {
   const fixture = setup(12), { context, plugin } = fixture
   const ids = context.photos.map(p => p.uuid)

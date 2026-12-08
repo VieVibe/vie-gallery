@@ -1,6 +1,7 @@
 import type * as Three from 'three'
 import type { SceneContext, SceneInput, MemoryScene } from './types'
 import { smoothStep } from './chapterTiming'
+import { createEffectTrails } from './EffectTrails'
 
 const corridors = [
   { name: '裂隙开启', lobes: 5, relief: .10, twist: .75, swell: .23, x: .43, y: .23, wave: 1.35, tint: '#dcebe5' },
@@ -11,7 +12,7 @@ const corridors = [
   { name: '光井抵达', lobes: 10, relief: .13, twist: -.23, swell: -.22, x: .13, y: .16, wave: 1.0, tint: '#fff0c8' }
 ];
 
-export function createMomentPortal({ THREE, scene, camera, textures, report, onIndex, portalChapter = 0, hasNextPortalGroup, crossPortalGroup }: SceneContext): MemoryScene {
+export function createMomentPortal({ THREE, scene, camera, textures, report, onIndex, portalChapter = 0, hasNextPortalGroup, crossPortalGroup, getQuality }: SceneContext): MemoryScene {
   const root = new THREE.Group();
   root.name = 'moment-portal';
   scene.add(root);
@@ -39,6 +40,7 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
   let phase = 0;
   let lastStep = -1;
   let waitForRelease = false;
+  let trailEnergy = 0;
   const aim = new THREE.Vector3();
   const point = new THREE.Vector3();
   const vertices = new Float32Array(slices * (bands + 1) * 2 * 3);
@@ -81,6 +83,23 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
   const debris = new THREE.Mesh(fragmentGeometry, fragmentMaterial);
   debris.frustumCulled = false;
   root.add(debris);
+  const trails = createEffectTrails(root, '#bfffe8', getQuality);
+  const glowGeometry = new THREE.PlaneGeometry(1, 1);
+  const glowMaterial = new THREE.ShaderMaterial({
+    uniforms: { energy: { value: 0 }, tint: { value: new THREE.Color(corridor.tint) } },
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: 'varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec2 vUv; uniform float energy; uniform vec3 tint;
+      void main(){
+        float r=length(vUv-.5);
+        float rim=exp(-pow((r-.23)*35.,2.));
+        float halo=exp(-pow((r-.23)*13.,2.));
+        gl_FragColor=vec4(tint*(rim*.25+halo*.09), (rim*.45+halo*.22)*energy);
+      }`
+  });
+  const glow = new THREE.Mesh(glowGeometry, glowMaterial);
+  glow.position.z = .2;
+  root.add(glow);
 
   const random = (n: number) => {
     const x = Math.sin(n * 127.1 + 31.7) * 43758.5453;
@@ -112,7 +131,7 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
     const s = Math.max(0, (band - 1) / (bands - 1));
     const opening = 1 - arrival * 0.88;
     const curl = progress * 0.6;
-    const unfolding = smoothStep(progress);
+    const unfolding = smoothStep((progress - s * .12) / (1 - s * .12));
     const twist = s * corridor.twist * (1 + unfolding * .36) + Math.sin(s * 7.2 + phase * .65) * .045;
     const angle = a0 + (band > 1 ? twist : 0);
     const flutes = Math.cos(a0 * corridor.lobes);
@@ -125,7 +144,8 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
       out.set(Math.cos(a0) * reach, Math.sin(a0) * reach, 0.15 + curl * Math.sin(a0 * 3));
       return out;
     }
-    const taper = 1 + Math.sin(s * Math.PI) * corridor.swell + Math.sin(s * Math.PI * 4) * corridor.relief * .32;
+    const taper = 1 + Math.sin(s * Math.PI) * corridor.swell + Math.sin(s * Math.PI * 4) * corridor.relief * .32
+      + Math.sin(s * Math.PI) * Math.sin(unfolding * Math.PI) * .16;
     const flare = 1 + curl * (1 - s) * 1.35 + smoothStep((progress - .78) / .22) * s * 1.9;
     const rx = radiusX() * taper * jagged * opening * flare * breathing;
     const ry = 2.41 * taper * jagged * opening * flare * breathing;
@@ -179,7 +199,8 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
           imageUv(point.x, point.y, b, slice, side, uvs, uv);
           const s = Math.max(0, (b - 1) / (bands - 1));
           const foldShadow = .69 + .18 * Math.cos(slice / slices * Math.PI * 2 * corridor.lobes + s * 6.5 - progress * 5);
-          const shade = b <= 1 ? THREE.MathUtils.lerp(b === 0 ? .88 : .91, 1, arrival) : foldShadow;
+          const travelingLight = reduced ? 0 : Math.exp(-((s - progress * 1.4) ** 2) * 70) * Math.sin(progress * Math.PI) * .14;
+          const shade = b <= 1 ? THREE.MathUtils.lerp(b === 0 ? .88 : .91, 1, arrival) : foldShadow + travelingLight;
           colors[p] = shade * THREE.MathUtils.lerp(.94, 1, arrival);
           colors[p + 1] = shade;
           colors[p + 2] = shade * THREE.MathUtils.lerp(.98, 1, arrival);
@@ -238,7 +259,23 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
     }
     fragmentGeometry.attributes.position.needsUpdate = true;
     seamMaterial.color.set(corridor.tint);
-    seamMaterial.opacity = .21 + progress * .16;
+    seamMaterial.opacity = .21 + Math.sin(progress * Math.PI) * .3;
+    trailEnergy = reduced ? 0 : smoothStep(progress / .22) * (1 - smoothStep((progress - .68) / .22));
+    glow.scale.set(radiusX() * 4.4 * (1 + progress * .5), 2.41 * 4.4 * (1 + progress * .5), 1);
+    glowMaterial.uniforms.tint.value.set(corridor.tint);
+    glowMaterial.uniforms.energy.value = (1 - arrival) * (1 - smoothStep(progress / .4)) * (.5 + trailEnergy * .5);
+    trails.object.material.color.set(corridor.tint);
+    for (let i = 0; i < trails.count; i++) {
+      const s = ((i * .61803398875 + phase * .35) % 1) * .96;
+      const a = i * 2.399963 + s * corridor.twist;
+      const length = (.3 + progress * 1.8) * (aspect < .85 || getQuality?.() === 'low' ? .55 : 1);
+      const k = i * 6, r = .72 + (i % 4) * .045;
+      const x = centerX(s) + Math.cos(a) * radiusX() * r;
+      const y = centerY(s) + Math.sin(a) * 2.41 * r;
+      trails.positions[k] = x; trails.positions[k + 1] = y; trails.positions[k + 2] = -s * depth - length;
+      trails.positions[k + 3] = x; trails.positions[k + 4] = y; trails.positions[k + 5] = -s * depth;
+    }
+    trails.commit(trailEnergy, reduced);
   }
 
   const destinationIndex = () => world === textures.length - 1 && hasNextPortalGroup?.() ? world : (world + 1) % textures.length;
@@ -310,8 +347,9 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
     reduced = Boolean(input.reducedMotion);
     const delta = Math.min(Math.max(dt, 0), 0.06);
     if (!input.down) waitForRelease = false;
-    if (delta === 0 && !changedMotion && !input.pressed && !automatic) return;
-    phase = reduced ? 0 : t;
+    trails.commit(trailEnergy, reduced);
+    if (delta === 0 && !changedMotion && !input.pressed) return;
+    phase = reduced ? 0 : phase + delta;
     const smoothing = reduced ? 1 : 1 - Math.exp(-delta * 5);
     pointerX += ((reduced ? 0 : input.x || 0) - pointerX) * smoothing;
     pointerY += ((reduced ? 0 : input.y || 0) - pointerY) * smoothing;
@@ -395,6 +433,7 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
       fragmentMaterial.dispose();
       seamGeometry.dispose();
       seamMaterial.dispose();
+      trails.dispose(); glowGeometry.dispose(); glowMaterial.dispose();
     }
   };
 }

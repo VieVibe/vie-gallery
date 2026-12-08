@@ -8,11 +8,11 @@ import { makePhotoInstances } from '../src/scenes/PhotoInstances'
 import type { MemoryScene, SceneContext, SceneInput } from '../src/scenes/types'
 
 const input = (): SceneInput => ({ x: 0, y: 0, down: false, pressed: false, released: false, dx: 0, dy: 0, speed: 0, active: true, reducedMotion: false })
-function fixture(factory: (context: SceneContext) => MemoryScene, count = 3) {
+function fixture(factory: (context: SceneContext) => MemoryScene, count = 3, getQuality?: SceneContext['getQuality']) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1024 / 700, .1, 200)
   const textures = Array.from({ length: count }, () => new THREE.Texture())
   const indices: number[] = []
-  const api = factory({ THREE, scene, camera, textures, makePhotos: makePhotoInstances(textures), report: () => {}, onIndex: index => indices.push(index) })
+  const api = factory({ THREE, scene, camera, textures, getQuality, makePhotos: makePhotoInstances(textures), report: () => {}, onIndex: index => indices.push(index) })
   api.resize(1024, 700)
   const controls = input()
   api.update(0, 0, controls)
@@ -103,6 +103,36 @@ test('symphony retains drawn strokes after release and reset removes them', () =
 })
 
 for (const [name, factory] of Object.entries({ life: createMemoryLife, portal: createMomentPortal, symphony: createPhotoSymphony })) {
+  test(`${name} bounds its action trails, freezes them on pause, and clears them on reset or reduced motion`, () => {
+    let quality: 'high' | 'low' = 'high'
+    const f = fixture(factory, 3, () => quality)
+    try {
+      const trails = f.scene.getObjectByName('effect-trails') as THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>
+      assert.ok(trails, 'the action must have a bounded light-trail layer')
+      assert.equal(trails.visible, false)
+      f.api.action('primary'); tick(f.api, f.controls, 30)
+      assert.equal(trails.visible, true)
+      const snapshot = Array.from(trails.geometry.attributes.position.array)
+      const opacity = trails.material.opacity
+      f.api.update(20, 0, f.controls)
+      assert.deepEqual(Array.from(trails.geometry.attributes.position.array), snapshot, 'pause freezes light-trail positions')
+      assert.equal(trails.material.opacity, opacity)
+      quality = 'low'; f.api.update(20, 0, f.controls)
+      assert.ok(trails.geometry.drawRange.count <= 64)
+      quality = 'high'; tick(f.api, f.controls, 150)
+      assert.equal(trails.visible, false, 'the burst must settle rather than persist')
+      const ids: string[] = []; f.scene.traverse(o => ids.push(o.uuid))
+      for (let i = 0; i < 12; i++) { f.api.action('primary'); tick(f.api, f.controls, 5) }
+      const after: string[] = []; f.scene.traverse(o => after.push(o.uuid))
+      assert.deepEqual(after, ids, 'repeated actions reuse the existing artwork')
+      assert.ok(Array.from(trails.geometry.attributes.position.array).every(Number.isFinite))
+      f.controls.reducedMotion = true; f.api.update(20, 0, f.controls)
+      assert.equal(trails.visible, false)
+      f.api.action('reset'); f.controls.reducedMotion = false; f.api.update(0, 0, f.controls)
+      assert.equal(trails.visible, false)
+    } finally { f.api.dispose() }
+  })
+
   test(`${name} refreshes shared photo textures, stays finite on mobile, and disposes only its own artwork`, () => {
     const f = fixture(factory)
     let textureDisposals = 0
@@ -131,4 +161,21 @@ test('symphony brush stays under the pointer after desktop and portrait framing'
     assert.ok(Math.abs(point.y + .3) < .025, `brush y ${point.y} at ${width}`)
     f.api.dispose()
   }
+})
+
+test('symphony freezes residual hand deformation when the pointer moves during pause', () => {
+  const f = fixture(createPhotoSymphony)
+  try {
+    Object.assign(f.controls, { down: true, pressed: true, x: .4, y: -.25 })
+    tick(f.api, f.controls, 30)
+    Object.assign(f.controls, { down: false, released: true })
+    f.api.update(1, 0, f.controls)
+    f.controls.released = false
+    const paused = transforms(f.scene)
+    f.controls.x = -.6; f.controls.y = .5
+    f.api.update(2, 0, f.controls)
+    assert.deepEqual(transforms(f.scene), paused)
+    f.api.update(2, 1 / 60, f.controls)
+    assert.notDeepEqual(transforms(f.scene), paused)
+  } finally { f.api.dispose() }
 })
