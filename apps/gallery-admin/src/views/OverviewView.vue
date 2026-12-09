@@ -555,7 +555,7 @@ async function handleDeleteGallery() {
       <nav class="space-tabs studio-tabs" aria-label="主导航">
         <RouterLink to="/" class="space-tab studio-tab is-active" aria-current="page">
           <Icon name="home" :size="16" />
-          <span>我的相册</span>
+          <span>我的空间</span>
         </RouterLink>
         <RouterLink v-if="isOwner" to="/members" class="space-tab studio-tab">
           <Icon name="users" :size="16" />
@@ -663,6 +663,10 @@ async function handleDeleteGallery() {
               <span v-if="gallery.processingCount">{{ gallery.processingCount }} 处理中</span>
               <span v-if="gallery.failedPhotoCount" class="failed">{{ gallery.failedPhotoCount }} 失败</span>
             </div>
+          <div class="album-direct-actions">
+            <RouterLink :to="{ name: 'gallery-workspace', params: { id: gallery.id } }" :aria-label="`进入工作区：${gallery.name}`">进入工作区 <Icon name="arrow-right" :size="14" /></RouterLink>
+            <RouterLink v-if="canReadConfig" :to="{ name: 'gallery-config', params: { id: gallery.id } }" :aria-label="`设计与预览：${gallery.name}`">设计与预览</RouterLink>
+          </div>
           </div>
           <div class="more-wrap" @keydown.esc.stop="closeMenuFromKeyboard" @keydown="navigateMenu" @focusout="closeMenuOnBlur">
             <button class="more-btn" type="button" aria-label="更多操作" :title="gallery.name + '的更多操作'"

@@ -145,7 +145,22 @@ test('a mobile creator can upload and return to the album actions from deep in a
   const title = page.getByRole('heading', { name: '交互检查' })
   await expect(title).toBeFocused()
   await expect(title).toBeInViewport()
-  await expect(page.locator('.workspace-spatial > summary')).toBeInViewport()
+  await expect(page.getByRole('link', { name: '设计与实时预览', exact: true })).toBeInViewport()
+})
+
+test('queued uploads retain a reachable sticky details entrance', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 })
+  await mockWorkspace(page, async page => {
+    await page.route('**/api/galleries/*/photo-tasks?**', route => route.fulfill({ json: {
+      items: [{ id: 'waiting', filename: '排队照片.jpg', status: 'QUEUED' }],
+      summary: { queued: 1, processing: 0, failed: 0, succeeded: 0, cancelled: 0, cancelRequested: 0 }
+    } }))
+  }, 36)
+  await page.locator('.photo-card').nth(24).scrollIntoViewIfNeeded()
+  const details = page.getByRole('button', { name: '1 项排队中 · 查看进度' })
+  await expect(details).toBeInViewport()
+  await details.click()
+  await expect(page.locator('.task-panel').getByText('排队照片.jpg', { exact: true })).toBeInViewport()
 })
 
 test('a failed thumbnail has a fallback in both editing views', async ({ page }) => {

@@ -54,8 +54,8 @@ watch([() => router.currentRoute.value.name, auth.currentUser], ([name, user]) =
   const pageTitle = name === 'overview' ? (user ? '我的相册' : '登录')
     : name === 'private-space' ? '私人空间'
     : name === 'members' ? '成员管理'
-    : name === 'gallery-workspace' ? '编辑相册'
-    : name === 'gallery-config' ? '展示设计' : ''
+    : name === 'gallery-workspace' ? '展厅工作区'
+    : name === 'gallery-config' ? '展厅配置' : ''
   document.title = pageTitle ? `${pageTitle} · 阳光明媚` : '阳光明媚'
 }, { immediate: true })
 

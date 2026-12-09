@@ -76,7 +76,7 @@ onMounted(load)
       </button>
     </div>
     <p class="style-feedback" :class="{ 'is-success': feedback?.tone === 'success' }" role="status">{{ statusMessage }}</p>
-    <p class="style-feedback is-error" role="alert">{{ errorMessage }}</p>
+    <p v-show="errorMessage" class="style-feedback is-error" role="alert">{{ errorMessage }}</p>
     <button v-if="!loaded && errorMessage" class="retry-style" type="button" @click="load">重试载入</button>
   </section>
 </template>

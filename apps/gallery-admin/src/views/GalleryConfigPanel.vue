@@ -9,7 +9,7 @@ import { createViewerPreviewChannel } from '../lib/viewerPreviewChannel'
 import { applySpatialPreset, createRecommendedViewerConfig, isViewerPreset, parseViewerConfig, serializeViewerConfig, SPATIAL_PRESETS, resolveSpatialPreset, type PresetName, type SpatialPreset } from '@vie/gallery-contracts'
 import ConfigField from '../components/gallery-config/ConfigField.vue'
 import Icon from '../components/Icon.vue'
-import BrandMark from '../components/BrandMark.vue'
+import GalleryNavigation from '../components/GalleryNavigation.vue'
 import ConfirmModal from '../components/ConfirmModal.vue'
 import { useAuth } from '../composables/useAuth'
 import { creatorPreviewUrl, issuePreviewToken } from '../lib/preview'
@@ -630,7 +630,7 @@ async function confirmReset() {
 }
 
 async function openLivePreview() {
-  if (!galleryInfo.value?.slug) {
+  if (!configLoaded.value || !galleryInfo.value?.slug) {
     toast.error(previewIssueError.value || '还没有可用的预览地址。')
     return
   }
@@ -708,28 +708,10 @@ onUnmounted(() => {
   <div class="config-page" data-no-ripple :class="{ 'is-full': isFullscreen, 'is-collection-config': !!currentSpatialPreset }">
     <div class="config-scene" aria-hidden="true"></div>
 
-    <header class="config-nav">
-      <RouterLink to="/" class="brand">
-        <BrandMark :size="28" />
-        <span>阳光明媚</span>
-      </RouterLink>
-
-      <nav class="config-tabs" aria-label="展厅导航">
-        <RouterLink to="/" class="config-tab">
-          <Icon name="layout" :size="15" />
-          <span>我的空间</span>
-        </RouterLink>
-        <button class="config-tab" type="button" aria-label="展厅工作区" @click="goBack">
-          <Icon name="gallery" :size="15" />
-          <span class="config-back-label">展厅工作区</span><span class="config-back-short" aria-hidden="true">返回</span>
-        </button>
-        <span class="config-tab is-active">
-          <Icon name="settings" :size="15" />
-          <span>展厅配置</span>
-        </span>
-      </nav>
-
+    <GalleryNavigation :gallery-id="galleryId" :gallery-name="galleryInfo?.name" active="config" :can-read-config="can('CONFIG_READ').value" />
+    <div class="config-action-bar">
       <div class="nav-actions">
+        <button class="btn solid launch-live-preview" type="button" :disabled="!configLoaded || !galleryInfo?.slug || !!issues.length" @click="openLivePreview"><Icon name="external" :size="16" />打开实时预览</button>
         <details v-if="canConfigWrite" class="config-more"><summary aria-label="更多操作">更多 <Icon name="chevron-down" :size="12" /></summary><div class="config-more-menu">
         <button v-if="canConfigWrite" class="btn ghost" type="button" @click="requestHeaderRollback">
           <Icon name="undo" :size="14" />
@@ -755,8 +737,9 @@ onUnmounted(() => {
           <span>{{ publishing ? (isGalleryPublished ? '同步中…' : '发布中…') : (isGalleryPublished ? '同步到访客端' : '发布展厅') }}</span>
         </button>
       </div>
-    </header>
+    </div>
 
+    <p class="preview-help">{{ !configLoaded ? '载入配置后可打开实时预览。' : issues.length ? '请先修正配置错误，再打开实时预览。' : '实时预览随当前编辑同步，发布后访客才会看到。' }}</p>
     <div class="config-caption">
       <div><span v-if="galleryInfo?.name" class="config-eyebrow">展厅配置</span><h1>{{ galleryInfo?.name || '展厅配置' }}</h1></div>
       <div class="config-status"><p role="status" class="status-chip" :class="`is-${draftStatus.tone}`">{{ draftStatus.text }}</p><p role="status" class="status-chip" :class="`is-${publishStatus.tone}`">{{ publishStatus.text }}</p></div>
@@ -1188,8 +1171,8 @@ onUnmounted(() => {
   grid-template-columns:408px minmax(0,1fr);
   gap:16px;
   margin:0 24px 24px;
-  height:calc(100dvh - 194px);
-  min-height:520px
+  height:calc(100dvh - 300px);
+  min-height:420px
 }
 
 .config-side {
@@ -1617,7 +1600,7 @@ onUnmounted(() => {
     margin-left:auto
   }
   .config-split {
-    height:calc(100dvh - 260px);
+    height:calc(100dvh - 360px);
     grid-template-columns:360px minmax(0,1fr)
   }
   .config-caption {
@@ -1717,8 +1700,8 @@ onUnmounted(() => {
   }
   .side-tabs { margin:0 0 12px; top:0; padding:4px 0; border:0 }
   .preview-pane {
-    height:220px;
-    min-height:220px
+    height:440px;
+    min-height:440px
   }
   .is-preview-collapsed .preview-pane { height:56px; min-height:56px }
   .is-preview-collapsed .live-preview,.is-preview-collapsed .preview-empty { visibility:hidden; pointer-events:none }
@@ -1754,5 +1737,16 @@ onUnmounted(() => {
     transition:none!important;
     animation:none!important
   }
+}
+
+.config-action-bar { width:min(var(--studio-width),calc(100% - 2 * var(--studio-gutter))); margin:20px auto 0; }
+.config-action-bar .nav-actions { justify-content:flex-end; flex-wrap:wrap; width:100%; }
+.preview-help { width:min(var(--studio-width),calc(100% - 2 * var(--studio-gutter))); margin:8px auto 0; text-align:right; font-size:12px; color:var(--text-secondary); }
+.config-page.is-full :deep(.gallery-navigation), .config-page.is-full .config-action-bar, .config-page.is-full .preview-help { display:none; }
+@media(max-width:560px) {
+  .config-action-bar,.preview-help { width:calc(100% - 24px); }
+  .config-action-bar .nav-actions { gap:8px; justify-content:flex-start; }
+  .config-action-bar .launch-live-preview { flex-basis:100%; order:-1; }
+  .preview-help { text-align:left; }
 }
 </style>

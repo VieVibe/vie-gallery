@@ -269,3 +269,47 @@
   .loading-tiles span, .workspace-disclosure[open] > :deep(section) { animation: none; }
   .disclosure-chevron { transition: none; }
 }
+
+/* Photo management stays primary; spatial design remains visible beside it. */
+.workspace-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:24px; align-items:start; }
+.workspace-layout > .photo-panel { min-width:0; }
+.workspace-spatial { min-width:0; padding:20px; border:1px solid var(--border-strong); border-radius:12px; background:var(--bg-surface-subtle); }
+.spatial-heading h2 { font-size:18px; margin:0; }
+.spatial-heading span { font-size:12px; color:var(--text-secondary); }
+.workspace-spatial :deep(.quick-styles) { padding:16px 0 0; border:0; background:transparent; }
+.workspace-spatial :deep(.style-heading) { flex-wrap:wrap; gap:4px; }
+.workspace-spatial :deep(.style-heading h2) { font-size:14px; }
+.workspace-spatial :deep(.style-intro) { margin:8px 0 12px; }
+.workspace-spatial :deep(.style-choices) { grid-template-columns:1fr; gap:8px; }
+.workspace-spatial :deep(.style-choices button) { display:grid; grid-template-columns:76px minmax(0,1fr); align-items:center; padding:5px; gap:8px; }
+.workspace-spatial :deep(.style-miniature) { height:64px; margin:0; }
+.workspace-spatial :deep(.style-collage) { transform:scale(.55); }
+.workspace-spatial :deep(.style-copy) { padding:0; }
+.workspace-spatial :deep(.style-name) { font-size:13px; }
+.workspace-spatial :deep(.style-choices small) { font-size:11px; }
+.workspace-config-link { display:flex; justify-content:center; gap:8px; margin:16px 0 0; border-radius:6px; background:var(--primary-fill); color:white; padding:8px 12px; }
+.upload-detail-label { margin-left:auto; font-size:12px; font-weight:400; }
+.upload-transfer { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.upload-transfer progress { width:140px; height:6px; accent-color:var(--brand-deep); }
+.pinned-upload-status { min-height:44px; padding:6px 8px; font-size:12px; color:var(--brand-deep); }
+@media(min-width:1000px) {
+  .workspace-layout.has-spatial { grid-template-columns:minmax(0,1fr) 300px; }
+  .workspace-layout.has-spatial > .photo-panel { grid-column:1; grid-row:1; }
+  .workspace-spatial { grid-column:2; grid-row:1; }
+}
+@media(max-width:999px) and (min-width:600px) { .workspace-spatial :deep(.style-choices) { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media(max-width:599px) {
+  .workspace-layout { gap:16px; }
+  .workspace-spatial { padding:14px; }
+  .workspace-spatial :deep(.style-intro), .workspace-spatial :deep(.style-choices small) { display:none; }
+  .workspace-spatial :deep(.style-choices button) { grid-template-columns:50px minmax(0,1fr); }
+  .workspace-spatial :deep(.style-miniature) { height:36px; }
+  .workspace-spatial :deep(.style-collage) { transform:scale(.35); }
+  .disclosure-status { flex-basis:100%; }
+  .upload-transfer progress { width:100px; }
+  .photo-tools { flex-wrap:wrap; }
+}
+
+.upload-idle,.workspace-preview-hint { color:var(--text-secondary); font-size:12px; font-weight:400; }
+.workspace-preview-hint { margin:0 0 16px; }
+.upload-summary-error { color:var(--status-error); font-size:12px; font-weight:400; }

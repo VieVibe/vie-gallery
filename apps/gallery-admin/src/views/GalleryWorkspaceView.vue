@@ -13,7 +13,7 @@ import { useModalFocus } from '../composables/useModalFocus'
 import { apiFetch } from '../api'
 import { openCreatorPreview } from '../lib/preview'
 import Icon from '../components/Icon.vue'
-import BrandMark from '../components/BrandMark.vue'
+import GalleryNavigation from '../components/GalleryNavigation.vue'
 import ConfirmModal from '../components/ConfirmModal.vue'
 import LightboxModal from '../components/LightboxModal.vue'
 import GalleryUploadDropzone from '../components/gallery-workspace/GalleryUploadDropzone.vue'
@@ -41,6 +41,7 @@ const canPhotoWrite = can('PHOTO_WRITE')
 const canPublish = can('PUBLISH')
 const canShareManage = can('SHARE_MANAGE')
 const canConfig = can('CONFIG_WRITE')
+const canReadConfig = can('CONFIG_READ')
 const galleryId = computed(() => String(route.params.id || ''))
 const workspace = useGalleryWorkspace(galleryId, computed(() => !!currentUser.value && !authLoading.value))
 const {
@@ -57,7 +58,6 @@ const publishCenter = usePublishCenter(galleryId, workspaceReady)
 const versionMetadata = useConfigVersionMetadata()
 const showPublishMetadata = ref(false)
 const styleSaving = ref(false)
-const spatialOpened = ref(false)
 const showAlbumOptions = ref(false)
 const albumOptionsTrigger = ref<HTMLButtonElement | null>(null)
 const albumTitle = ref<HTMLHeadingElement | null>(null)
@@ -67,15 +67,32 @@ const returnToAlbumButton = ref<HTMLButtonElement | null>(null)
 const workspaceBody = ref<HTMLElement | null>(null)
 const toolbarStart = ref<HTMLElement | null>(null)
 const toolbarPinned = ref(false)
+const uploadStatusLabel = computed(() => {
+  const summary = taskCenter.summary.value
+  if (workspace.uploading.value) return `上传中 ${workspace.uploadProgress.value}%`
+  if (failedUploadFiles.value.length) return `${failedUploadFiles.value.length} 个文件上传失败`
+  if (summary.failed) return `${summary.failed} 项处理失败`
+  if (summary.processing + summary.cancelRequested) return `${summary.processing + summary.cancelRequested} 项处理中`
+  if (summary.queued) return `${summary.queued} 项排队中`
+  return ''
+})
+const uploadDetails = ref<HTMLDetailsElement | null>(null)
+function showUploadDetails() {
+  if (!uploadDetails.value) return
+  uploadDetails.value.open = true
+  uploadDetails.value.scrollIntoView({ block: 'center' })
+  uploadDetails.value.querySelector('summary')?.focus()
+}
 
 watch(toolbarStart, (start, _, onCleanup) => {
   toolbarPinned.value = false
   if (!start) return
-  const observer = new IntersectionObserver(([entry]) => {
-    toolbarPinned.value = !!entry && !entry.isIntersecting && entry.boundingClientRect.top < 0
-  })
+  const update = () => { toolbarPinned.value = start.getBoundingClientRect().top < 0 }
+  const observer = new IntersectionObserver(update)
   observer.observe(start)
-  onCleanup(() => observer.disconnect())
+  window.addEventListener('scroll', update, { passive: true })
+  update()
+  onCleanup(() => { observer.disconnect(); window.removeEventListener('scroll', update) })
 })
 
 watch(toolbarPinned, (pinned, wasPinned) => {
@@ -147,7 +164,6 @@ const publicationBlocked = computed(() => {
 
 watch(galleryId, () => {
   albumVisit += 1
-  spatialOpened.value = false
   styleSaving.value = false
   showAlbumOptions.value = false
   showShareModal.value = false
@@ -250,9 +266,7 @@ function goToConfig() {
   router.push({ name: 'gallery-config', params: { id: galleryId.value } })
 }
 
-function revealSpatialSettings(event: Event) {
-  if ((event.currentTarget as HTMLDetailsElement).open) spatialOpened.value = true
-}
+
 
 function closeAlbumOptions() {
   if (showAlbumOptions.value) albumOptionsTrigger.value?.focus({ preventScroll: true })
@@ -646,8 +660,7 @@ async function reloadGalleryAccess() {
 
 <template>
   <div class="album-workspace ripple-surface">
-    <header v-if="currentUser" class="workspace-nav green-flow ripple-surface">
-      <RouterLink to="/" class="workspace-brand"><BrandMark :size="28" /><span>阳光明媚</span></RouterLink>
+    <GalleryNavigation v-if="currentUser" :gallery-id="galleryId" :gallery-name="workspace.gallery.value?.name" active="workspace" :can-read-config="canReadConfig">
       <div class="workspace-account" @focusout="!($event.currentTarget as HTMLElement).contains($event.relatedTarget as Node | null) && (userMenuOpen = false)">
         <button class="workspace-user-chip" type="button" :aria-expanded="userMenuOpen" aria-label="账户菜单" @click="userMenuOpen = !userMenuOpen">
           <span class="workspace-avatar">{{ userInitial }}</span>
@@ -659,7 +672,7 @@ async function reloadGalleryAccess() {
           <button type="button" @click="handleLogout">退出登录</button>
         </div>
       </div>
-    </header>
+    </GalleryNavigation>
 
     <div v-if="authLoading" class="workspace-state" role="status">正在验证登录状态…</div>
     <div v-else-if="!currentUser" class="workspace-state">
@@ -701,7 +714,7 @@ async function reloadGalleryAccess() {
       <div class="loading-tiles" aria-hidden="true"><span v-for="i in 4" :key="i"></span></div>
     </div>
     <div v-else-if="workspace.gallery.value" ref="workspaceBody" class="workspace-body">
-      <RouterLink to="/" class="workspace-back"><Icon name="arrow-left" :size="16" />我的相册</RouterLink>
+
 
       <section class="workspace-heading green-flow ripple-surface" aria-labelledby="workspace-album-title">
         <button v-if="coverPhoto" class="workspace-cover" type="button" aria-label="查看相册封面" @click="openLightbox(coverPhoto, false)">
@@ -721,7 +734,8 @@ async function reloadGalleryAccess() {
           </div>
         </div>
         <div class="workspace-actions">
-          <button class="btn workspace-button secondary" type="button" :disabled="previewOpening || !hasReadyPhotos" @click="openViewer">
+          <RouterLink v-if="canReadConfig" class="btn workspace-button primary" :to="{ name: 'gallery-config', params: { id: galleryId } }"><Icon name="settings" :size="17" />设计与实时预览</RouterLink>
+          <button class="btn workspace-button secondary" type="button" :title="!hasReadyPhotos ? '至少一张照片处理完成后可预览相册' : undefined" :disabled="previewOpening || !hasReadyPhotos" @click="openViewer">
             <Icon name="eye" :size="17" />{{ previewOpening ? '正在打开…' : '预览相册' }}
           </button>
           <button v-if="canPublish && !albumPublished" class="btn workspace-button primary" type="button" :disabled="publicationBlocked" @click="handlePublishAll">
@@ -746,6 +760,8 @@ async function reloadGalleryAccess() {
         </div>
       </section>
 
+      <p v-if="!hasReadyPhotos" class="workspace-preview-hint">至少一张照片处理完成后可预览相册；你可以先选择空间风格。</p>
+
       <div v-if="canPublish && publishCenter.error.value" class="workspace-notice is-error">
         <p role="alert">{{ publishCenter.error.value }}</p>
         <button class="notice-action" type="button" :disabled="publishCenter.loading.value" @click="publishCenter.loadReadiness">刷新发布状态</button>
@@ -764,15 +780,19 @@ async function reloadGalleryAccess() {
       <div v-if="canPhotoWrite || taskCenter.tasks.value.length || canConfig" class="workspace-disclosures">
         <details
           v-if="canPhotoWrite || taskCenter.tasks.value.length"
+          ref="uploadDetails"
           class="workspace-disclosure"
         >
           <summary>
             <Icon name="clock" :size="17" />
-            <span>上传进度与记录</span>
-            <span v-if="workspace.uploading.value || processingCount || failedCount" class="disclosure-status" role="status">
-              <span v-if="workspace.uploading.value">上传中 {{ workspace.uploadProgress.value }}%</span>
-              <span v-if="processingCount">{{ processingCount }} 张照片处理中</span>
-              <span v-if="failedCount">{{ failedCount }} 张处理失败</span>
+            <span>上传进度与记录</span><span class="upload-detail-label">查看详情</span>
+            <span v-if="taskCenter.error.value" class="upload-summary-error" role="alert">上传记录暂时无法读取，展开后可重试。</span>
+            <span v-else-if="!uploadStatusLabel" class="upload-idle">{{ taskCenter.loading.value ? '正在读取上传状态…' : '暂无进行中的上传' }}</span>
+            <span v-if="workspace.uploading.value || taskCenter.summary.value.queued || taskCenter.summary.value.processing || taskCenter.summary.value.cancelRequested || taskCenter.summary.value.failed || failedUploadFiles.length" class="disclosure-status" role="status">
+              <span v-if="workspace.uploading.value" class="upload-transfer">上传中 {{ workspace.uploadProgress.value }}%<progress :value="workspace.uploadProgress.value" max="100" aria-label="本批照片上传进度" /></span>
+              <span v-if="taskCenter.summary.value.queued">{{ taskCenter.summary.value.queued }} 张排队中</span>
+              <span v-if="taskCenter.summary.value.processing || taskCenter.summary.value.cancelRequested">{{ taskCenter.summary.value.processing + taskCenter.summary.value.cancelRequested }} 张照片处理中</span>
+              <span v-if="taskCenter.summary.value.failed">{{ taskCenter.summary.value.failed }} 张处理失败</span><span v-if="failedUploadFiles.length">{{ failedUploadFiles.length }} 个文件上传失败，请重试</span>
             </span>
             <Icon name="chevron-down" :size="16" class="disclosure-chevron" />
           </summary>
@@ -792,20 +812,14 @@ async function reloadGalleryAccess() {
           />
         </details>
 
-        <details v-if="canConfig" class="workspace-disclosure workspace-spatial" data-no-ripple @toggle="revealSpatialSettings">
-          <summary><Icon name="gallery" :size="17" /><span>空间展示</span><Icon name="chevron-down" :size="16" class="disclosure-chevron" /></summary>
-          <QuickStylePicker
-            v-if="spatialOpened"
-            :key="galleryId"
-            :gallery-id="galleryId"
-            :can-write="canConfig && !publishCenter.publishing.value"
-            :photos="workspace.photos.value"
-            @busy="styleSaving = $event"
-            @saved="publishCenter.loadReadiness"
-          />
-          <RouterLink class="workspace-config-link" :to="{ name: 'gallery-config', params: { id: galleryId } }">打开空间设计与版本</RouterLink>
-        </details>
       </div>
+
+      <div class="workspace-layout" :class="{ 'has-spatial': canReadConfig }">
+        <aside v-if="canReadConfig" class="workspace-spatial" aria-label="空间展示" data-no-ripple>
+          <div class="spatial-heading"><h2>空间展示</h2><span>选择访客进入时的世界</span></div>
+          <QuickStylePicker :key="galleryId" :gallery-id="galleryId" :can-write="canConfig && !publishCenter.publishing.value" :photos="workspace.photos.value" @busy="styleSaving = $event" @saved="publishCenter.loadReadiness" />
+          <RouterLink class="workspace-config-link" :to="{ name: 'gallery-config', params: { id: galleryId } }">进入展厅配置 <Icon name="arrow-right" :size="16" /></RouterLink>
+        </aside>
 
       <section id="workspace-photos" class="photo-panel ripple-surface" aria-labelledby="workspace-photos-title">
         <div ref="toolbarStart" class="toolbar-start" aria-hidden="true"></div>
@@ -815,6 +829,7 @@ async function reloadGalleryAccess() {
             <h2 id="workspace-photos-title" ref="photoPanelTitle" tabindex="-1">照片 <span class="photo-total">{{ workspace.photos.value.length }}</span></h2>
           </div>
           <div class="photo-tools">
+            <button v-if="toolbarPinned && uploadStatusLabel" class="pinned-upload-status" type="button" @click="showUploadDetails">{{ uploadStatusLabel }} · 查看进度</button>
             <GalleryUploadDropzone
               v-if="canPhotoWrite && workspace.photos.value.length"
               ref="dropzoneRef"
@@ -944,6 +959,7 @@ async function reloadGalleryAccess() {
           </Transition>
         </div>
       </section>
+      </div>
     </div>
 
     <ShareDeliveryPanel

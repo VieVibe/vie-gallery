@@ -57,7 +57,7 @@ async function mockWorkspace(page: import('@playwright/test').Page, options: {
     await route.fulfill({ json: uploaded || gallery.photoCount > 0 ? [readyPhoto] : [] })
   })
   await page.route('**/api/galleries/*/photo-tasks**', route => route.fulfill({
-    json: { items: [], page: 0, pageSize: 100, total: 0, summary: { queued: 0, processing: 0, succeeded: uploaded ? 1 : 0, failed: 0, cancelRequested: 0, cancelled: 0 } }
+    json: { items: [], page: 0, pageSize: 100, total: 0, summary: { queued: 0, processing: gallery.processingCount, succeeded: uploaded ? 1 : 0, failed: gallery.failedPhotoCount, cancelRequested: 0, cancelled: 0 } }
   }))
   await page.route(new RegExp(`/api/galleries/${GALLERY_ID}/publish-readiness`), route => route.fulfill({
     json: {
@@ -118,8 +118,8 @@ test('a ready album can be published from the photo workspace without opening sp
   const publish = page.getByRole('button', { name: '发布相册', exact: true })
   await expect(publish).toBeEnabled()
   await expect(page.getByRole('button', { name: '预览相册' })).toBeEnabled()
-  await expect(page.getByRole('region', { name: '选择展示风格' })).toHaveCount(0)
-  expect(configRequests).toEqual([])
+  await expect(page.getByRole('region', { name: '选择展示风格' })).toBeVisible()
+  expect(configRequests).toEqual(['GET'])
   await publish.click()
   await expect(page.getByRole('dialog', { name: '分享相册' })).toBeVisible()
   expect(data.calls()).toEqual(['put-config', 'config-publish', 'gallery-publish'])
@@ -278,11 +278,11 @@ test('leaving during an upload requires confirmation and a dropped file is not s
     await expect(page.getByText('照片正在上传，请等待完成后再添加。')).toBeVisible({ timeout: 3000 })
     let confirmation = ''
     page.once('dialog', async dialog => { confirmation = dialog.message(); await dialog.dismiss() })
-    await page.getByRole('link', { name: '我的相册' }).click()
+    await page.getByRole('link', { name: '我的空间' }).click()
     await expect.poll(() => confirmation, { timeout: 3000 }).toContain('照片仍在上传')
     await expect(page).toHaveURL(new RegExp(`/app/galleries/${GALLERY_ID}$`))
     page.once('dialog', dialog => dialog.accept())
-    await page.getByRole('link', { name: '我的相册' }).click()
+    await page.getByRole('link', { name: '我的空间' }).click()
     await expect(page).toHaveURL(/\/$/)
   } finally {
     releaseUploads()
@@ -430,12 +430,12 @@ test('unconfirmed uploads warn before leaving and can be explicitly dismissed', 
   expect(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(true)
   let confirmation = ''
   page.once('dialog', async dialog => { confirmation = dialog.message(); await dialog.dismiss() })
-  await page.getByRole('link', { name: '我的相册' }).click()
+  await page.getByRole('link', { name: '我的空间' }).click()
   expect(confirmation).toContain('未确认上传')
   await expect(page).toHaveURL(new RegExp(`/app/galleries/${GALLERY_ID}$`))
   await page.getByRole('button', { name: '忽略 shore.png 的上传提醒' }).click()
   expect(await page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })))).toBe(false)
-  await page.getByRole('link', { name: '我的相册' }).click()
+  await page.getByRole('link', { name: '我的空间' }).click()
   await expect(page).toHaveURL(/\/$/)
 })
 
@@ -459,7 +459,7 @@ test('leaving warns about both an active upload and earlier unconfirmed files', 
     await expect.poll(() => attempts).toBe(2)
     let confirmation = ''
     page.once('dialog', async dialog => { confirmation = dialog.message(); await dialog.dismiss() })
-    await page.getByRole('link', { name: '我的相册' }).click()
+    await page.getByRole('link', { name: '我的空间' }).click()
     expect(confirmation).toContain('照片仍在上传')
     expect(confirmation).toContain('未确认上传')
     await expect(page).toHaveURL(new RegExp(`/app/galleries/${GALLERY_ID}$`))

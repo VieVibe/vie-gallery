@@ -244,3 +244,11 @@
   .library-title { display: contents; }
   .library-title :deep(.workspace-switcher) { grid-column: 1 / -1; grid-row: 2; }
 }
+
+.album-direct-actions { display:flex; flex-wrap:wrap; gap:8px 16px; padding:0; font-size:13px; }
+.album-direct-actions a { position:relative; z-index:2; display:inline-flex; align-items:center; gap:5px; min-height:44px; color:var(--brand-deep); }
+.album-direct-actions a:first-child { font-weight:650; }
+.space-list .album-direct-actions { padding:0; }
+.library-welcome { min-height:0; padding-block:24px; }
+.welcome-collage { max-height:150px; }
+@media(max-width:600px) { .library-welcome,.library-welcome.has-covers { padding-block:18px; grid-template-columns:1fr; } .welcome-collage { display:none; } }

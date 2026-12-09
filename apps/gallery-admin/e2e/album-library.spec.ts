@@ -33,13 +33,23 @@ test('the library keeps its place when returning from a filtered list', async ({
   await expect(page.getByRole('button', { name: '进入工作区' })).toBeFocused()
   await expect(page.getByRole('button', { name: '重命名' })).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await page.getByRole('link', { name: '春日河岸' }).click()
+  await page.getByRole('link', { name: '春日河岸', exact: true }).click()
   await expect(page).toHaveURL(/\/galleries\/river$/)
   await page.goBack()
   await expect(search).toHaveValue('RIVER')
   await expect(published).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('button', { name: '列表视图' })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.locator('.space-card')).toHaveCount(1)
+})
+
+test('direct design links receive pointer clicks in grid and list views', async ({ page }) => {
+  await openLibrary(page)
+  for (const mode of ['网格视图', '列表视图']) {
+    await page.getByRole('button', { name: mode }).click()
+    await page.getByRole('link', { name: '设计与预览：春日河岸', exact: true }).click({ timeout: 3000 })
+    await expect(page).toHaveURL(/\/galleries\/river\/config$/)
+    await page.goBack()
+  }
 })
 
 test('sorting, clearing an empty search, and mobile list actions stay usable', async ({ page }) => {

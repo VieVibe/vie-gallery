@@ -22,7 +22,7 @@ const emit = defineEmits<{
   (event: 'cancel', task: UploadTask): void
 }>()
 
-const completedOpen = ref(true)
+const completedOpen = ref(false)
 const completedListId = useId()
 const queued = computed(() => props.tasks.filter(task => task.status === 'QUEUED'))
 const processing = computed(() => props.tasks.filter(task => task.status === 'PROCESSING' || task.status === 'CANCEL_REQUESTED'))
@@ -42,12 +42,12 @@ const groups = computed(() => {
   return [
     { title: '排队中', tasks: queued.value, visible: showActive, collapsible: false },
     { title: '处理中', tasks: processing.value, visible: showActive, collapsible: false },
-    { title: '失败任务', tasks: failed.value, visible: props.filter === 'FAILED', collapsible: false },
-    { title: '已结束', tasks: finished.value, visible: props.filter === 'ALL' || props.filter === 'COMPLETED', collapsible: true }
+    { title: '失败任务', tasks: failed.value, visible: props.filter === 'FAILED' || props.filter === 'ALL', collapsible: false },
+    { title: '已结束', tasks: props.filter === 'ALL' ? finished.value.filter(task => task.status !== 'FAILED') : finished.value, visible: props.filter === 'ALL' || props.filter === 'COMPLETED', collapsible: true }
   ].filter(group => group.visible && group.tasks.length)
 })
 
-watch(() => props.filter, () => { completedOpen.value = true })
+watch(() => props.filter, filter => { completedOpen.value = filter === 'COMPLETED' })
 
 function fileLabel(task: UploadTask) {
   return task.filename || '未命名文件'

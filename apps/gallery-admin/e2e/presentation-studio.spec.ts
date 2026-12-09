@@ -23,7 +23,7 @@ async function studio(page: Page, arrangement: SpatialPreset = 'memory-life') {
       thumbnailUrl: `/fixtures/photo-${index}.png`, textureUrl: `/fixtures/photo-${index}.png`, mediumUrl: `/fixtures/photo-${index}.png` })), page: 0, pageSize: 50, total: 8
   } }))
   const gallery = { id: 'studio', slug: 'effects-fixture', name: '山海之间', photoCount: 8, visibility: 'PUBLIC', status: 'DRAFT', createdAt: '2026-10-16T00:00:00Z' }
-  await page.route('**/api/me', route => route.fulfill({ json: { role: 'OWNER', capabilities: ['GALLERY_READ', 'PHOTO_READ', 'CONFIG_READ', 'CONFIG_WRITE', 'PUBLISH'], user: { displayName: '林小满' }, tenant: { name: '山海摄影' } } }))
+  await page.route('**/api/me', route => route.fulfill({ json: { role: 'OWNER', capabilities: ['GALLERY_READ', 'PHOTO_READ', 'PHOTO_WRITE', 'CONFIG_READ', 'CONFIG_WRITE', 'PUBLISH'], user: { displayName: '林小满' }, tenant: { name: '山海摄影' } } }))
   await page.route('**/api/auth/csrf', route => route.fulfill({ json: { token: 'studio-csrf' } }))
   await page.route('**/api/galleries/studio', route => route.fulfill({ json: gallery }))
   await page.route('**/api/galleries/studio/photos', route => route.fulfill({ json: covers.map((_, index) => ({ id: `photo-${index}`, galleryId: 'studio', title: `山海手记 ${index + 1}`, sortOrder: index, cover: index === 0, status: 'READY', width: 1280, height: 720, thumbnailUrl: `/fixtures/photo-${index}.png` })) }))
@@ -43,10 +43,48 @@ async function studio(page: Page, arrangement: SpatialPreset = 'memory-life') {
   return { draft: () => JSON.parse(draft), saves: () => saves, fail: () => { failSave = true }, setLoadFailure: (failing: boolean) => { failLoad = failing }, errors }
 }
 
+test('shared gallery navigation and live preview stay discoverable on narrow screens', async ({ page }, info) => {
+  await studio(page)
+  await page.goto('/app/galleries/studio')
+  await expect(page.getByRole('navigation', { name: '展厅导航' }).getByRole('link', { name: '展厅工作区' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.locator('.quick-styles')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('workspace-desktop.png'), fullPage: true })
+  await page.getByRole('link', { name: '设计与实时预览', exact: true }).click()
+  await expect(page.getByRole('navigation', { name: '展厅导航' }).getByRole('link', { name: '展厅配置' })).toHaveAttribute('aria-current', 'page')
+  for (const width of [1440, 375, 320]) {
+    await page.setViewportSize({ width, height: 900 })
+    const launch = page.getByRole('button', { name: '打开实时预览', exact: true })
+    await expect(launch).toBeVisible()
+    await expect(launch).toBeEnabled()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+    await page.screenshot({ path: info.outputPath(`navigation-preview-${width}.png`), fullPage: true })
+  }
+  await page.getByRole('button', { name: '收起预览', exact: true }).click()
+  await expect(page.getByRole('button', { name: '打开实时预览', exact: true })).toBeVisible()
+  await page.getByRole('navigation', { name: '展厅导航' }).getByRole('link', { name: '展厅工作区' }).click()
+  await expect(page.locator('.quick-styles')).toBeVisible()
+  await page.screenshot({ path: info.outputPath('workspace-mobile.png'), fullPage: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
+})
+
+test('mobile independent preview opens from collapsed preview and follows edits', async ({ page }) => {
+  await studio(page)
+  await page.setViewportSize({ width: 375, height: 900 })
+  await page.goto('/app/galleries/studio/config')
+  await page.getByRole('button', { name: '收起预览', exact: true }).click()
+  const opened = page.waitForEvent('popup')
+  await page.getByRole('button', { name: '打开实时预览', exact: true }).click()
+  const popup = await opened
+  await expect(popup).toHaveURL(/live=config/)
+  await expect(popup.locator('canvas')).toHaveAttribute('data-world', 'memory-life')
+  await page.getByRole('region', { name: '默认影像世界' }).getByRole('button', { name: /^穿过这一刻/ }).click()
+  await expect(popup.locator('canvas')).toHaveAttribute('data-world', 'moment-portal')
+  await popup.close()
+})
+
 test('three worlds save, survive reload and remain usable in narrow layouts', async ({ page }, info) => {
   const data = await studio(page)
   await page.goto('/app/galleries/studio')
-  await page.locator('.workspace-spatial > summary').click()
   const picker = page.locator('.quick-styles')
   await expect(picker.getByRole('button')).toHaveCount(3)
   for (const world of SPATIAL_PRESETS) {
@@ -54,7 +92,7 @@ test('three worlds save, survive reload and remain usable in narrow layouts', as
     await expect.poll(() => data.draft().layout.params.arrangement).toBe(world.id)
   }
   await expect(picker.getByRole('status')).toHaveText('风格已保存')
-  await page.reload(); await page.locator('.workspace-spatial > summary').click()
+  await page.reload()
   await expect(picker.getByRole('button', { name: /^照片交响/ })).toHaveAttribute('aria-pressed', 'true')
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 })
@@ -76,7 +114,6 @@ test('three worlds save, survive reload and remain usable in narrow layouts', as
 test('a failed quick save restores the previously selected world', async ({ page }) => {
   const data = await studio(page); data.fail()
   await page.goto('/app/galleries/studio')
-  await page.locator('.workspace-spatial > summary').click()
   const picker = page.locator('.quick-styles')
   const portal = picker.getByRole('button', { name: /^穿过这一刻/ })
   await expect(portal).toBeEnabled()
@@ -92,7 +129,6 @@ test('a failed quick load announces the error and lets the creator retry', async
   const data = await studio(page)
   data.setLoadFailure(true)
   await page.goto('/app/galleries/studio')
-  await page.locator('.workspace-spatial > summary').click()
   const picker = page.getByRole('region', { name: '选择展示风格' })
   const defaultWorld = picker.getByRole('button', { name: /^记忆生命体/ })
   await expect(picker.getByRole('alert')).toContainText('风格没有载入')
@@ -100,7 +136,7 @@ test('a failed quick load announces the error and lets the creator retry', async
 
   data.setLoadFailure(false)
   await picker.getByRole('button', { name: '重试载入' }).click()
-  await expect(picker.getByRole('alert')).toBeEmpty()
+  await expect(picker.getByRole('alert')).toBeHidden()
   await expect(defaultWorld).toBeEnabled()
   await expect(defaultWorld).toHaveAttribute('aria-pressed', 'true')
 })
