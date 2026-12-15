@@ -97,14 +97,17 @@ test('three worlds save, survive reload and remain usable in narrow layouts', as
   for (const width of [320, 390]) {
     await page.setViewportSize({ width, height: 844 })
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-    const rows = await picker.getByRole('button').evaluateAll(buttons => buttons.map(button => {
-      const { x, y, width, height } = button.getBoundingClientRect()
-      return { x, y, width, bottom: y + height }
+    const choices = await picker.getByRole('button').evaluateAll(buttons => buttons.map(button => {
+      const { x, y, width, height, right } = button.getBoundingClientRect()
+      return { x, y, width, height, right, fits: button.scrollWidth <= button.clientWidth }
     }))
-    for (let index = 1; index < rows.length; index++) {
-      expect(rows[index].x).toBe(rows[0].x)
-      expect(rows[index].width).toBe(rows[0].width)
-      expect(rows[index].y).toBeGreaterThanOrEqual(rows[index - 1].bottom)
+    for (const [index, choice] of choices.entries()) {
+      expect(choice.y).toBe(choices[0].y)
+      expect(Math.abs(choice.width - choices[0].width)).toBeLessThan(1)
+      expect(choice.height).toBeGreaterThanOrEqual(44)
+      expect(choice.fits).toBe(true)
+      expect(choice.right).toBeLessThanOrEqual(width)
+      if (index) expect(choice.x).toBeGreaterThanOrEqual(choices[index - 1].right)
     }
   }
   await picker.screenshot({ path: info.outputPath('memory-worlds-picker-mobile.png') })

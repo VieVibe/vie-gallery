@@ -1,6 +1,6 @@
 <template>
   <main class="visitor-state">
-    <header class="state-brand green-flow ripple-surface"><img src="/favicon.svg" width="28" height="28" alt="" /><span>阳光明媚</span></header>
+    <header class="state-brand ripple-surface"><img src="/favicon.svg" width="28" height="28" alt="" /><span>阳光明媚</span></header>
     <section class="state-content ripple-surface"><slot /></section>
   </main>
 </template>
@@ -15,7 +15,7 @@
   padding: max(10px, env(safe-area-inset-top)) var(--editorial-gutter) 10px;
   border-bottom: 1px solid var(--editorial-line);
   position: relative;
-  background-color: var(--green-surface);
+  background-color: #fafbf9;
   font: 700 1.1rem/1.4 var(--font-sans);
 }
 .state-brand img { flex: 0 0 auto; }
@@ -25,7 +25,7 @@
   margin: 36px auto max(36px, env(safe-area-inset-bottom));
   padding: clamp(22px, 4vw, 42px);
   border: 1px solid var(--editorial-line);
-  border-top: 4px solid var(--editorial-accent);
+  border-top: 3px solid #244541;
   border-radius: 10px;
   background: #fff;
   box-shadow: 0 16px 36px -26px #242a3b5c;

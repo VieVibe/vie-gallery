@@ -1,16 +1,18 @@
+import { createExposure } from './Exposure'
 import type * as Three from 'three'
 import type { SceneContext, SceneInput, MemoryScene } from './types'
 import { CHAPTER_SECONDS, CYCLE_SECONDS, chapterAt, smoothStep } from './chapterTiming'
 import { createEffectTrails } from './EffectTrails'
 
 // A photographic organism. All artwork remains one connected, breathing gesture.
-export function createMemoryLife({ THREE, scene, camera, makePhotos, report, getQuality }: SceneContext): MemoryScene {
+export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, report, getQuality }: SceneContext): MemoryScene {
   const COLS = 30, ROWS = 21, BODY = COLS * ROWS, STREAMS = 7, STEPS = 30;
   const COUNT = BODY + STREAMS * STEPS, STRIDE = 8;
   const names = ['光翼', '深海之心', '旋生', '花冠绽放', '双螺旋', '星群聚合'];
   const root = new THREE.Group();
   root.name = 'memory-life';
   scene.add(root);
+  const exposure = createExposure(scene, 0, textures);
   scene.background = new THREE.Color('#060a11');
   scene.fog = new THREE.Fog('#060a11', 23, 54);
   camera.fov = 45;
@@ -191,8 +193,8 @@ export function createMemoryLife({ THREE, scene, camera, makePhotos, report, get
   let buttonPulse = false;
   const motion = [.23, .42, .32, .55, .34, .70];
   const announce = () => report(`${String(form + 1).padStart(2, '0')} / ${names[form]} · 长按收拢，松手蜕变`);
-  function transform(fromButton = false) {
-    form = (form + 1) % shapes.length;
+  function transform(fromButton = false, target = (form + 1) % shapes.length) {
+    form = target;
     playhead = form * CHAPTER_SECONDS;
     manualStart.set(current);
     bloomAge = 0;
@@ -207,8 +209,11 @@ export function createMemoryLife({ THREE, scene, camera, makePhotos, report, get
     camera.position.set(0, 0.12, portrait ? 15.8 : 15.0);
     camera.lookAt(0, -0.7, 0);
     camera.updateProjectionMatrix();
-    root.scale.set(portrait ? Math.max(0.36, aspect / 1.13) : 0.88, portrait ? 0.67 : 0.90, 1);
-    root.position.set(portrait ? 0 : 2.15, portrait ? -1.85 : -0.30, 0);
+    // The title and photo controls leave a shorter viewing area on compact phones.
+    const compact = portrait && height <= 700;
+    const scaleX = Math.min(.54, Math.max(.32, aspect / 1.13));
+    root.scale.set(portrait ? scaleX : .88, compact ? .53 : portrait ? .63 : .90, 1);
+    root.position.set(portrait ? 0 : 2.15, compact ? -1.27 : portrait ? -1.85 : -.30, 0);
     aura.scale.x = root.scale.x;
   }
 
@@ -238,7 +243,15 @@ export function createMemoryLife({ THREE, scene, camera, makePhotos, report, get
     const activity = motion[form] + (motion[chapter.to] - motion[form]) * chapter.mix;
     const breathing = reduced ? 1 : 1 + Math.sin(phase * 23) * 0.018;
     const burst = reduced ? 0 : Math.sin(Math.min(bloomAge / 1.6, 1) * Math.PI) ** 2;
-    const contraction = (1 - charge * 0.86) * breathing * (1 + burst * .14);
+    const beat = playhead % CHAPTER_SECONDS;
+    const reveal = reduced || manual || input.down ? 1 : 1 - smoothStep((beat - 1.6) / 2.1) * smoothStep((8 - beat) / 2.6);
+    exposure.update(time, camera.aspect, Math.max(charge, burst), steerX, steerY, getQuality?.() === 'low', reveal,
+      (Math.floor(time / CYCLE_SECONDS) * names.length + form) % textures.length);
+    const orbit = reduced ? 0 : Math.sin(phase * 6);
+    camera.position.set(orbit * (portrait ? .35 : 1.45), .12 + orbit * .48,
+      (portrait ? 15.8 : 15) + (1 - reveal) * 3 - charge * 1.7 - orbit * .65);
+    camera.lookAt(0, -.7, 0);
+    const contraction = (.28 + .72 * reveal) * (1 - charge * 0.86) * breathing * (1 + burst * .14);
     root.rotation.y = (portrait ? 0.12 : -0.18) + steerX * (portrait ? 0.18 : 0.28) + Math.sin(phase * 4) * .12;
     root.rotation.x = 0.06 - steerY * 0.12;
     root.rotation.z = (portrait ? -0.055 : 0.12) - steerX * 0.06 + Math.sin(phase * 5) * activity * .23;
@@ -281,7 +294,7 @@ export function createMemoryLife({ THREE, scene, camera, makePhotos, report, get
       const zz = z * contraction + charge * Math.sin(i * 0.55) * 0.30;
       dummy.position.set(xx, yy, zz);
       dummy.rotation.set(current[k + 3] + wave * 0.22, current[k + 4], current[k + 5] + swirl);
-      const cellScale = (1 - charge * 0.49) * (1 + burst * 0.20);
+      const cellScale = (.2 + .8 * reveal) * (1 - charge * 0.49) * (1 + burst * 0.20);
       dummy.scale.set(current[k + 6] * cellScale, current[k + 7] * cellScale, 1);
       dummy.updateMatrix();
       photos.setMatrix(i, dummy.matrix);
@@ -319,6 +332,9 @@ export function createMemoryLife({ THREE, scene, camera, makePhotos, report, get
   return {
     update,
     resize,
+    chapters: names,
+    getChapter: () => form,
+    seekChapter(index) { transform(true, index); },
     action(name) {
       if (name === 'primary' || name === 'secondary') transform(true);
       if (name === 'reset') {
@@ -329,6 +345,7 @@ export function createMemoryLife({ THREE, scene, camera, makePhotos, report, get
     },
     refreshTextures() { photos.refreshTextures(); },
     dispose() {
+      exposure.dispose();
       disposed = true;
       scene.remove(root, aura, dust);
       photos.dispose(); lineGeometry.dispose(); lineMaterial.dispose();

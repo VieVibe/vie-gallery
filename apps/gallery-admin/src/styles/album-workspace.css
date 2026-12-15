@@ -90,6 +90,15 @@
   background-color: var(--studio-heading);
   color: var(--text-primary);
 }
+.workspace-heading.with-photo { position: relative; isolation: isolate; background: #1d3938; }
+.workspace-ambience { position: absolute; inset: 0; z-index: -1; overflow: hidden; border-radius: inherit; }
+.workspace-ambience img { width: 100%; height: 100%; object-fit: cover; filter: blur(22px); transform: scale(1.25); }
+.workspace-ambience::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, #071619de, #0c1d258f); }
+.with-photo .workspace-title h1 { color: white; font-family: Georgia, 'Songti SC', 'SimSun', serif; font-weight: 400; letter-spacing: .02em; }
+.with-photo .workspace-visibility { color: #f7faf8; }
+.with-photo .workspace-button.primary { background: #bfead7; color: #123731; }
+.with-photo .workspace-button.primary:hover:not(:disabled) { background: #e8eaff; }
+.with-photo .workspace-cover { border: 3px solid #ffffffed; }
 .workspace-cover {
   position: relative;
   width: clamp(90px, 10vw, 144px);
@@ -193,7 +202,7 @@
 .view-btn:hover { background: var(--brand-accent-subtle); color: var(--brand-deep); }
 .view-btn.active { background: var(--brand-accent-selected); color: var(--brand-deep); box-shadow: inset 0 0 0 1px var(--brand-accent-border); }
 .view-toggle, .view-btn { border-radius: 999px; }
-.photo-toolbar { background: #f8fcf7f0; backdrop-filter: blur(14px) saturate(1.1); }
+.photo-toolbar { background: #f8f6f0f0; backdrop-filter: blur(14px) saturate(1.1); }
 .shortcut-mark { font-weight: 650; }
 .photo-panel :deep(.empty-photos-panel .upload-tile) { min-height: clamp(210px, 26vw, 320px); background: var(--bg-app); border-color: var(--border-control); }
 .photo-panel :deep(.empty-photos-panel .upload-tile:is(:hover, .drag-over)) { background: var(--brand-accent-subtle); border-color: var(--brand-accent); }

@@ -16,7 +16,7 @@ const emit = defineEmits<{
   (event: 'open', photo: WorkspacePhoto): void
   (event: 'set-cover', photo: WorkspacePhoto): void
   (event: 'delete', photo: WorkspacePhoto): void
-  (event: 'toggle-select', id: string): void
+  (event: 'toggle-select', id: string, range: boolean): void
   (event: 'move-photo', payload: { id: string; direction: 'up' | 'down' }): void
   (event: 'reorder', payload: { fromIndex: number; toIndex: number }): void
   (event: 'update-title', payload: { photo: WorkspacePhoto; title: string }): void
@@ -131,7 +131,7 @@ function statusLabel(status?: string) {
         type="button"
         :aria-label="selectedIds.has(photo.id) ? '取消选择' : '选择照片'"
         :aria-pressed="selectedIds.has(photo.id)"
-        @click.stop="emit('toggle-select', photo.id)"
+        @click.stop="emit('toggle-select', photo.id, $event.shiftKey)"
       >
         <span class="select-box" :class="{ checked: selectedIds.has(photo.id) }">
           <Icon v-if="selectedIds.has(photo.id)" name="check" :size="12" />

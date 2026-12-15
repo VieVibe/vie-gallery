@@ -139,6 +139,7 @@ let webglLostHandler: (() => void) | null = null
 const showLightbox = ref(false)
 const lightboxIndex = ref(0)
 let lightboxSession = 0
+const lastViewed = ref(0)
 const currentPhotoIndex = computed(() => worldState.value.index)
 const stagePhoto = computed(() => viewer.photos.value[currentPhotoIndex.value])
 const sceneConfig = computed(() => viewer.viewerConfig.value)
@@ -157,10 +158,19 @@ async function setImmersive(enabled: boolean) {
   await nextTick()
   ;(enabled ? immersiveExit.value : immersiveButton.value)?.focus({ preventScroll: true })
 }
+watch(() => !!worldState.value.arc, async active => {
+  if (!engineReady.value || isImmersive.value || showLightbox.value || showShareSheet.value) return
+  await nextTick()
+  if (active) canvasRef.value?.focus({ preventScroll: true })
+  else document.querySelector<HTMLButtonElement>('.arc-enter')?.focus({ preventScroll: true })
+})
 function handleImmersiveKey(event: KeyboardEvent) {
-  if (!isImmersive.value || showLightbox.value || showShareSheet.value || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
-  if (event.key === 'Escape') void setImmersive(false)
-  else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+  if ((!isImmersive.value && !worldState.value.arc) || showLightbox.value || showShareSheet.value ||
+    event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
+  if (event.key === 'Escape') {
+    if (isImmersive.value) void setImmersive(false)
+    else worldAction('arc')
+  } else if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
     event.preventDefault()
     stepStage(event.key === 'ArrowRight' ? 1 : -1)
   }
@@ -180,9 +190,17 @@ async function selectStyle(mode: SpatialPreset) {
   try {
     const current = active.getRequestedConfig()
     const next = applySpatialPreset(current, mode)
-    await active.replaceConfig(next)
+    const switchScene = async () => {
+      if (engine !== active) return
+      await active.replaceConfig(next)
+      if (engine === active) active.wakeUp(2500)
+    }
+    if (!reducedMotion.value && document.startViewTransition) {
+      await document.startViewTransition(switchScene).updateCallbackDone
+    } else await switchScene()
     if (engine !== active) return
     viewer.setAppliedConfigSnapshot(active.getRequestedConfig())
+    if (!reducedMotion.value) worldAction('play')
     active.wakeUp(2500)
   } catch { webglFallbackMessage.value = '风格暂未切换成功，请再试一次。' }
   finally { styleBusy.value = false }
@@ -191,6 +209,7 @@ const showShareSheet = ref(false)
 const isFullscreen = ref(false)
 watch(() => viewer.isReady.value || showEarlyAlbum.value, accessible => {
   if (accessible) return
+  lastViewed.value = 0
   showLightbox.value = false
   showShareSheet.value = false
 })
@@ -404,7 +423,12 @@ async function init3DEngine() {
     }
 
     viewer.setAppliedConfigSnapshot(activeEngine.getRequestedConfig())
-    activeEngine.getEventBus().on('world:state', (state: MemoryWorldState) => { worldState.value = state })
+    activeEngine.getEventBus().on('world:state', (state: MemoryWorldState) => {
+      worldState.value = state
+      lastViewed.value = state.index
+    })
+    activeEngine.getEventBus().on('stage:open', openLightbox)
+    if (lastViewed.value > 0) activeEngine.getEventBus().emit('stage:select', lastViewed.value)
     activeEngine.getEventBus().on('stage:interaction', () => activeEngine.wakeUp())
     activeEngine.getEventBus().on('stage:load-more', async () => {
       if (engine !== activeEngine) return
@@ -423,6 +447,7 @@ async function init3DEngine() {
     activeEngine.getEventBus().on('webgl:lost', webglLostHandler)
 
     activeEngine.start()
+    if (!reducedMotion.value && !worldState.value.playing) worldAction('play')
     engineReady.value = true
     spatialUnavailable.value = false
     performance.mark('viewer:interactive')
@@ -451,7 +476,7 @@ function fallbackTo2D(message: string) {
 }
 
 function selectLightboxPhoto(index: number) {
-  lightboxIndex.value = index
+  lightboxIndex.value = lastViewed.value = index
   if (collectionPreset.value) engine?.getEventBus().emit('stage:select', index)
 }
 
@@ -517,7 +542,7 @@ function openLightbox(index: number) {
   }
   if (index < 0 || index >= viewer.photos.value.length) return
   lightboxSession++
-  lightboxIndex.value = index
+  lightboxIndex.value = lastViewed.value = index
   showLightbox.value = true
 }
 
@@ -706,6 +731,7 @@ function resetView() {
         :gallery="viewer.gallery.value"
         :photos="viewer.photos.value"
         :total="albumTotal"
+        :last-viewed="lastViewed"
         :loading-more="viewer.loadingMore.value"
         :error="viewer.error.value"
         @start="startAlbum"
@@ -730,9 +756,10 @@ function resetView() {
     <MemoryWorldControls v-if="viewMode === '3d' && engineReady && !isImmersive"
       :world="world" :state="worldState" :busy="styleBusy" :reduced-motion="reducedMotion"
       :album-title="viewer.gallery.value?.title || '光影之间'" :total="viewer.total.value"
+      :thumbnail="stagePhoto?.previewUrl || stagePhoto?.thumbnailUrl"
       :photo-label="photoLabel(stagePhoto?.title, currentPhotoIndex)" :loading="viewer.loadingMore.value"
       :error="viewer.error.value" :has-more="viewer.hasMore.value" :embedded="isEmbedPreview()"
-      @select="selectStyle" @action="worldAction" @sound="setWorldSound" @step="stepStage" @open="openLightbox(currentPhotoIndex)" />
+      @select="selectStyle" @chapter="engine?.getEventBus().emit('world:chapter', $event)" @action="worldAction" @sound="setWorldSound" @step="stepStage" @open="openLightbox(currentPhotoIndex)" />
     <LightboxModal
       v-if="showLightbox"
       :show="showLightbox"
@@ -742,7 +769,7 @@ function resetView() {
       :loading-more="viewer.loadingMore.value"
       :pagination-error="viewer.error.value"
       :allow-download="viewer.allowDownload.value"
-      :light-scene="viewMode === '3d' && !!collectionPreset"
+      :light-scene="viewMode === '3d' && !worldState.arc"
       :editorial="viewMode === '2d'"
       :embedded="isEmbedPreview()"
       @close="closeLightbox"

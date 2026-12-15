@@ -25,6 +25,7 @@ import UploadTaskCenter from '../components/gallery-workspace/UploadTaskCenter.v
 import ShareDeliveryPanel from '../components/gallery-workspace/ShareDeliveryPanel.vue'
 import VersionMetadataFields from '../components/gallery-config/VersionMetadataFields.vue'
 
+const PhotoComparison = defineAsyncComponent(() => import('../components/gallery-workspace/PhotoComparison.vue'))
 const QuickStylePicker = defineAsyncComponent(() => import('../components/gallery-workspace/QuickStylePicker.vue'))
 const photoFilters = [
   { value: 'ALL', label: '全部照片' },
@@ -45,9 +46,22 @@ const canReadConfig = can('CONFIG_READ')
 const galleryId = computed(() => String(route.params.id || ''))
 const workspace = useGalleryWorkspace(galleryId, computed(() => !!currentUser.value && !authLoading.value))
 const {
-  activeFilter, searchQuery, filteredPhotos, selectedPhotoIds, statusCounts,
+  activeFilter, orientation, searchQuery, filteredPhotos, selectedPhotoIds, statusCounts,
   hasActiveFilter, allFilteredSelected, toggleSelect, selectAll, clearSelection, clearFilters
 } = usePhotoCuration(() => workspace.photos.value)
+const comparing = ref(false)
+const savingCover = ref(false)
+const coverError = ref('')
+const comparisonPhotos = computed(() => filteredPhotos.value.filter(photo => selectedPhotoIds.value.has(photo.id)))
+const canCompare = computed(() => canPhotoWrite.value && comparisonPhotos.value.length >= 2 &&
+  comparisonPhotos.value.length <= 4 && comparisonPhotos.value.every(photo => photo.status === 'READY'))
+watch(canCompare, allowed => { if (!allowed) comparing.value = false })
+function comparePhotos() {
+  if (!canCompare.value) return
+  coverError.value = ''
+  comparing.value = true
+}
+
 const workspaceReady = computed(() => !!currentUser.value && !authLoading.value && workspace.gallery.value?.id === galleryId.value)
 const taskCenter = useUploadTasks(
   galleryId,
@@ -148,6 +162,7 @@ function selectLightboxPhoto(index: number) {
 
 const albumPublished = computed(() => workspace.gallery.value?.status === 'PUBLISHED')
 const coverPhoto = computed(() => workspace.photos.value.find(photo => photo.cover && photo.thumbnailUrl))
+const headingPhoto = computed(() => coverPhoto.value ?? workspace.photos.value.find(photo => photo.status === 'READY' && photo.thumbnailUrl))
 const hasReadyPhotos = computed(() => statusCounts.value.READY > 0)
 const settingsChanged = computed(() => !!publishCenter.readiness.value?.configDraftChanged)
 const blockers = computed(() => publishCenter.readiness.value?.blockers ?? [])
@@ -163,6 +178,7 @@ const publicationBlocked = computed(() => {
 })
 
 watch(galleryId, () => {
+  comparing.value = false
   albumVisit += 1
   styleSaving.value = false
   showAlbumOptions.value = false
@@ -233,7 +249,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 }
 
 function handleWorkspaceKeydown(event: KeyboardEvent) {
-  if (event.defaultPrevented || event.isComposing || isTypingTarget(event.target) || showShareModal.value || showBatchDeleteModal.value || showUnpublishModal.value || showPublishMetadata.value) return
+  if (comparing.value || event.defaultPrevented || event.isComposing || isTypingTarget(event.target) || showShareModal.value || showBatchDeleteModal.value || showUnpublishModal.value || showPublishMetadata.value) return
   if (event.metaKey || event.ctrlKey || event.altKey) return
 
   if (event.key === 'Escape') {
@@ -245,7 +261,14 @@ function handleWorkspaceKeydown(event: KeyboardEvent) {
   if (showLightbox.value || photoToDelete.value || showShortcutsModal.value) return
 
   const key = event.key.toLowerCase()
-  if (key === 'u' && canPhotoWrite.value) {
+  if (key === 'c' && canCompare.value) {
+    event.preventDefault()
+    comparePhotos()
+  } else if (key === '/' && photoSearch.value) {
+    event.preventDefault()
+    photoSearch.value.focus()
+    photoSearch.value.select()
+  } else if (key === 'u' && canPhotoWrite.value) {
     event.preventDefault()
     dropzoneRef.value?.chooseFiles()
   } else if (key === 'g') {
@@ -447,12 +470,17 @@ async function handleCancelTask(task: UploadTask) {
 }
 
 async function handleSetCover(photo: Pick<WorkspacePhoto, 'id'>) {
-  if (!canPhotoWrite.value) return
+  if (!canPhotoWrite.value || savingCover.value) return
+  savingCover.value = true
+  coverError.value = ''
   try {
     await workspace.setCover(photo)
     toast.success('已设为封面。')
   } catch (error) {
-    toast.error(error instanceof Error ? error.message : '设置封面失败。')
+    coverError.value = error instanceof Error ? error.message : '设置封面失败。'
+    toast.error(coverError.value)
+  } finally {
+    savingCover.value = false
   }
 }
 
@@ -716,7 +744,10 @@ async function reloadGalleryAccess() {
     <div v-else-if="workspace.gallery.value" ref="workspaceBody" class="workspace-body">
 
 
-      <section class="workspace-heading green-flow ripple-surface" aria-labelledby="workspace-album-title">
+      <section class="workspace-heading ripple-surface" :class="{ 'with-photo': headingPhoto, 'green-flow': !headingPhoto }" aria-labelledby="workspace-album-title">
+        <div v-if="headingPhoto" class="workspace-ambience" aria-hidden="true">
+          <img :src="headingPhoto.thumbnailUrl" alt="" :key="headingPhoto.id" @error="($event.target as HTMLImageElement).hidden = true" />
+        </div>
         <button v-if="coverPhoto" class="workspace-cover" type="button" aria-label="查看相册封面" @click="openLightbox(coverPhoto, false)">
           <PhotoThumbnail :photo="coverPhoto" compact />
           <span>封面</span>
@@ -734,7 +765,7 @@ async function reloadGalleryAccess() {
           </div>
         </div>
         <div class="workspace-actions">
-          <RouterLink v-if="canReadConfig" class="btn workspace-button primary" :to="{ name: 'gallery-config', params: { id: galleryId } }"><Icon name="settings" :size="17" />设计与实时预览</RouterLink>
+          <RouterLink v-if="canReadConfig" class="btn workspace-button secondary" :to="{ name: 'gallery-config', params: { id: galleryId } }"><Icon name="settings" :size="17" />设计与实时预览</RouterLink>
           <button class="btn workspace-button secondary" type="button" :title="!hasReadyPhotos ? '至少一张照片处理完成后可预览相册' : undefined" :disabled="previewOpening || !hasReadyPhotos" @click="openViewer">
             <Icon name="eye" :size="17" />{{ previewOpening ? '正在打开…' : '预览相册' }}
           </button>
@@ -874,6 +905,12 @@ async function reloadGalleryAccess() {
                 aria-label="搜索照片标题" placeholder="搜索照片标题" autocomplete="off" />
             </label>
 
+            <select v-model="orientation" class="orientation-select" aria-label="照片画幅">
+              <option value="all">全部画幅</option>
+              <option value="landscape">横幅</option>
+              <option value="portrait">竖幅</option>
+              <option value="square">方形</option>
+            </select>
             <div class="filter-pills-group" role="group" aria-label="照片状态筛选">
               <template v-for="filter in photoFilters" :key="filter.value">
                 <button v-if="filter.value === 'ALL' || filter.value === 'READY' || statusCounts[filter.value] || activeFilter === filter.value"
@@ -943,12 +980,16 @@ async function reloadGalleryAccess() {
           <div v-else class="photo-empty">
             <Icon :name="statusCounts.ALL ? 'search' : 'photo'" :size="24" />
             <h3>{{ statusCounts.ALL ? '没有符合筛选条件的照片' : '相册内暂无照片' }}</h3>
-            <p v-if="statusCounts.ALL">试试其他搜索词或照片状态。</p>
+            <p v-if="statusCounts.ALL">试试其他标题、画幅或照片状态。</p>
           </div>
 
           <Transition name="slide-up">
             <div v-if="canPhotoWrite && selectedPhotoIds.size" class="floating-batch-bar" role="group" aria-label="照片批量操作">
               <p class="batch-count-info" role="status"><span class="batch-selected-badge">{{ selectedPhotoIds.size }}</span>张照片已选择</p>
+              <button v-if="canCompare" type="button" class="btn btn-sm compare-action" @click="comparePhotos">
+                对比选片
+              </button>
+              <span v-else-if="selectedPhotoIds.size === 1" class="compare-hint">选 2 至 4 张可对比</span>
               <div class="batch-actions-btns">
                 <button class="btn btn-ghost btn-sm" type="button" @click="clearSelection">取消选择</button>
                 <button class="btn btn-danger btn-sm" type="button" @click="promptBatchDelete(Array.from(selectedPhotoIds))">
@@ -962,6 +1003,8 @@ async function reloadGalleryAccess() {
       </div>
     </div>
 
+    <PhotoComparison v-if="comparing && canCompare" :photos="comparisonPhotos" :saving="savingCover" :error="coverError"
+      @close="comparing = false" @cover="handleSetCover" />
     <ShareDeliveryPanel
       :key="galleryId"
       :show="showShareModal"
@@ -1050,6 +1093,9 @@ async function reloadGalleryAccess() {
           <ul class="shortcut-list">
             <li><kbd>U</kbd><span>打开文件选择上传照片</span></li>
             <li><kbd>Ctrl</kbd> + <kbd>V</kbd><span>粘贴剪贴板图片直接上传</span></li>
+            <li><kbd>/</kbd><span>搜索照片</span></li>
+            <li v-if="canPhotoWrite"><kbd>Shift</kbd><span>按住并点击选框，连续选择照片</span></li>
+            <li v-if="canPhotoWrite"><kbd>C</kbd><span>对比选中的 2 至 4 张就绪照片</span></li>
             <li><kbd>G</kbd><span>切换到网格视图</span></li>
             <li><kbd>L</kbd><span>切换到列表视图</span></li>
             <li><kbd>←</kbd> <kbd>→</kbd><span>灯箱中切换上一张 / 下一张</span></li>

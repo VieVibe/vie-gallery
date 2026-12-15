@@ -34,7 +34,9 @@ export interface MemoryScene {
   action(name: string): void
   refreshTextures(): void
   setIndex?(index: number): void
+  chapters?: readonly string[]
   getChapter?(): number
+  seekChapter?(index: number): void
   dispose(): void
 }
 

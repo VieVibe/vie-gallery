@@ -657,7 +657,9 @@ export class ViewerEngine {
       this.currentFps = this.frameCount * 1000 / (now - this.lastFpsUpdateTime)
       this.frameCount = 0; this.lastFpsUpdateTime = now
       const textures = this.texturePool.getMetrics()
-      this.sampleQuality({ nowMs: now, fps: this.currentFps, idle: this.isIdle, hidden: document.hidden,
+      // Pausing for a closer look must not count as a run of slow animation frames.
+      const stage = this.pluginManager.get('CollectionStage') as CollectionStagePlugin | undefined
+      this.sampleQuality({ nowMs: now, fps: this.currentFps, idle: this.isIdle || !!stage?.isStill(), hidden: document.hidden,
         loading: textures.active > 0 || textures.pending > 0, transitioning: this.activeTransitionsCount > 0, contextLost: this.isContextLost })
       if (this.disposed) return
     }

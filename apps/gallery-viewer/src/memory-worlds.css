@@ -55,8 +55,9 @@
   .exhibition-tools { gap: 6px; }
   .exhibition-mode { padding: 0 9px; gap: 5px; font-size: 12px !important; }
   .exhibition-share { width: 38px; padding: 0; }
-  .exhibition-share span, .fullscreen-button:not([aria-pressed='true']), .immersive-button { display: none; }
+  .exhibition-share span, .fullscreen-button:not([aria-pressed='true']) { display: none; }
   .webgl-fallback-banner { top: 80px; font-size: 12px; gap: 8px; }
 }
+@media(max-width: 400px) { .is-spatial .exhibition-brand span { display: none; } }
 @media(max-width: 350px) { .is-spatial .exhibition-brand span { display: none; } .exhibition-header { padding-inline: 14px; } }
 @media(prefers-reduced-motion: reduce) { .loader-line::after, .scene-loading-line::after { animation: none; width: 100%; } .exhibition-header { transition: none; } }

@@ -17,7 +17,7 @@ const emit = defineEmits<{
   (event: 'open'): void
   (event: 'set-cover'): void
   (event: 'delete'): void
-  (event: 'toggle-select'): void
+  (event: 'toggle-select', range: boolean): void
   (event: 'move-up'): void
   (event: 'move-down'): void
 }>()
@@ -62,9 +62,9 @@ onUnmounted(() => {
   document.removeEventListener('keydown', handleDocumentKeydown, true)
 })
 
-function handleSelectClick(event: Event) {
+function handleSelectClick(event: MouseEvent) {
   event.stopPropagation()
-  emit('toggle-select')
+  emit('toggle-select', event.shiftKey)
 }
 </script>
 
@@ -87,6 +87,7 @@ function handleSelectClick(event: Event) {
         class="select-btn"
         :class="{ 'is-checked': selected }"
         :aria-pressed="!!selected"
+        title="按住 Shift 点击可连续选择"
         :aria-label="selected ? '取消选中' : '选中照片'"
         @click="handleSelectClick"
       >

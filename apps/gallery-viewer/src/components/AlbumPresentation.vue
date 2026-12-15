@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { galleryMediaUrl } from '@vie/gallery-contracts'
 import type { PublicGalleryResponse, PublicPhoto } from '../types/api'
 import { albumAspectRatio } from '../lib/albumRows'
+import { photoLabel } from '../lib/photoTitle'
 import AlbumImage from './AlbumImage.vue'
 import PhotoWall from './PhotoWall.vue'
 import Icon from './Icon.vue'
@@ -11,6 +12,7 @@ const props = defineProps<{
   gallery: PublicGalleryResponse | null
   photos: PublicPhoto[]
   total: number
+  lastViewed: number
   loadingMore: boolean
   error: string | null
 }>()
@@ -47,6 +49,16 @@ const coverSources = computed(() => {
   const first = props.photos[0]
   return [coverDisplayUrl.value, coverPreviewUrl.value, cover.value?.url ? galleryMediaUrl(cover.value.url) : null,
     first?.previewUrl, first?.mediumUrl, first?.thumbnailUrl, first?.textureUrl]
+})
+const ambient = ref('')
+const coverIndex = computed(() => {
+  if (!cover.value) return props.photos.length ? 0 : -1
+  const urls = [cover.value.url, cover.value.previewUrl, cover.value.displayUrl].filter(Boolean).map(url => galleryMediaUrl(url!))
+  return props.photos.findIndex(p => [p.thumbnailUrl, p.previewUrl, p.textureUrl].some(url => url && urls.includes(url)))
+})
+const highlights = computed(() => {
+  const entries = props.photos.slice(0, 6).map((photo, index) => ({ photo, index }))
+  return entries.filter(({index}) => index !== coverIndex.value).slice(0, 4)
 })
 const photosPending = computed(() => !props.photos.length && props.total > 0)
 const titleHeading = ref<HTMLElement | null>(null)
@@ -98,7 +110,8 @@ watch(() => props.photos.length, async (count, firstNew) => {
 
 <template>
   <main class="album-main">
-    <section class="album-opening green-flow ripple-surface" :class="{ 'long-title': longTitle }" aria-labelledby="album-title">
+    <section class="album-opening ripple-surface" :class="{ 'long-title': longTitle }" aria-labelledby="album-title">
+      <img v-if="ambient" class="ambient" :src="ambient" alt="" aria-hidden="true" />
       <figure class="album-cover" :style="{ '--cover-ratio': coverRatio }">
         <div class="album-print">
           <AlbumImage
@@ -108,17 +121,26 @@ watch(() => props.photos.length, async (count, firstNew) => {
             :responsive="responsiveCover"
             eager
             priority
-            @loaded="emit('first-photo-rendered')"
+            @loaded="ambient = $event; emit('first-photo-rendered')"
           >封面暂不可用</AlbumImage>
+          <button v-if="coverIndex >= 0" class="cover-open" type="button" aria-label="放大封面照片" @click="emit('select', coverIndex)">
+            <Icon name="maximize" :size="18" />
+          </button>
         </div>
       </figure>
       <div class="album-intro">
         <div class="album-title-block">
-          <h1 id="album-title" ref="titleHeading" tabindex="-1">{{ title }}</h1>
           <div class="album-meta">
             <p class="album-count">{{ total }} 张照片</p>
             <span class="album-progress" role="status">{{ photosPending ? '正在加载照片…' : '' }}</span>
           </div>
+          <h1 id="album-title" ref="titleHeading" tabindex="-1">{{ title }}</h1>
+        </div>
+        <div v-if="highlights.length" class="album-samples" role="group" aria-label="选一张开始">
+          <button v-for="{ photo, index } in highlights" :key="index" type="button"
+            :aria-label="`从第 ${index + 1} 张开始，${photoLabel(photo.title, index)}`" @click="emit('select', index)">
+            <AlbumImage :sources="[photo.previewUrl, photo.thumbnailUrl]" alt="">{{ index + 1 }}</AlbumImage>
+          </button>
         </div>
         <div class="album-actions">
           <button class="album-start" type="button" :disabled="!photos.length" @click="emit('start')">
@@ -126,6 +148,9 @@ watch(() => props.photos.length, async (count, firstNew) => {
           </button>
           <button v-if="photos.length > 1" type="button" class="album-index-link" @click="showIndex">
             <Icon name="grid" :size="15" /> 查看全部
+          </button>
+          <button v-if="lastViewed > 0 && photos[lastViewed]" type="button" class="resume-reading" @click="emit('select', lastViewed)">
+            继续看第 {{ lastViewed + 1 }} 张 <Icon name="arrow-right" :size="15" />
           </button>
         </div>
       </div>
@@ -172,27 +197,80 @@ watch(() => props.photos.length, async (count, firstNew) => {
   gap: clamp(18px, 3vw, 44px);
   margin-inline: calc(-1 * var(--editorial-gutter));
   padding: clamp(14px, 2.4vw, 36px) var(--editorial-gutter) clamp(22px, 3.4vw, 52px);
-  border-bottom: 0;
+  overflow: hidden;
+  color: #fff;
+  background: #223639;
 }
+.ambient {
+  position: absolute;
+  inset: -10%;
+  width: 120%;
+  height: 120%;
+  object-fit: cover;
+  filter: blur(42px) saturate(.86);
+  z-index: -2;
+}
+.album-opening::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(95deg, #071318de, #09141d73 70%, #11192040);
+}
+.cover-open {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-items: end;
+  justify-items: end;
+  color: white;
+  padding: 14px;
+  cursor: zoom-in;
+}
+.cover-open svg { box-sizing: content-box; padding: 10px; background: #101a2080; border-radius: 100%; }
+.album-opening button:focus-visible { outline-color: #fff; }
+.album-opening .cover-open:focus-visible { outline-offset: -5px; }
+.album-samples { display: flex; gap: 8px; }
+.album-samples button {
+  position: relative;
+  width: min(21%, 76px);
+  aspect-ratio: 1.24;
+  min-height: 40px;
+  border: 1px solid #ffffff73;
+  padding: 0;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.album-samples :deep(img) { object-fit: cover; }
+.album-samples button:hover { border-color: white; }
+.album-actions .resume-reading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-basis: 100%;
+  padding: 0;
+  min-height: 36px;
+  color: #fff;
+  font-size: 14px;
+}
+.resume-reading:hover { text-decoration: underline; text-underline-offset: 5px; }
 .album-cover {
   --print-height: clamp(168px, 36svh, 380px);
   grid-area: cover;
   min-width: 0;
   display: grid;
   place-items: center;
-  padding: 10px;
-  border-radius: 3px;
-  background: #fff;
-  box-shadow: 0 12px 30px -12px #25463226;
+  padding: 0;
 }
 .album-print {
   position: relative;
   width: min(100%, calc(var(--print-height) * var(--cover-ratio)));
   aspect-ratio: var(--cover-ratio);
   overflow: hidden;
-  border-radius: 3px;
-  background: var(--editorial-tint);
-  box-shadow: 0 0 0 1px #243c291a;
+  background: #12191a55;
+  box-shadow: 0 14px 48px #050d1845, 0 0 0 1px #ffffff38;
+}
+.album-print :deep(.album-image-placeholder) { color: #fff;
 }
 .album-intro {
   grid-area: intro;
@@ -201,14 +279,14 @@ watch(() => props.photos.length, async (count, firstNew) => {
   min-width: 0;
 }
 .album-intro h1 {
-  color: var(--editorial-ink);
-  font: 400 clamp(2rem, 3.8vw, 3.6rem)/1.2 var(--editorial-display);
+  color: #fff;
+  font: 400 clamp(2rem, 4.25vw, 4.1rem)/1.22 var(--editorial-display);
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-.album-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 12px; color: var(--editorial-muted); font-size: .875rem; }
+.album-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 14px; color: #ffffffde; letter-spacing: .1em; font-size: .875rem; }
 .album-count { font-variant-numeric: tabular-nums; }
-.album-progress { color: var(--editorial-accent); }
+.album-progress { color: inherit; }
 .album-progress:empty { display: none; }
 .album-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
 .album-start, .album-index-link, .album-more, .album-footer button {
@@ -220,11 +298,12 @@ watch(() => props.photos.length, async (count, firstNew) => {
   font-size: .875rem;
   font-weight: 600;
 }
-.album-start { padding: 0 18px; border-radius: 8px; color: #fff; background: var(--editorial-accent); }
+.album-start { padding: 0 18px; border-radius: 24px; color: #172926; background: #fff; }
 .album-start:disabled { opacity: .58; }
-.album-start:hover:enabled { background: var(--editorial-accent-hover); }
-.album-index-link { padding: 0 13px; border: 1px solid var(--editorial-line); border-radius: 8px; color: var(--editorial-accent); background: #fff; }
-.album-index-link:hover, .album-more:hover:not([aria-disabled='true']), .album-footer button:hover { background: var(--editorial-tint); }
+.album-start:hover:enabled { background: #dcefe0; }
+.album-index-link { padding: 0 15px; border: 1px solid #ffffff66; border-radius: 24px; color: white; }
+.album-index-link:hover { background: #ffffff1a; }
+.album-more:hover:not([aria-disabled='true']), .album-footer button:hover { background: var(--editorial-tint); }
 .album-photos { margin-top: clamp(22px, 3vw, 46px); }
 .album-photos-heading:has(.album-layout) {
   position: sticky;
@@ -277,8 +356,7 @@ watch(() => props.photos.length, async (count, firstNew) => {
   border-radius: 999px;
 }
 .album-layout button[aria-pressed='true'] { color: var(--editorial-accent); font-weight: 650; }
-.album-start { border-radius: 999px; box-shadow: inset 0 1px 0 #ffffff24, 0 4px 12px #28664a24; }
-.album-cover { box-shadow: 0 2px 4px #20212606, 0 18px 48px -20px #20212630; }
+
 .album-photos-heading { background: #f8fcf7f0; backdrop-filter: blur(14px) saturate(1.1); }
 @media (prefers-reduced-motion: no-preference) {
   .album-start { transition: transform .22s var(--ease-smooth), box-shadow .22s; }
@@ -307,15 +385,24 @@ watch(() => props.photos.length, async (count, firstNew) => {
   .album-opening { grid-template: 'intro cover' / minmax(0, 1fr) minmax(0, 2.45fr); }
   .album-cover {
     --print-height: clamp(240px, 62svh, 660px);
-    align-self: start;
-    padding: 12px;
+    align-self: center;
   }
   .album-opening.long-title { grid-template: 'cover' 'intro' / minmax(0, 1fr); }
 }
 @media (min-width: 860px) and (max-height: 560px) {
-  .album-intro { gap: 16px; }
-  .album-intro h1 { font-size: clamp(1.65rem, 3vw, 2.5rem); }
+  .album-samples { display: none; }
+  .album-cover { align-self: start; }
+  .album-intro { gap: 12px; }
+  .album-intro h1 { font-size: clamp(1.5rem, 2.5vw, 2.1rem); }
 }
+@media (max-width: 859px) {
+  .album-opening::before { background: linear-gradient(#11192040, #09141df0); }
+  .album-intro { display: flex; flex-direction: column; }
+  .album-meta { margin-bottom: 6px; font-size: 12px; }
+  .album-actions { order: 1; }
+  .album-samples { order: 2; }
+}
+@media (max-height: 680px) and (max-width: 859px) { .album-samples { display: none; } }
 @media (max-width: 680px) { .album-layout button { padding: 0 9px; } }
 @media (max-width: 420px) and (max-height: 640px) {
   .album-intro h1 { font-size: clamp(1.75rem, 9.5vw, 2rem); }

@@ -1,3 +1,4 @@
+import { createExposure } from './Exposure'
 import type * as Three from 'three'
 import type { SceneContext, SceneInput, MemoryScene } from './types'
 import { smoothStep } from './chapterTiming'
@@ -16,6 +17,7 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
   const root = new THREE.Group();
   root.name = 'moment-portal';
   scene.add(root);
+  const exposure = createExposure(scene, 1, textures);
   scene.background = new THREE.Color('#091216');
   scene.fog = new THREE.Fog('#091216', 32, 85);
   camera.fov = 52;
@@ -242,7 +244,7 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
       const x = centerX(s) + Math.cos(angle) * radiusX() * radial * (1 + progress * 0.35);
       const y = centerY(s) + Math.sin(angle) * 2.41 * radial * (1 + progress * 0.35);
       const z = 1.2 - s * depth;
-      const size = 0.14 + random(i + 39) * 0.38;
+      const size = (.032 + random(i + 39) * .12) * (.45 + Math.sin(progress * Math.PI) * 1.8);
       const tilt = angle + Math.sin(i * 8.1) * 1.4;
       const c = Math.cos(tilt) * size;
       const sn = Math.sin(tilt) * size;
@@ -338,6 +340,7 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
     camera.fov = aspect < 0.85 ? 56 : 52;
     camera.updateProjectionMatrix();
     fitDestination();
+    exposure.update(phase, aspect, reduced ? 0 : progress, pointerX, pointerY, getQuality?.() === 'low');
     rebuild();
     pose();
   }
@@ -362,7 +365,7 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
       if (input.pressed) progress += 0.035;
       if (input.down && !waitForRelease) progress += delta * 0.25 + Math.max(0, input.dy || 0) * 0.24;
       if (automatic) progress += delta * (0.38 + progress * 0.33);
-      arrival = Math.max(0, arrival - delta * 1.25);
+      arrival = Math.max(0, arrival - delta * .66);
     }
     if (progress >= 1) arrive();
     progress = Math.min(1, Math.max(0, progress));
@@ -374,6 +377,7 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
         if (step === 2) report('下一幕就在前方。');
       }
     }
+    exposure.update(phase, aspect, reduced ? 0 : progress, pointerX, pointerY, getQuality?.() === 'low');
     rebuild();
     pose();
   }
@@ -401,6 +405,7 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
       fitDestination();
       report('回到起点。按住画面，穿过这一刻。');
     }
+    exposure.update(phase, aspect, reduced ? 0 : progress, pointerX, pointerY, getQuality?.() === 'low');
     rebuild();
     pose();
   }
@@ -411,7 +416,19 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
     update,
     resize,
     action,
+    chapters: corridors.map(item => item.name),
     getChapter: () => chapter,
+    seekChapter(index) {
+      chapter = index;
+      corridor = corridors[index];
+      automatic = false;
+      progress = arrival = phase = 0;
+      lastStep = -1;
+      fitDestination();
+      rebuild();
+      pose();
+      report(`${corridor.name} · 按住画面，穿过这一刻。`);
+    },
     refreshTextures() {
       material.map = textures[world]; fragmentMaterial.map = textures[world];
       destinationMaterial.map = textures[destinationIndex()];
@@ -424,6 +441,7 @@ export function createMomentPortal({ THREE, scene, camera, textures, report, onI
       this.refreshTextures(); pose();
     },
     dispose() {
+      exposure.dispose();
       scene.remove(root);
       geometry.dispose();
       material.dispose();

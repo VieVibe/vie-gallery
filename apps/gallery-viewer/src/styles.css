@@ -4,24 +4,24 @@
   --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   --font-serif: Georgia, 'Songti SC', 'SimSun', serif;
   --font-mono: ui-monospace, 'Cascadia Code', monospace;
-  --bg-deep: #f8fbfc;
+  --bg-deep: #f8f6f0;
   --bg-surface: #fff;
-  --text-main: #263639;
-  --text-sub: #626c65;
-  --text-muted: #626c65;
-  --accent: #26735d;
-  --accent-strong: #1b5746;
-  --border: #dce8e8;
-  --editorial-paper: #f8fcf7;
-  --editorial-ink: #26674e;
-  --editorial-muted: #426c57;
-  --editorial-line: #d5e5d7;
-  --editorial-control: #799784;
-  --editorial-tint: #edf7ef;
-  --editorial-accent: #22744f;
-  --editorial-accent-hover: #216447;
-  --editorial-selected: #dcefe0;
-  --editorial-display: var(--font-sans);
+  --text-main: #191c2c;
+  --text-sub: #626475;
+  --text-muted: #626475;
+  --accent: #3446af;
+  --accent-strong: #23358a;
+  --border: #ddd8cd;
+  --editorial-paper: #f8f6f0;
+  --editorial-ink: #161b31;
+  --editorial-muted: #505366;
+  --editorial-line: #d8d4ca;
+  --editorial-control: #838392;
+  --editorial-tint: #ebeefc;
+  --editorial-accent: #3348bb;
+  --editorial-accent-hover: #243591;
+  --editorial-selected: #dfe5ff;
+  --editorial-display: var(--font-serif);
   --editorial-gutter: clamp(16px, 3.4vw, 56px);
   --editorial-width: 1520px;
   --brand-emerald: var(--accent);
@@ -47,7 +47,7 @@ a { color: inherit; text-underline-offset: .2em; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 4px;
 }
-::selection { color: #fffefa; background: #26735d; }
+::selection { color: #fffefa; background: #3446af; }
 input { caret-color: var(--accent); }
 input::placeholder { color: var(--text-sub); opacity: 1; }
 * { scrollbar-width: thin; scrollbar-color: #a7b2a8 transparent; }
@@ -72,10 +72,8 @@ input::placeholder { color: var(--text-sub); opacity: 1; }
   min-height: var(--editorial-header-height);
   padding: var(--editorial-header-top) max(var(--editorial-gutter), calc((100% - var(--editorial-width)) / 2 + var(--editorial-gutter))) 10px;
   border-color: var(--editorial-line);
-  background-color: var(--green-surface);
-  background-image: var(--green-flow);
-  background-size: var(--green-flow-size);
-  background-position: 55% 50%;
+  background: radial-gradient(ellipse at 10% 100%, #edf5eff0, transparent 55%), #f8f6f0f5;
+  backdrop-filter: blur(18px);
 }
 #app .is-editorial .exhibition-brand { font: 700 clamp(1rem, 1.45vw, 1.15rem)/1.4 var(--font-sans); letter-spacing: 0; }
 #app .is-editorial .exhibition-mode { border: 1px solid var(--editorial-line); border-radius: 8px; background: var(--editorial-tint); color: var(--editorial-ink); font-weight: 650; }
@@ -84,3 +82,55 @@ input::placeholder { color: var(--text-sub); opacity: 1; }
 #app .is-editorial .exhibition-share:hover { background: var(--editorial-tint); }
 #app .is-editorial .scene-config-notice { background: var(--editorial-selected); color: var(--editorial-accent-hover); }
 @media (max-width: 700px) { #app .is-editorial .exhibition-share { width: 44px; } }
+
+#app .album-opening { background: #181a29; }
+#app .album-opening .ambient { opacity: .62; filter: blur(34px) saturate(1.32); }
+#app .album-opening::before { background: linear-gradient(112deg,#101427eb, #14172959 65%, #f485482b); }
+#app .album-print { box-shadow: 0 20px 50px #05081955; outline: 6px solid #fffaf0; }
+#app .album-meta { letter-spacing: .14em; color: #ffdb91; }
+#app .album-meta::before { content: ''; display:inline-block; width: 12px; height: 12px; border-radius: 100%; background: #ff7136; margin-right: 10px; }
+#app .album-actions .album-start { background: #ffcf75; color: #211b10; border-radius: 2px; }
+#app .album-actions .album-index-link { border-radius: 2px; }
+#app .album-samples button { border-radius: 0; border: 2px solid #fff9; }
+#app .album-photos-heading h2 { font-family: var(--font-serif); font-weight: 400; }
+#app .world-ui[data-world=memory-life] { --accent: #ffd18b; }
+#app .world-ui[data-world=photo-symphony] { --accent: #ffbcb3; }
+#app .world-ui[data-world=moment-portal] { --accent: #91f2df; }
+#app .world-provenance { color: var(--accent); letter-spacing: .1em; }
+#app .world-provenance::before { content:''; display:inline-block; width:24px; height:1px; background: currentColor; vertical-align: middle; margin-right: 12px; }
+#app .world-intro { text-shadow: 0 2px 12px #090e19; }
+.lightbox-overlay.is-album-reader .index-current { color: #ffcb72; }
+@media (min-width: 860px) {
+  #app .album-opening:not(.long-title) { grid-template-columns: minmax(0, 1fr) minmax(0, 2.6fr); padding-block: clamp(48px,8vh,100px); }
+  #app .album-intro { padding-left: .3vw; }
+  #app .album-intro h1 { font-size: clamp(32px,3.8vw,66px); }
+}
+@media (max-width: 859px) {
+  #app .album-opening { padding-top: 28px; padding-bottom: 30px; gap: 28px; }
+  #app .album-print { outline-width: 4px; width: min(94%,calc(var(--print-height) * var(--cover-ratio))); }
+  #app .album-actions { gap: 10px; }
+  #app .album-actions button { min-height: 44px; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #app .album-print { animation: develop .85s ease-out both; }
+  @keyframes develop { from { opacity: .1; transform: translateY(12px) rotate(-2deg); } }
+}
+
+@media (min-width:860px) and (max-height:560px) {
+  #app .album-opening:not(.long-title) { padding-block: 14px; }
+  #app .album-intro h1 { font-size: 26px; }
+}
+@media (max-height:600px) {
+  #app .world-ui.embedded .world-intro { top: 66px; }
+}
+
+.visitor-state .state-content, .share-content.ripple-surface { border-top: 3px solid #ff6734; background: #fffaf2; color: #161b31; }
+.share-content .sheet-actions .sheet-action.copy { background: #293eac; color: white; }
+.share-content .sheet-gallery { color: #161b31; border-color: #d8d4ca; }
+@media (prefers-reduced-motion: no-preference) {
+  .memory-canvas { view-transition-name: negative; }
+  ::view-transition-old(negative) { animation: exposure-out .48s ease-in both; }
+  ::view-transition-new(negative) { animation: exposure-in .62s ease-out both; }
+  @keyframes exposure-out { to { opacity: 0; transform: scale(1.12); filter: brightness(1.8); } }
+  @keyframes exposure-in { from { opacity: 0; transform: scale(.94); filter: brightness(1.6); } }
+}

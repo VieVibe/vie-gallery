@@ -5,7 +5,9 @@ export type PhotoStatusFilter = 'ALL' | 'READY' | 'PROCESSING' | 'FAILED'
 
 export function usePhotoCuration(photos: () => WorkspacePhoto[]) {
   const activeFilter = ref<PhotoStatusFilter>('ALL')
+  const orientation = ref<'all' | 'landscape' | 'portrait' | 'square'>('all')
   const searchQuery = ref('')
+  let anchor: string | null = null
   const selectedPhotoIds = ref<Set<string>>(new Set())
 
   const statusCounts = computed(() => {
@@ -19,13 +21,18 @@ export function usePhotoCuration(photos: () => WorkspacePhoto[]) {
   })
 
   const normalizedSearch = computed(() => searchQuery.value.trim().toLowerCase())
-  const hasActiveFilter = computed(() => activeFilter.value !== 'ALL' || normalizedSearch.value !== '')
+  const hasActiveFilter = computed(() => activeFilter.value !== 'ALL' || orientation.value !== 'all' || normalizedSearch.value !== '')
 
   const filteredPhotos = computed(() => {
     if (!hasActiveFilter.value) return photos()
     const search = normalizedSearch.value
     return photos().filter(p => {
       if (activeFilter.value !== 'ALL' && p.status !== activeFilter.value) return false
+      if (orientation.value !== 'all') {
+        if (!p.width || !p.height) return false
+        const shape = p.width === p.height ? 'square' : p.width > p.height ? 'landscape' : 'portrait'
+        if (shape !== orientation.value) return false
+      }
       if (search && !(p.title || '').toLowerCase().includes(search)) return false
       return true
     })
@@ -44,14 +51,26 @@ export function usePhotoCuration(photos: () => WorkspacePhoto[]) {
     if (next.size !== selectedPhotoIds.value.size) selectedPhotoIds.value = next
   })
 
-  function toggleSelect(id: string) {
+  watch([activeFilter, orientation, normalizedSearch], () => { anchor = null })
+
+  function toggleSelect(id: string, range = false) {
     const next = new Set(selectedPhotoIds.value)
-    if (next.has(id)) next.delete(id)
-    else next.add(id)
+    const items = filteredPhotos.value
+    const start = range && anchor ? items.findIndex(item => item.id === anchor) : -1
+    const end = items.findIndex(item => item.id === id)
+    if (end < 0) return
+    if (start >= 0 && start !== end) {
+      for (const item of items.slice(Math.min(start, end), Math.max(start, end) + 1)) next.add(item.id)
+    } else {
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      anchor = id
+    }
     selectedPhotoIds.value = next
   }
 
   function selectAll() {
+    anchor = null
     if (allFilteredSelected.value) {
       selectedPhotoIds.value = new Set()
     } else {
@@ -60,16 +79,19 @@ export function usePhotoCuration(photos: () => WorkspacePhoto[]) {
   }
 
   function clearSelection() {
+    anchor = null
     selectedPhotoIds.value = new Set()
   }
 
   function clearFilters() {
+    orientation.value = 'all'
     activeFilter.value = 'ALL'
     searchQuery.value = ''
   }
 
   return {
     activeFilter,
+    orientation,
     searchQuery,
     filteredPhotos,
     selectedPhotoIds,

@@ -1,9 +1,10 @@
+import { createExposure } from './Exposure'
 import type * as Three from 'three'
 import type { SceneContext, SceneInput, MemoryScene } from './types'
-import { chapterAt, smoothStep } from './chapterTiming'
+import { CHAPTER_SECONDS, chapterAt, smoothStep } from './chapterTiming'
 import { createEffectTrails } from './EffectTrails'
 
-export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report, getQuality }: SceneContext): MemoryScene {
+export function createPhotoSymphony({ THREE, scene, camera, textures, makePhotos, report, getQuality }: SceneContext): MemoryScene {
   const TAU = Math.PI * 2;
   const BASE = 624;
   const TRAIL = 216;
@@ -12,6 +13,7 @@ export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report, 
   const root = new THREE.Group();
   root.name = 'photo-symphony';
   scene.add(root);
+  const exposure = createExposure(scene, 2, textures);
   scene.background = new THREE.Color('#120b27');
   scene.fog = new THREE.FogExp2('#120b27', 0.018);
 
@@ -175,7 +177,7 @@ export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report, 
     const distance = Math.atan2(Math.sin(a - chordAge * 5 + band * .45), Math.cos(a - chordAge * 5 + band * .45));
     const wavefront = pulse * Math.exp(-distance * distance * 3);
     const drift = Math.sin(phase * 13 + a * 2 + band);
-    const amount = accents[from] + (accents[to] - accents[from]) * mix;
+    const amount = .32 + accents[from] + (accents[to] - accents[from]) * mix;
     p[0] += ripple * Math.sin(a) * .7 + Math.sin(phase * 6) * p[0] * amount * .12;
     p[1] += drift * amount + ripple * .52;
     p[2] += Math.cos(phase * 19 - a * 3) * amount + ripple * 1.4 + wavefront * .65;
@@ -203,9 +205,59 @@ export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report, 
     lastPointerY = (-px * s + py * c) / root.scale.y;
   }
 
+  // Each gesture strikes a three-note chord. Prints leave the ribbon in
+  // succession and settle back into it, upright even on the portrait stage.
+  const noteGeometry = new THREE.PlaneGeometry(1, 1);
+  const notes = Array.from({ length: Math.min(3, textures.length) }, () => {
+    const face = new THREE.Mesh(noteGeometry, new THREE.MeshBasicMaterial({
+      map: textures[0], transparent: true, depthWrite: false, toneMapped: false, fog: false
+    }));
+    face.frustumCulled = false;
+    face.visible = false;
+    scene.add(face);
+    return face;
+  });
+  function renderNotes() {
+    const solo = mobile || notes.length === 1;
+    const beat = time % CHAPTER_SECONDS;
+    const age = stroke && chordAge <= beat ? chordAge : beat - 3;
+    for (let i = 0; i < notes.length; i++) {
+      const note = notes[i];
+      const lane = solo ? 0 : i - (notes.length - 1) / 2;
+      const t = age - i * .24;
+      const envelope = smoothStep(t / .85) * smoothStep((3.8 - t) / .92);
+      note.visible = true;
+      if ((solo && i > 0) || envelope <= .002) {
+        note.material.map = textures[0];
+        note.scale.setScalar(0);
+        note.material.opacity = 0;
+        continue;
+      }
+
+      const texture = textures[(stroke + announcedChapter * 3 + i) % textures.length];
+      const img = texture.image as { width?: number; height?: number } | undefined;
+      const aspect = img?.height && img.width ? img.width / img.height : 1;
+      const height = Math.min(solo ? 4.4 : 2.75, (solo ? Math.min(viewW * .53, 6.2) : 2.85) / aspect);
+      const lift = envelope * (1 + .09 * Math.sin(t * 5) * Math.exp(-t));
+      const spread = Math.min(3.14, viewW * .15);
+      note.position.set(root.position.x + lane * spread * envelope,
+        root.position.y + envelope * (.68 - lane * lane * .75) + Math.sin(t * 2) * .14, 1 + lift * 3.3);
+      note.scale.set(height * aspect * lift, height * lift, 1);
+      note.rotation.set((1 - envelope) * 1.1, -lane * .19, -lane * .085);
+      note.material.map = texture;
+      note.material.opacity = envelope;
+    }
+  }
+
   function render() {
+    renderNotes();
     const pulse = reduced ? 0 : chord * (1 - smoothStep(chordAge / 1.6));
     const chapter = chapterAt(time);
+    exposure.update(time, camera.aspect, pulse + hand * .45, handX / 6, handY / 5, getQuality?.() === 'low');
+    const sway = reduced ? 0 : Math.sin(chapter.phase * 6);
+    camera.position.y = sway * 1.2;
+    camera.position.z = (mobile ? 23 : 17.4) - pulse * 1.45;
+    camera.lookAt(0, 0, 0);
     lineCount = 0;
     for (let i = 0; i < BASE; i++) {
       const band = bands[i], a = angles[i];
@@ -304,8 +356,9 @@ export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report, 
     viewW = viewH * camera.aspect;
     root.rotation.z = mobile ? Math.PI / 2 : -0.075;
     root.position.x = mobile ? 0 : 2.4;
-    root.position.y = mobile ? -3.45 : -0.8;
-    root.scale.set(mobile ? 0.46 : 0.82, mobile ? 0.62 : 0.82, mobile ? 0.62 : 0.82);
+    const compact = mobile && h <= 700;
+    root.position.y = compact ? -1.15 : mobile ? -2.1 : -.8;
+    root.scale.set(compact ? .37 : mobile ? .46 : .82, mobile ? .62 : .82, mobile ? .62 : .82);
   }
 
   function action(name: string) {
@@ -337,6 +390,14 @@ export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report, 
 
   resize(1024, 700);
   return {
+    chapters,
+    getChapter: () => announcedChapter,
+    seekChapter(index) {
+      time = index * CHAPTER_SECONDS;
+      announcedChapter = index;
+      report(chapters[index] + ' · 拖动留下笔迹');
+      render();
+    },
     update(_t, dt, input) {
       reduced = !!input.reducedMotion;
       if (!reduced) {
@@ -381,7 +442,10 @@ export function createPhotoSymphony({ THREE, scene, camera, makePhotos, report, 
     action,
     refreshTextures() { photos.refreshTextures(); },
     dispose() {
+      exposure.dispose();
       scene.remove(root);
+      for (const note of notes) { note.removeFromParent(); note.material.dispose(); }
+      noteGeometry.dispose();
       photos.dispose();
       trails.dispose();
       lineGeometry.dispose(); lineMaterial.dispose();

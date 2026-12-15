@@ -15,7 +15,7 @@ const emit = defineEmits<{
   (event: 'open', photo: WorkspacePhoto): void
   (event: 'set-cover', photo: WorkspacePhoto): void
   (event: 'delete', photo: WorkspacePhoto): void
-  (event: 'toggle-select', id: string): void
+  (event: 'toggle-select', id: string, range: boolean): void
   (event: 'move-photo', payload: { id: string; direction: 'up' | 'down' }): void
   (event: 'reorder', payload: { fromIndex: number; toIndex: number }): void
 }>()
@@ -63,7 +63,7 @@ onUnmounted(() => {
       @open="emit('open', photo)"
       @set-cover="$emit('set-cover', photo)"
       @delete="$emit('delete', photo)"
-      @toggle-select="emit('toggle-select', photo.id)"
+      @toggle-select="emit('toggle-select', photo.id, $event)"
       @move-up="$emit('move-photo', { id: photo.id, direction: 'up' })"
       @move-down="$emit('move-photo', { id: photo.id, direction: 'down' })"
     />

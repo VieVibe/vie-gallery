@@ -34,8 +34,8 @@ function handlePreviewError() {
     <div v-show="!previewOpen" class="showcase-content">
       <div class="auth-brand-mark"><BrandMark :size="30" /><span>阳光明媚</span></div>
       <div class="showcase-story">
-        <h1>让每一张照片<br />拥有自己的空间</h1>
-        <p class="showcase-summary">把值得记住的瞬间，布置成可以走进去的展览。</p>
+        <h1>把那天的光，<br />送给想念的人。</h1>
+        <p class="showcase-summary">选一组照片，做成一本画册，或一场可以走进去的影展。</p>
         <button ref="playButton" class="showcase-play" type="button" @click="openPreview">
           <span class="play-glyph" aria-hidden="true"></span>观看特效演示
         </button>
@@ -69,7 +69,7 @@ function handlePreviewError() {
   align-items: flex-start;
   gap: 64px;
   padding: clamp(24px, 4vw, 64px);
-  background: linear-gradient(0deg, #172b32c7, #1c313353 38%, transparent 68%);
+  background: linear-gradient(12deg, #0c1d22ed, #0d22276e 45%, transparent 74%);
 }
 .auth-brand-mark {
   display: inline-flex;
@@ -84,7 +84,7 @@ function handlePreviewError() {
   white-space: nowrap;
 }
 .auth-brand-mark :deep(.sun-mark) { display: flex; }
-.showcase-story h1 { font-size: clamp(2.2rem, 4.15vw, 4.15rem); font-weight: 650; line-height: 1.18; letter-spacing: -.045em; }
+.showcase-story h1 { font: 400 clamp(2.2rem, 4.15vw, 4.15rem)/1.32 Georgia, 'Songti SC', 'SimSun', serif; letter-spacing: .025em; }
 .showcase-summary { margin-top: 14px; color: #f6fbfa; font-size: clamp(.875rem, 1.2vw, 1.0625rem); line-height: 1.65; }
 .showcase-story { text-shadow: 0 2px 16px #182c33a6; }
 .showcase-play, .showcase-close {
@@ -100,12 +100,12 @@ function handlePreviewError() {
   font-size: .875rem;
   font-weight: 650;
 }
-.showcase-play { margin-top: 22px; }
+.showcase-play { margin-top: 22px; border-radius: 24px; padding: 0 18px; }
 .showcase-play:hover, .showcase-close:hover { background: #e5f8ef; }
 .showcase-play:focus-visible, .showcase-close:focus-visible { outline-color: #d0f5e8; }
 .play-glyph { width: 0; height: 0; border-block: 5px solid transparent; border-inline-start: 8px solid currentColor; }
 .showcase-error { margin-top: 8px; font-size: .875rem; }
-.showcase-player { display: grid; grid-template-rows: auto minmax(0, 1fr); align-items: center; gap: 12px; padding: clamp(12px, 2vw, 32px); background: #eaf5f6; }
+.showcase-player { display: grid; grid-template-rows: auto minmax(0, 1fr); align-items: center; gap: 12px; padding: clamp(12px, 2vw, 32px); background: #0a1318; }
 .showcase-player video { display: block; width: 100%; max-height: 100%; min-height: 0; aspect-ratio: 11 / 7; border-radius: 10px; object-fit: contain; }
 .showcase-close { justify-self: end; }
 .showcase-close:focus-visible { outline-color: var(--border-focus); }

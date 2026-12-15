@@ -52,6 +52,31 @@ const waitingForNext = computed(() => nextPageNeeded.value && props.loadingMore)
 const titleId = useId()
 const helpId = useId()
 const status = ref<'loading' | 'ready' | 'error'>('loading')
+const playing = ref(false)
+const interval = ref(5)
+function togglePlayback() {
+  if (playing.value) { playing.value = false; return }
+  if (zoomed.value) zoomed.value = false
+  if (!canAdvance.value) emit('select', 0)
+  playing.value = true
+}
+function pauseWhenHidden() {
+  if (document.hidden) playing.value = false
+}
+document.addEventListener('visibilitychange', pauseWhenHidden)
+onBeforeUnmount(() => document.removeEventListener('visibilitychange', pauseWhenHidden))
+watch([playing, interval, status, isOpen, zoomed, canAdvance, waitingForNext,
+  () => props.currentIndex, () => props.paginationError], (_, __, onCleanup) => {
+  if (!playing.value) return
+  if (!isOpen.value || zoomed.value || !canAdvance.value || status.value === 'error' ||
+      (nextPageNeeded.value && props.paginationError)) {
+    playing.value = false
+    return
+  }
+  if (waitingForNext.value || status.value !== 'ready') return
+  const timer = window.setTimeout(() => select(props.currentIndex + 1, true), interval.value * 1000)
+  onCleanup(() => window.clearTimeout(timer))
+})
 const sourceIndex = ref(0)
 const imageKey = ref(0)
 
@@ -167,7 +192,8 @@ function pan(event: PointerEvent) {
   if (!drag || event.pointerId !== drag.id || !imageViewport.value) return
   imageViewport.value.scrollTo(drag.left + drag.x - event.clientX, drag.top + drag.y - event.clientY)
 }
-function select(index: number) {
+function select(index: number, automatic = false) {
+  if (!automatic) playing.value = false
   if (index >= 0 && index < props.photos.length && index !== props.currentIndex) emit('select', index)
   else if (index === props.currentIndex + 1 && nextPageNeeded.value && !props.loadingMore) emit('load-next', index)
 }
@@ -330,6 +356,15 @@ function fallbackPreview(event: Event, thumbnailUrl?: string | null) {
           <span class="index-divider"> / </span>{{ totalPhotos }}<span class="sr-only"> 张</span>
         </div>
         <div class="topbar-actions">
+          <template v-if="totalPhotos > 1">
+            <button class="zoom-button playback" type="button" :aria-pressed="playing"
+              :aria-label="playing ? '暂停幻灯片' : canAdvance ? '播放幻灯片' : '从头播放幻灯片'" @click="togglePlayback">
+              <Icon :name="playing ? 'pause' : 'play'" :size="18" />
+              <span>{{ playing ? '暂停' : '幻灯片' }}</span>
+            </button>
+            <button v-if="playing" class="pace" type="button" :aria-label="`每张停留 ${interval} 秒，点击切换时长`"
+              @click="interval = interval === 5 ? 8 : interval === 8 ? 3 : 5">{{ interval }} 秒</button>
+          </template>
           <button ref="zoomButton" class="zoom-button" type="button" :disabled="status !== 'ready'"
             :aria-label="zoomed ? '还原整张照片' : '放大照片'" :title="zoomed ? '还原整张照片' : '放大照片'" @click="toggleZoom()">
             <Icon :name="zoomed ? 'zoom-out' : 'zoom-in'" :size="18" />
@@ -350,6 +385,7 @@ function fallbackPreview(event: Event, thumbnailUrl?: string | null) {
             <Icon name="x" :size="20" />
           </button>
         </div>
+        <span v-if="playing && status === 'ready' && !waitingForNext" :key="currentIndex + '-' + interval" class="timer-bar" :style="{animationDuration: interval + 's'}" aria-hidden="true"></span>
         <span class="reading-track" aria-hidden="true"><i :style="{ transform: 'scaleX(' + (currentIndex + 1) / totalPhotos + ')' }" /></span>
       </header>
 
@@ -479,6 +515,10 @@ function fallbackPreview(event: Event, thumbnailUrl?: string | null) {
 .light-scene .reading-track { color: #d2dfcf; }
 .light-scene .reading-track i { background: #436f52; }
 .zoom-button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-width: 44px; min-height: 44px; border-radius: 24px; color: inherit; font-size: .875rem; }
+.timer-bar { position: absolute; bottom: 4px; left: 16px; right: 16px; height: 2px; background: currentColor; opacity: .65; transform-origin: left; animation: playback linear both; }
+@keyframes playback { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .timer-bar { display: none; } }
+.pace { color: inherit; min-height: 40px; padding: 0 8px; background: #87968926; border-radius: 18px; font-size: 13px; white-space: nowrap; }
 .zoom-button:disabled { opacity: .45; }
 .zoom-button:is(:focus-visible, :hover):not(:disabled) { background: #87968926; }
 .photo-indicator { font: 12px var(--font-mono); font-variant-numeric: tabular-nums; color: #8f9c91; letter-spacing: .04em; }
@@ -581,6 +621,14 @@ button:focus-visible, a:focus-visible { outline: 2px solid #a0c5b2; outline-offs
   .lightbox-bottombar { padding-top: 10px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
   .photo-title { font-size: 16px; }
   .thumbnail-nav { gap: clamp(5px, 2vw, 10px); margin-top: 10px; }
+}
+@media (max-width: 560px) {
+  .topbar-actions { gap: 2px; }
+  .zoom-button span, .download-action-btn span { display: none; }
+  .download-action-btn { padding: 0; }
+  .lightbox-topbar { gap: 4px; padding-inline: 8px; }
+  .photo-indicator { letter-spacing: 0; }
+  .index-divider { margin: 0; }
 }
 @media (max-height: 440px) {
   .lightbox-topbar { padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: 4px; }

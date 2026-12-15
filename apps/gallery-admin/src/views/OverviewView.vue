@@ -21,6 +21,7 @@ const router = useRouter()
 const toast = useToast()
 const { currentUser, setUser, logout, can, userDisplayName, userInitial, isOwner } = useAuth()
 const canCreateGallery = can('GALLERY_CREATE')
+const canOrganize = can('PHOTO_WRITE')
 const canReadConfig = can('CONFIG_READ')
 
 const authMode = ref<'login' | 'register'>('login')
@@ -64,9 +65,12 @@ const viewMode = ref<'grid' | 'list'>('grid')
 const menuId = ref<string | null>(null)
 const userMenuOpen = ref(false)
 const failedCoverUrls = ref(new Set<string>())
+const featuredId = ref('')
 const welcomeCovers = computed(() => galleries.value
-  .filter(gallery => gallery.coverThumbnailUrl && !failedCoverUrls.value.has(gallery.coverThumbnailUrl))
-  .slice(0, 3))
+  .filter(gallery => gallery.status !== 'ARCHIVED' && gallery.coverThumbnailUrl && !failedCoverUrls.value.has(gallery.coverThumbnailUrl))
+  .sort((a, b) => (Date.parse(b.updatedAt || b.createdAt) || 0) - (Date.parse(a.updatedAt || a.createdAt) || 0))
+  .slice(0, 4))
+const featured = computed(() => welcomeCovers.value.find(album => album.id === featuredId.value) || welcomeCovers.value[0])
 
 // Keep the library's controls with this browser history entry when an album is opened.
 onBeforeRouteLeave(() => {
@@ -563,7 +567,7 @@ async function handleDeleteGallery() {
         </RouterLink>
       </nav>
 
-      <p class="studio-aside-note">把生活，慢慢收藏。<span>每一次翻看，都是好时光的重逢。</span></p>
+      <p class="studio-aside-note">阳光明媚<span>影像工作室</span></p>
       <div class="space-user studio-account" @keydown.esc.stop="closeMenuFromKeyboard" @keydown="navigateMenu" @focusout="closeMenuOnBlur">
         <button class="space-user-trigger" type="button" :aria-expanded="userMenuOpen" aria-label="账户菜单" @click.stop="userMenuOpen = !userMenuOpen" @keydown.esc="userMenuOpen = false">
         <div class="space-avatar">{{ userInitial }}</div>
@@ -577,18 +581,23 @@ async function handleDeleteGallery() {
     </header>
 
     <section class="space-body studio-body" aria-labelledby="album-library-title">
-      <div class="library-welcome green-flow ripple-surface" :class="{ 'has-covers': welcomeCovers.length }">
-        <div class="welcome-copy">
-          <p>今天，也有值得记录的瞬间</p>
-          <h2>把日子，<br />过成一册。</h2>
-          <span>收藏山海，也收藏平凡生活里的好天气。</span>
+      <section v-if="featured && !loadError" class="recent-albums" aria-label="近期更新">
+        <img class="recent-cover" :key="featured.id" :src="galleryMediaUrl(featured.coverThumbnailUrl!)"
+          alt="" @error="failedCoverUrls.add(featured.coverThumbnailUrl!)" />
+        <div class="recent-copy">
+          <p>近期更新　{{ statusLabel(featured) }}　{{ featured.photoCount ?? 0 }} 张照片</p>
+          <strong :title="featured.name" aria-live="polite">{{ featured.name }}</strong>
+          <RouterLink :to="{ name: 'gallery-workspace', params: { id: featured.id } }">
+            {{ canOrganize ? '继续整理' : '打开相册' }} <Icon name="arrow-right" :size="16" />
+          </RouterLink>
         </div>
-        <div v-if="welcomeCovers.length" class="welcome-collage" :data-count="welcomeCovers.length" aria-hidden="true">
-          <div v-for="gallery in welcomeCovers" :key="gallery.id" class="welcome-print">
+        <div v-if="welcomeCovers.length > 1" class="recent-switcher" role="group" aria-label="切换近期相册">
+          <button v-for="gallery in welcomeCovers" :key="gallery.id" type="button"
+            :aria-label="`切换到${gallery.name}`" :aria-pressed="gallery.id === featured.id" @click="featuredId = gallery.id">
             <img :src="galleryMediaUrl(gallery.coverThumbnailUrl!)" alt="" @error="failedCoverUrls.add(gallery.coverThumbnailUrl!)" />
-          </div>
+          </button>
         </div>
-      </div>
+      </section>
       <div class="space-heading">
         <div class="library-title">
           <h1 id="album-library-title">我的相册</h1>

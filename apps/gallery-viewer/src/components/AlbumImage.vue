@@ -8,7 +8,7 @@ const props = defineProps<{
   priority?: boolean
   responsive?: { src: string; preview: string; srcset: string; sizes: string } | null
 }>()
-const emit = defineEmits<{ loaded: [] }>()
+const emit = defineEmits<{ loaded: [url: string] }>()
 const failed = ref(new Set<string>())
 const failedResponsive = ref<string>()
 const src = computed(() => props.sources.find(url => url && !failed.value.has(url)))
@@ -38,7 +38,7 @@ function fallback(event: Event) {
     :loading="eager ? 'eager' : 'lazy'"
     :fetchpriority="priority ? 'high' : 'auto'"
     decoding="async"
-    @load="emit('loaded')"
+    @load="emit('loaded', ($event.target as HTMLImageElement).currentSrc)"
     @error="fallback"
   />
   <span v-else class="album-image-placeholder"><slot>照片预览暂不可用</slot></span>

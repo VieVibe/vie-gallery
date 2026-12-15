@@ -173,3 +173,76 @@ test('a failed portal page keeps the last photo and advances just once on retry'
     assert.match(f.state().status, /折纸长廊/)
   } finally { f.dispose() }
 })
+
+test('arc visits freeze the chapter, release camera layers and keep photo selection across worlds', () => {
+  const f = setup(50)
+  const { context, plugin } = f
+  try {
+    assert.equal(plugin.isStill(), true)
+    context.emit('stage:select', 9)
+    context.emit('world:chapter', 3)
+    assert.equal(plugin.isStill(), false)
+    context.emit('stage:suspend', true)
+    assert.equal(plugin.isStill(), true)
+    context.emit('stage:suspend', false)
+    plugin.update(.04)
+    const time = plugin.getState().elapsed
+    const sculpture = context.scene.getObjectByName('memory-life')
+    const layer = context.camera.layers.mask
+    for (let i = 0; i < 3; i++) {
+      context.emit('world:action', 'arc')
+      assert.equal(f.state().arc, true)
+      assert.equal(plugin.isStill(), true)
+      assert.equal(context.photos.filter(photo => photo.userData.worldUsage).length, 5)
+      assert.equal(context.photos.filter(photo => photo.userData.worldUsage === 'full').length, 1)
+      assert.notEqual(context.camera.layers.mask, layer)
+      context.emit('stage:step', 1)
+      assert.equal(plugin.isStill(), false)
+      plugin.update(.04)
+      assert.equal(plugin.getState().elapsed, time)
+      context.emit('world:action', 'arc')
+      assert.equal(f.state().chapter, 3)
+      assert.equal(context.camera.layers.mask, layer)
+      assert.equal(context.scene.getObjectByName('photo-arc'), undefined)
+      assert.equal(context.scene.getObjectByName('memory-life'), sculpture)
+    }
+    assert.equal(f.state().index, 12)
+    context.config = applyViewerPreset('moment-portal', context.config)
+    context.emit('config:update')
+    assert.equal(f.state().index, 12)
+    assert.equal(f.state().chapter, 0)
+    assert.equal(context.photos[12].userData.worldUsage, 'full')
+    context.emit('world:chapter', 4)
+    context.emit('world:chapter', -1)
+    context.emit('world:chapter', 6)
+    assert.equal(f.state().chapter, 4)
+    context.emit('world:action', 'arc')
+  } finally { f.dispose() }
+  assert.equal(context.bus.listenerCount('world:chapter'), 0)
+  assert.equal(context.scene.children.length, 0)
+})
+
+test('a pinch changes the lens and lifting either finger restores it without advancing', () => {
+  const fixture = setup()
+  try {
+    const { context, plugin } = fixture
+    const surface = Object.assign(context.renderer.domElement, {
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 844 }),
+      focus() {}, setPointerCapture() {}
+    })
+    const touch = (type: string, pointerId: number, clientX: number) => {
+      surface.dispatchEvent(Object.assign(new Event(type), { pointerId, pointerType: 'touch', button: 0, clientX, clientY: 400 }))
+      plugin.update(.016)
+    }
+    for (const first of [1, 2]) {
+      touch('pointerdown', 1, 100)
+      touch('pointerdown', 2, 200)
+      touch('pointermove', 2, 250)
+      assert.equal((context.camera as THREE.PerspectiveCamera).zoom, 1.5)
+      touch('pointerup', first, 150)
+      touch('pointerup', 3 - first, 150)
+      assert.equal((context.camera as THREE.PerspectiveCamera).zoom, 1)
+      assert.equal(plugin.getState().chapter, 0)
+    }
+  } finally { fixture.dispose() }
+})

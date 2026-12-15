@@ -1,10 +1,10 @@
 :root {
-  --green-surface: #e8f4e6;
+  --green-surface: #eeeae1;
   --green-flow-size: 165% 150%;
   --green-flow:
-    radial-gradient(ellipse at 35% 10%, #f9fff5 0%, transparent 46%),
-    radial-gradient(ellipse at 72% 85%, #cee9d9 0%, transparent 49%),
-    linear-gradient(112deg, #ecf7ed, #dcedd2 52%, #ebf7ed);
+    radial-gradient(ellipse at 35% 10%, #fffdf5 0%, transparent 46%),
+    radial-gradient(ellipse at 72% 85%, #e3dfd5 0%, transparent 49%),
+    linear-gradient(112deg, #f8f6f0, #ece7dc 52%, #f9f5ea);
 }
 
 .green-flow {
@@ -28,9 +28,9 @@
   position: absolute;
   width: 220px;
   height: 220px;
-  border: 1px solid #378d6066;
+  border: 1px solid #434fb566;
   border-radius: 50%;
-  box-shadow: 0 0 0 13px #378d601c, inset 0 0 24px #a0d9ad38;
+  box-shadow: 0 0 0 13px #434fb51c, inset 0 0 24px #afb9fa38;
 }
 
 @media (prefers-reduced-motion: no-preference) {
