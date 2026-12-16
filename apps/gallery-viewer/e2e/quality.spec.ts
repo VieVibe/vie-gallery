@@ -4,6 +4,7 @@ import { mockGallery } from './helpers/mockGallery'
 
 test('quality reduces world texture budgets while preserving requested configuration', async ({ page }) => {
   const { errors } = await mockGallery(page, { config: { ...VIEWER_PRESETS['moment-portal'], quality: 'high' } })
+  await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto('/g/effects-fixture')
   await expect.poll(() => page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__?.snapshot().effectiveQuality)).toBe('high')
   const requested = await page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__!.snapshot().requested)
@@ -19,6 +20,10 @@ test('quality reduces world texture budgets while preserving requested configura
     expect(snapshot.textures.resident).toBeLessThanOrEqual(24)
     expect(snapshot.textures.bytes).toBeLessThanOrEqual(snapshot.textures.budget.bytes)
   }
+  const buffer = () => page.locator('canvas').evaluate((canvas: HTMLCanvasElement) => [canvas.width, canvas.height, canvas.clientWidth, canvas.clientHeight])
+  await expect.poll(buffer).toEqual([1280, 720, 1600, 900])
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect.poll(buffer).toEqual([390, 844, 390, 844])
   expect(errors).toEqual([])
 })
 

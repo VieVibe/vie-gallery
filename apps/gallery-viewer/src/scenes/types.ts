@@ -23,7 +23,7 @@ export interface SceneContext {
   getQuality?(): 'low' | 'mid' | 'high'
   hasNextPortalGroup?(): boolean
   crossPortalGroup?(): void
-  makePhotos(count: number, width: number, height: number): PhotoInstances
+  makePhotos(count: number, width: number, height: number, finish?: 'scale' | 'film'): PhotoInstances
   report(text: string): void
   onIndex?(index: number): void
 }
@@ -33,6 +33,7 @@ export interface MemoryScene {
   resize(width: number, height: number): void
   action(name: string): void
   refreshTextures(): void
+  setImmersive?(enabled: boolean): void
   setIndex?(index: number): void
   chapters?: readonly string[]
   getChapter?(): number

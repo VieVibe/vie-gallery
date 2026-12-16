@@ -130,12 +130,14 @@ test('append preserves identity and resources; metadata changes do not rebuild; 
 test('texture readiness follows loading; eviction clears maps before disposal; retry loads again', async () => {
   let failed = true, loads = 0, ready = 0
   const pool = new TexturePool({ maxEdge: 1, bytes: 100, concurrent: 1, resident: 1 }, async () => { loads++; if (failed) throw Error('injected failure'); return { texture: new THREE.Texture(), bytes: 4 } })
-  const scene = new PhotoScene(new THREE.Scene(), pool, () => ready++)
+  let failures = 0
+  const scene = new PhotoScene(new THREE.Scene(), pool, () => ready++, () => failures++)
   const data = { title: 'one', thumbnailUrl: 'photo', width: 800, height: 600, sortOrder: 0 }
   const mesh = scene.sync([data]).all[0]
   pool.touch(data, 0)
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(mesh.userData.textureState, 'failed')
+  assert.equal(failures, 1, 'a still frame must be invalidated even if every preview fails')
   failed = false; scene.retry(data); pool.touch(data, 0)
   await new Promise(resolve => setImmediate(resolve))
   assert.equal(mesh.userData.textureState, 'ready'); assert.equal(ready, 1)
@@ -145,4 +147,34 @@ test('texture readiness follows loading; eviction clears maps before disposal; r
   assert.equal(mesh.userData.textureState, 'placeholder')
   assert.equal(loads, 2)
   scene.dispose(); pool.dispose()
+})
+
+test('a full group reserves one of 24 texture slots for the selected work, even when both resolutions use one URL', async () => {
+  const budget = { maxEdge: 1024, previewEdge: 448, bytes: 64 * 1024 ** 2, concurrent: 4, resident: 24 }
+  const pool = new TexturePool(budget, async (url, edge) => {
+    const texture = new THREE.Texture()
+    texture.userData = { sourceUrl: url, edge }
+    return { texture, bytes: Math.ceil(edge * edge * 4 * 4 / 3) }
+  })
+  const scene = new PhotoScene(new THREE.Scene(), pool)
+  const camera = new THREE.PerspectiveCamera(60, 2, 1, 2000)
+  camera.position.z = 8
+  const meshes = scene.sync(Array.from({ length: 24 }, (_, i) => ({
+    thumbnailUrl: 'url-' + i, textureUrl: 'url-' + i, width: 800, height: 600, sortOrder: i
+  }))).all
+  try {
+    for (const selection of [0, 1, 5, 0]) {
+      meshes.forEach((mesh, i) => { mesh.visible = false; mesh.userData.worldUsage = i === selection ? 'full' : 'fragment' })
+      for (let i = 0; i < 3; i++) {
+        scene.updateVisibility(camera, 1080)
+        await new Promise(resolve => setImmediate(resolve))
+      }
+      assert.equal(pool.getMetrics().resident, 24)
+      assert.ok(pool.getMetrics().bytes <= budget.bytes)
+      meshes.forEach((mesh, i) => {
+        assert.equal(mesh.userData.textureState, 'ready')
+        assert.equal((mesh.material as THREE.MeshStandardMaterial).map?.userData.edge, i === selection ? 1024 : 448)
+      })
+    }
+  } finally { scene.dispose(); pool.dispose() }
 })

@@ -191,3 +191,25 @@ test('all worlds allow direct chapter choice without advancing the photo in redu
     await expect(page.getByRole('button', { name: '暂停动效' })).toHaveCount(0)
   }
 })
+
+test('a still stage sleeps until a photo, resize, or immersive action changes the frame', async ({ page }) => {
+  const { errors } = await photographicGallery(page, 3)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/g/effects-fixture')
+  await expect.poll(() => page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__?.snapshot().renderedPhotos.ready)).toBe(3)
+  const frames = () => page.evaluate(async () => {
+    for (let i = 0; i < 8; i++) await new Promise(requestAnimationFrame)
+    return window.__VIE_VIEWER_DIAGNOSTICS__!.drainFrames().length
+  })
+  await frames()
+  expect(await frames()).toBe(0)
+  await page.getByRole('button', { name: '下一张作品' }).click()
+  await expect(page.locator('.world-photo-open')).toContainText('Sample 2')
+  expect(await frames()).toBeGreaterThan(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  expect(await frames()).toBeGreaterThan(0)
+  await page.getByRole('button', { name: '沉浸欣赏', exact: true }).click()
+  expect(await frames()).toBeGreaterThan(0)
+  expect(await frames()).toBe(0)
+  expect(errors).toEqual([])
+})

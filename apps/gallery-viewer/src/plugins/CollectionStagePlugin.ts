@@ -35,6 +35,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
   private index = 0
   private groupStart = 0
   private playing = false
+  private immersive = false
   private suspended = false
   private status = ''
   private pointer: number | null = null
@@ -43,7 +44,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
   private awaitingPortal = false
   private sound = false
   private audio: AudioContext | null = null
-  private lastNote = 0
+  private lastNote = -Infinity
 
   install(context: ViewerContext) {
     this.context = context
@@ -63,7 +64,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
   }
   private get events() {
     return [['world:action', this.action], ['world:sound', this.setSound], ['stage:step', this.step],
-      ['stage:select', this.select], ['stage:reset', this.reset], ['stage:suspend', this.suspend],
+      ['stage:select', this.select], ['stage:reset', this.reset], ['stage:suspend', this.suspend], ['stage:immersive', this.frameStage],
       ['world:chapter', this.seekChapter], ['stage:request-state', this.emitState], ['config:update', this.configChanged], ['photos:loaded', this.photosChanged],
       ['stage:load-finished', this.loadFinished]] as const
   }
@@ -86,7 +87,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
       this.artwork?.dispose()
       this.artwork = null
       this.preset = preset; this.playing = false; this.setSound(false); this.rebuild(this.groupStart)
-      this.select(selected)
+      if (selected !== this.index) this.select(selected)
     }
     this.input.reducedMotion = this.context.reducedMotion()
     if (this.input.reducedMotion) this.playing = false
@@ -114,7 +115,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
       return
     }
     this.group.forEach((photo, i) => {
-      if (this.preset !== 'moment-portal') photo.userData.worldUsage = 'fragment'
+      if (this.preset !== 'moment-portal') photo.userData.worldUsage = i === this.index - this.groupStart ? 'full' : 'fragment'
       else {
         const local = this.index - this.groupStart
         const next = local + 1 < this.group.length || !this.hasNextPortalGroup() ? (local + 1) % this.group.length : local
@@ -149,6 +150,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
         this.markUsage(); this.emitState()
       } })
     this.onResize(this.canvas.clientWidth || 1024, this.canvas.clientHeight || 700)
+    if (this.immersive) this.artwork.setImmersive?.(true)
     this.input = emptySceneInput(); this.input.reducedMotion = this.context.reducedMotion()
     this.artwork.update(0, 0, this.input)
     if (reopen) this.openArc()
@@ -169,6 +171,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
     this.pointerCancel()
     this.arc.dispose()
     this.arc = null
+    this.artwork?.setImmersive?.(this.immersive)
     if (this.index !== this.arcStart) this.artwork?.setIndex?.(this.index - this.groupStart)
     this.onResize(this.canvas.clientWidth || 1024, this.canvas.clientHeight || 700)
     this.markUsage()
@@ -240,6 +243,10 @@ export class CollectionStagePlugin implements ViewerPlugin {
     this.index = target
     if (!this.arc) this.artwork?.setIndex?.(target - this.groupStart)
     this.markUsage(); this.emitState()
+  }
+  private frameStage = (enabled: boolean) => {
+    this.immersive = enabled
+    if (!this.arc) this.artwork?.setImmersive?.(enabled)
   }
   private suspend = (value: boolean) => {
     this.suspended = value; this.pointerCancel()
@@ -342,22 +349,48 @@ export class CollectionStagePlugin implements ViewerPlugin {
   private setSound = (enabled: boolean) => {
     this.sound = enabled && this.preset === 'photo-symphony'
     if (!this.sound) { void this.audio?.close(); this.audio = null }
-    else { try { this.audio ??= new AudioContext(); void this.audio.resume(); this.note() } catch { this.sound = false } }
+    else {
+      try {
+        this.audio ??= new AudioContext()
+        this.lastNote = -Infinity
+        this.note()
+      } catch { this.sound = false }
+    }
     this.emitState()
   }
   private note() {
     if (this.arc || !this.sound || !this.audio || this.suspended || document.hidden) return
-    const now = this.audio.currentTime
+    const audio = this.audio
+    if (audio.state === 'suspended') void audio.resume()
+    const now = audio.currentTime
     if (now - this.lastNote < .15) return
     this.lastNote = now
-    void this.audio.resume()
-    const oscillator = this.audio.createOscillator(), gain = this.audio.createGain()
     const notes = [220, 261.63, 293.66, 329.63, 392, 440, 523.25]
-    oscillator.frequency.value = notes[Math.min(notes.length - 1, Math.max(0, Math.floor((this.input.x + 1) / 2 * notes.length)))]
-    oscillator.type = 'sine'; gain.gain.setValueAtTime(0, now); gain.gain.linearRampToValueAtTime(.06, now + .03)
-    gain.gain.exponentialRampToValueAtTime(.001, now + .65)
-    oscillator.connect(gain); gain.connect(this.audio.destination); oscillator.start(now); oscillator.stop(now + .7)
-    oscillator.onended = () => { oscillator.disconnect(); gain.disconnect() }
+    const x = THREE.MathUtils.clamp(this.input.x, -1, 1)
+    const pitch = notes[Math.min(notes.length - 1, Math.floor((x + 1) / 2 * notes.length))]
+    // A struck note with a shorter octave and a soft fifth. The stereo
+    // position follows the brush. Each voice cleans itself up after decay.
+    const pan = audio.createStereoPanner()
+    pan.pan.value = x * .55
+    pan.connect(audio.destination)
+    const voices = [[1, .056, 1.42], [2.002, .019, .65], [1.5, .012, 1]]
+    let remaining = voices.length
+    for (const [partial, level, duration] of voices) {
+      const oscillator = audio.createOscillator(), gain = audio.createGain()
+      oscillator.frequency.value = pitch * partial
+      gain.gain.setValueAtTime(0, now)
+      gain.gain.linearRampToValueAtTime(level, now + .026)
+      gain.gain.exponentialRampToValueAtTime(.0001, now + duration)
+      oscillator.connect(gain)
+      gain.connect(pan)
+      oscillator.onended = () => {
+        oscillator.disconnect()
+        gain.disconnect()
+        if (!--remaining) pan.disconnect()
+      }
+      oscillator.start(now)
+      oscillator.stop(now + duration)
+    }
   }
   update(delta: number) {
     if (this.suspended) return

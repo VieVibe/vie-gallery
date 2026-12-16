@@ -1,9 +1,9 @@
 import * as THREE from 'three'
-export interface TextureBudget { maxEdge: number; bytes: number; concurrent: number; resident: number }
+export interface TextureBudget { maxEdge: number; previewEdge?: number; bytes: number; concurrent: number; resident: number }
 export interface LoadedTexture { texture: THREE.Texture; bytes: number }
 export type TextureLoad = (url: string, maxEdge: number, signal: AbortSignal) => Promise<LoadedTexture>
 interface Owner {
-  urls: string[]; priority: number; order: number; entry: string; texture: THREE.Texture | null; failed: boolean
+  urls: string[]; priority: number; order: number; entry: string; preview: boolean; texture: THREE.Texture | null; failed: boolean
   promise: Promise<THREE.Texture>; resolve: (texture: THREE.Texture) => void; reject: (error: Error) => void; settled: boolean
 }
 interface Entry {
@@ -16,15 +16,15 @@ const aborted = () => new DOMException('Texture request cancelled', 'AbortError'
 export class TexturePool {
   private owners = new Map<object, Owner>()
   private entries = new Map<string, Entry>()
-  private listeners = new Map<object, (texture: THREE.Texture | null) => void>()
+  private listeners = new Map<object, (texture: THREE.Texture | null, failed?: boolean) => void>()
   private knownBytes = new Map<string, number>()
   private active = 0
   private serial = 0
   private disposed = false
   private scheduled = false
   constructor(private budget: TextureBudget, private load: TextureLoad) {}
-  onChange(key: object, listener: (texture: THREE.Texture | null) => void): void { this.listeners.set(key, listener) }
-  acquire(key: object, urls: string[], priority: number): Promise<THREE.Texture> {
+  onChange(key: object, listener: (texture: THREE.Texture | null, failed?: boolean) => void): void { this.listeners.set(key, listener) }
+  acquire(key: object, urls: string[], priority: number, preview = false): Promise<THREE.Texture> {
     if (this.disposed) return Promise.reject(aborted())
     const existing = this.owners.get(key)
     if (existing) { this.touch(key, priority); return existing.texture ? Promise.resolve(existing.texture) : existing.promise }
@@ -32,7 +32,7 @@ export class TexturePool {
     if (!unique.length) return Promise.reject(new Error('No texture URL'))
     let resolve!: Owner['resolve'], reject!: Owner['reject']
     const promise = new Promise<THREE.Texture>((yes, no) => { resolve = yes; reject = no })
-    this.owners.set(key, { urls: unique, priority, order: ++this.serial, entry: this.id(unique), texture: null, failed: false, promise, resolve, reject, settled: false })
+    this.owners.set(key, { urls: unique, priority, order: ++this.serial, entry: this.id(unique, preview), preview, texture: null, failed: false, promise, resolve, reject, settled: false })
     this.schedule()
     return promise
   }
@@ -56,12 +56,22 @@ export class TexturePool {
     this.schedule()
   }
   setBudget(budget: TextureBudget): void {
-    const changedEdge = budget.maxEdge !== this.budget.maxEdge
+    const changedEdge = budget.maxEdge !== this.budget.maxEdge || budget.previewEdge !== this.budget.previewEdge
     this.budget = { ...budget }
     if (changedEdge) {
-      for (const entry of [...this.entries.values()]) this.evict(entry)
+      // An automatic quality change may affect only the featured work.
+      for (const entry of [...this.entries.values()]) {
+        if (entry.edge !== budget.maxEdge && entry.edge !== this.edge(true)) this.evict(entry)
+      }
       this.knownBytes.clear()
-      for (const owner of this.owners.values()) owner.entry = this.id(owner.urls)
+      for (const [key, owner] of this.owners) {
+        const id = this.id(owner.urls, owner.preview)
+        if (owner.entry !== id && owner.texture) {
+          owner.texture = null
+          this.listeners.get(key)?.(null)
+        }
+        owner.entry = id
+      }
     }
     this.trim(0, 0)
     this.schedule()
@@ -79,7 +89,11 @@ export class TexturePool {
     for (const entry of [...this.entries.values()]) this.evict(entry)
     this.listeners.clear(); this.knownBytes.clear()
   }
-  private id(urls: string[]): string { return JSON.stringify([urls[0], this.budget.maxEdge]) }
+  private edge(preview: boolean): number {
+    const { maxEdge, previewEdge = maxEdge } = this.budget
+    return preview ? Math.min(maxEdge, previewEdge) : maxEdge
+  }
+  private id(urls: string[], preview: boolean): string { return JSON.stringify([urls[0], this.edge(preview)]) }
   private schedule(): void {
     if (this.scheduled || this.disposed) return
     this.scheduled = true
@@ -98,7 +112,7 @@ export class TexturePool {
       .sort((a, b) => a.priority - b.priority || a.order - b.order)
     for (const owner of candidates) {
       if (desired.has(owner.entry)) continue
-      const estimate = this.knownBytes.get(owner.entry) ?? Math.ceil(this.budget.maxEdge ** 2 * 4 * 4 / 3)
+      const estimate = this.knownBytes.get(owner.entry) ?? Math.ceil(this.edge(owner.preview) ** 2 * 4 * 4 / 3)
       if (desired.size >= this.budget.resident || bytes + estimate > this.budget.bytes) continue
       desired.set(owner.entry, owner); bytes += estimate
     }
@@ -111,7 +125,7 @@ export class TexturePool {
     for (const [id, owner] of desired) {
       let entry = this.entries.get(id)
       if (!entry) {
-        entry = { id, urls: owner.urls, edge: this.budget.maxEdge, controller: new AbortController(), state: 'queued', bytes: 0, used: ++this.serial }
+        entry = { id, urls: owner.urls, edge: this.edge(owner.preview), controller: new AbortController(), state: 'queued', bytes: 0, used: ++this.serial }
         this.entries.set(id, entry)
       }
       if (entry.texture) this.deliver(entry)
@@ -136,8 +150,9 @@ export class TexturePool {
       if (this.disposed || entry.controller.signal.aborted || this.entries.get(entry.id) !== entry) { result?.texture.dispose(); return }
       if (!result) {
         this.entries.delete(entry.id)
-        for (const owner of this.owners.values()) if (owner.entry === entry.id) {
+        for (const [key, owner] of this.owners) if (owner.entry === entry.id) {
           owner.failed = true
+          this.listeners.get(key)?.(null, true)
           if (!owner.settled) { owner.settled = true; owner.reject(failure instanceof Error ? failure : new Error('Texture download failed')) }
         }
         return

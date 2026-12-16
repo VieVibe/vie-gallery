@@ -1,165 +1,146 @@
 import * as THREE from 'three'
 
-// Coordinates are measured in half-frame heights. Keeping the optical centre
-// separate from the camera leaves room for captions on short and tall screens.
-export function createExposure(scene: THREE.Scene, mode: 0 | 1 | 2, textures: THREE.Texture[]) {
+// The same optical centre is used by the lens, the sculpture and the backlight.
+export function stageFrame(width: number, height: number, immersive: boolean) {
+  const aspect = width / Math.max(1, height)
+  const portrait = aspect <= 1 || (width <= 700 && height > 550)
+  return { aspect, portrait, x: portrait || immersive ? 0 : .30, y: portrait && !immersive ? (height <= 714 ? .025 : -.012) : 0 }
+}
+
+// A small repeatable noise tile feeds several scales of illuminated haze. No
+// screen-sized buffers, background downloads, or time source outside playback.
+function noiseTile() {
+  const pixels = new Uint8Array(128 * 128)
+  let seed = 524287
+  for (let i = 0; i < pixels.length; i++) {
+    seed = Math.imul(seed, 1664525) + 1013904223 | 0
+    pixels[i] = seed >>> 24
+  }
+  const texture = new THREE.DataTexture(pixels, 128, 128, THREE.RedFormat)
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping
+  texture.minFilter = texture.magFilter = THREE.LinearFilter
+  texture.needsUpdate = true
+  return texture
+}
+
+export function createExposure(scene: THREE.Scene, mode: 'life' | 'symphony') {
+  const noise = noiseTile()
   const uniforms = {
-    clock: { value: 0 }, drive: { value: 0 }, aspect: { value: 1 },
+    clock: { value: 0 }, energy: { value: 0 }, aspect: { value: 1 },
     centre: { value: new THREE.Vector2() }, hand: { value: new THREE.Vector2() },
-    frame: { value: new THREE.Vector2() }, plate: { value: textures[0] },
-    dissolve: { value: 0 }
+    tile: { value: noise }, economy: { value: false }
   }
   const header = `
-    uniform float clock,drive,aspect,dissolve;
-    uniform vec2 centre,hand,frame;
-    varying vec2 coord;
-    const float tau=6.2831853;
-    const int mode=${mode};
+    uniform float clock,energy,aspect;
+    uniform vec2 centre,hand;
+    uniform bool economy;
+    const bool life=${mode === 'life'};
+    const vec3 blue=life?vec3(.12,.64,.89):vec3(.35,.32,.90);
+    const vec3 gold=life?vec3(1.,.49,.17):vec3(1.,.29,.28);
   `
-  const sky = new THREE.Mesh(new THREE.PlaneGeometry(2,2,96,48), new THREE.ShaderMaterial({
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(2,2), new THREE.ShaderMaterial({
     uniforms, depthWrite: false, depthTest: false,
-    vertexShader: header + `void main(){
-      coord=(position.xy-centre)*vec2(aspect,1.);
-      gl_Position=vec4(position.xy,.999,1.);
-    }`,
-    fragmentShader: header + `
-    void main(){
-      vec2 p=coord-hand*.045;
-      float t=clock*.24;
-      float r=length(p);
-      vec3 c=vec3(.0015,.002,.006);
-      if(mode==0){
-        float h=p.y+.34+.12*sin(3.*p.x+t)+.07*sin(5.*p.x-t);
-        c+=vec3(.012,.104,.135)*exp(-2.6*r);
-        c+=vec3(.26,.072,.021)*exp(-abs(h)*6.-abs(p.x)*1.45);
-        c+=vec3(.015,.052,.09)*pow(max(0.,cos(9.*p.x+3.*p.y+t+sin(p.x*8.-t))),4.)*smoothstep(-.2,1.,p.y);
-      }else if(mode==1){
-        float a=atan(p.y,p.x);
-        float ray=pow(.5+.5*sin(37.*a+sin(19.*a)*5.+r*3.-t),8.);
-        c+=vec3(.014,.124,.11)*exp(-2.*r)*(1.+ray*2.);
-        c+=vec3(.36,.14,.044)*exp(-12.*abs(r-.55-drive*.6))*(.4+ray);
-      }else{
-        float h=p.y+.25+.19*cos(p.x*2.+t);
-        c+=mix(vec3(.08,.018,.24),vec3(.32,.027,.06),smoothstep(-.6,.7,p.x))*exp(-abs(h)*4.-abs(p.x)*.6);
-        c+=vec3(.01,.04,.13)*exp(-r*1.5);
-      }
-      c*=1.-.85*smoothstep(.65,1.78,r);
-      gl_FragColor=vec4(c,1.);
-      #include <colorspace_fragment>
-    }`
-  }))
-  sky.renderOrder = -100
-  // Interleaved rows keep the whole field covered when the draw range shrinks.
-  const seeds = new Float32Array(24000 * 3)
-  for (let i = 0; i < 24000; i++) {
-    seeds[i*3] = i % 240 / 240
-    seeds[i*3+1] = Math.floor(i / 240) * 37 % 100 / 100
-    seeds[i*3+2] = (i * .618033989) % 1
-  }
-  const field = new THREE.BufferGeometry()
-  field.setAttribute('position', new THREE.BufferAttribute(seeds,3))
-  const grains = new THREE.Points(field,new THREE.ShaderMaterial({
-    uniforms, transparent:true, blending:THREE.AdditiveBlending, depthWrite:false, depthTest:mode!==1,
-    vertexShader:header + `
-    uniform sampler2D plate;
-    varying vec3 light;
-    void main(){
-      float u=position.x,v=position.y,k=position.z,t=clock;
-      float a=tau*u;
-      vec2 p;
-      float z;
-      if(mode==0){
-        z=fract(v+t*.034);
-        a+=t*.14+z*2.+drive*3.;
-        float r=(.26+z*z*1.35)*(1.-drive*.72)+.065*sin(a*5.+t)+k*k*.13;
-        p=vec2(cos(a)*r,sin(a)*r*.54+.17*sin(a*3.+z*7.+t*.42));
-        p.y+=.15*p.x;
-        light=mix(vec3(.22,.8,1.),vec3(1.,.48,.14),smoothstep(-.4,.3,p.x+sin(a*3.)));
-      }else if(mode==1){
-        z=fract(v+t*.042+drive*1.7);
-        a+=z*.46+t*.05;
-        p=vec2(cos(a),sin(a))*(.33+k*.07)/(1.12-z);
-        light=mix(vec3(.09,.86,.82),vec3(1.,.65,.23),step(.84,k));
-      }else{
-        z=v;
-        float x=(u-.5)*4.;
-        float y=.19*sin(4.*x+v*5.-t)+.08*cos(7.*x-t*1.4+v*8.);
-        p=vec2(x,y-.42+v*.42+drive*.39*cos(8.*x-t*3.));
-        light=mix(vec3(.19,.32,1.),vec3(1.,.24,.11),.5+.5*sin(x*2.+v+t*.3));
-      }
-      p*=min(1.,aspect*1.47);
-      if(mode==0 && dissolve<1.){
-        vec2 cell=position.xy;
-        float f=smoothstep(.0,.56,dissolve*1.56-cell.x*.73-cell.y*.27);
-        vec2 origin=(cell*2.-1.)*frame*(1.+.04*sin(t));
-        vec2 tangent=vec2(-origin.y,origin.x);
-        p=mix(origin,p,f)+sin(f*3.14159)*(tangent*1.4+(k-.5)*.24);
-        light=mix(texture2D(plate,cell).rgb*4.,light,f)*smoothstep(.0,.18,f);
-      }
-      p+=hand*(z-.4)*.13;
-      vec2 d=p+centre*vec2(aspect,1.)-hand*vec2(aspect,1.);
-      p+=vec2(-d.y,d.x)*exp(-dot(d,d)*9.)*(.48+drive);
-      vec2 focus=mode==1 ? vec2(0.) : centre;
-      gl_Position=vec4(focus+p/vec2(aspect,1.),.9999,1.);
-      gl_PointSize=1.+z*z*(1.6+drive*3.)+step(.981,k)*3.;
-      light*= (.24+.48*z+drive*.38)*(.6+.4*pow(k,4.));
-    }`,
-    fragmentShader:`varying vec3 light;
-    void main(){
-      vec2 d=gl_PointCoord-.5;
-      gl_FragColor=vec4(light,exp(-dot(d,d)*15.));
-    }`
-  }))
-  const print = new THREE.Mesh(sky.geometry,new THREE.ShaderMaterial({
-    uniforms, transparent:true, depthTest:false, depthWrite:false,
-    vertexShader:header+`
-      varying float veil;
+    vertexShader: header + `
+      varying vec2 coord;
       void main(){
-        coord=uv;
-        float f=smoothstep(.0,.56,dissolve*1.56-uv.x*.73-uv.y*.27);
-        vec2 p=position.xy*frame;
-        float a=f*(1.9+uv.y*.8);
-        p=mat2(cos(a),sin(a),-sin(a),cos(a))*p;
-        p+=f*vec2(.24,sin(uv.x*8.+clock)*.24);
-        p*=1.+.04*sin(clock)+f*.36;
-        veil=f;
-        gl_Position=vec4(centre+p/vec2(aspect,1.),0.,1.);
+        coord=(position.xy-centre)*vec2(aspect,1.);
+        gl_Position=vec4(position.xy,.999,1.);
       }`,
-    fragmentShader:header+`
-      varying float veil;
-      uniform sampler2D plate;
+    fragmentShader: header + `
+      uniform sampler2D tile;
+      varying vec2 coord;
+      float noise(vec2 p) { return texture2D(tile,p/128.).r; }
+      float mist(vec2 p){
+        mat2 octave=mat2(1.76,1.25,-1.25,1.76);
+        float f=.53*noise(p);
+        p=octave*p; f+=.27*noise(p);
+        p=octave*p; f+=.13*noise(p);
+        return f+(economy?.035:.07*noise(octave*p));
+      }
       void main(){
-        vec3 color=texture2D(plate,coord).rgb;
-        color+=vec3(1.,.48,.16)*sin(veil*3.14159);
-        gl_FragColor=vec4(color,1.-smoothstep(.0,.85,veil));
+        vec2 p=coord-hand*.046;
+        float t=clock*.038;
+        float k=min(1.,aspect*1.52);
+        p/=k;
+        vec2 flow=vec2(p.x-.4*p.y,p.y+.13*p.x);
+        float warp=mist(flow*3.+vec2(t,-t));
+        float cloud=mist(flow*vec2(4.,8.)+warp*2.4-vec2(t,.4*t));
+        float radius=length(p*vec2(.81,1.04));
+        // Broken shafts of backlight through the upper layer.
+        float angle=(p.x-.48)/(1.92-min(p.y,1.55));
+        float beams=mist(vec2(16.*angle+t*.65,.46*t));
+        beams=beams*beams*(.46+noise(vec2(83.*angle-t,.6*t))*.54);
+        float vault=exp(-1.55*length(p-vec2(.42,.96)));
+        float rim=exp(-2.2*radius);
+        float fog=(.06+1.6*cloud*cloud)*(.65+warp);
+        vec3 c=vec3(.0011,.0023,.006)+blue*.006;
+        c+=blue*(vault*beams*(.78+.38*warp)+(.085+.12*energy)*rim*fog);
+        c+=vec3(.63,.9,1.)*vault*vault*beams*beams*1.25;
+        float h=p.y+.39+.16*sin(2.8*p.x-t*2.)+.28*(cloud-.5);
+        float bank=exp(-abs(h)*6.6-abs(p.x-.13)*1.45);
+        c+=gold*bank*(.04+.25*cloud*cloud*warp);
+        c+=blue*.058*exp(-abs(h+.24)*4.-abs(p.x+.53)*2.4)*fog;
+        c*=1.-.89*smoothstep(.55,1.85,radius);
+        c=1.-exp(-c);
+        gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
+        float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005838))));
+        gl_FragColor.rgb+=(grain-.5)*.013;
       }`
   }))
-  print.renderOrder=100
-  for (const obj of [sky,grains,print]) { obj.frustumCulled=false; scene.add(obj) }
-  print.visible=false
+  sky.renderOrder = -100
+  // Sparse out-of-focus motes in front of the distant stars.
+  const count = 3000
+  const seeds = new Float32Array(count * 3)
+  for (let i = 0; i < seeds.length; i++) seeds[i] = (Math.sin(i * 27.394 + .75) * 48151.922) % 1 * .5 + .5
+  const field = new THREE.BufferGeometry()
+  field.setAttribute('position', new THREE.BufferAttribute(seeds,3))
+  const dust = new THREE.Points(field, new THREE.ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: header + `
+      varying vec3 tint;
+      varying float blur;
+      void main(){
+        float z=position.z, t=clock*(.15+z*.19);
+        vec2 p=(position.xy-.5)*vec2(4.9,2.6);
+        p+=.064*vec2(sin(t+z*75.),cos(t*.68+z*93.))+hand*.11*(z-.4);
+        float sparkle=.53+.47*sin(z*440.+t*4.);
+        blur=smoothstep(.92,1.,z);
+        tint=mix(blue,gold,smoothstep(-.1,.5,.35-p.y+.34*sin(z*100.)));
+        tint=mix(tint,vec3(1.),.24)*(.16+sparkle*.6)*(1.-.8*blur);
+        gl_Position=vec4(centre+p/vec2(aspect,1.),.9999,1.);
+        gl_PointSize=1.3+sparkle*z*3.5+blur*blur*(economy?6.:24.);
+      }`,
+    fragmentShader: `
+      varying vec3 tint;
+      varying float blur;
+      void main(){
+        vec2 d=gl_PointCoord*2.-1.;
+        float r=dot(d,d);
+        float bokeh=(1.-smoothstep(.26,.86,r))*(.25+.44*r);
+        gl_FragColor=vec4(tint,mix(exp(-r*4.6),bokeh,blur));
+      }`
+  }))
+  dust.renderOrder = -50
+  sky.frustumCulled = dust.frustumCulled = false
+  scene.add(sky, dust)
   return {
-    update(t:number, aspect:number, power:number, x:number, y:number, low:boolean, reveal=1, index=0) {
-      uniforms.clock.value=t
-      uniforms.aspect.value=aspect
-      uniforms.drive.value=power
+    update(time: number, frame: ReturnType<typeof stageFrame>, energy: number, x: number, y: number, low: boolean) {
+      uniforms.clock.value = time
+      uniforms.aspect.value = frame.aspect
+      uniforms.centre.value.set(frame.x,frame.y)
+      uniforms.energy.value = energy
       uniforms.hand.value.set(x,y)
-      uniforms.centre.value.set(aspect < .85 ? 0 : .25, aspect < .85 ? -.17 : 0)
-      field.setDrawRange(0, low ? 7200 : 24000)
-      uniforms.dissolve.value=reveal
-      print.visible=mode===0 && reveal<1
-      const texture = textures[index % textures.length]
-      uniforms.plate.value = texture
-      if (!print.visible) return
-      const img=texture.image as {width:number;height:number} | undefined
-      const ratio=img?.height ? img.width/img.height : 1
-      const h=Math.min(aspect < .85 ? .24 : .46, aspect * (aspect < .85 ? .8 : .41)/ratio)
-      uniforms.frame.value.set(h*ratio,h)
+      uniforms.economy.value = low
+      field.setDrawRange(0, low ? 700 : count)
     },
-    dispose(){
-      field.dispose()
+    dispose() {
+      scene.remove(sky, dust)
+      noise.dispose()
       sky.geometry.dispose()
-      for(const obj of [sky,grains,print]) { obj.removeFromParent(); obj.material.dispose() }
+      sky.material.dispose()
+      field.dispose()
+      dust.material.dispose()
     }
   }
 }

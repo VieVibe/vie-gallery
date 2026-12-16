@@ -1,10 +1,10 @@
 import type { CollectionStagePlugin } from '../plugins/CollectionStagePlugin'
 import * as THREE from 'three'
-import { applySpatialTheme, mergeViewerConfig, normalizeViewerConfig, resolveSpatialPreset, ViewerConfigValidationError, type PublicPhoto } from '@vie/gallery-contracts'
+import { applySpatialTheme, mergeViewerConfig, normalizeViewerConfig, ViewerConfigValidationError, type PublicPhoto } from '@vie/gallery-contracts'
 import { PhotoScene } from './PhotoScene'
 import { TexturePool, loadPhotoTexture } from './TexturePool'
 import { FrameClock } from './FrameClock'
-import { QualityController, QUALITY_BUDGETS, initialQuality, type Quality, type QualitySample, type QualityDecision } from './QualityController'
+import { QualityController, QUALITY_BUDGETS, initialQuality, renderPixelRatio, type Quality, type QualitySample, type QualityDecision } from './QualityController'
 import type { PostProcessing } from './PostProcessing'
 import type { ViewerDiagnosticApi } from './types'
 import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
@@ -63,11 +63,10 @@ export class ViewerEngine {
   // dispose 后必须拦截仍在途的异步初始化/插件安装，否则会在销毁后的画布上继续装配
   private disposed = false
 
-  // 智能能耗与帧率控制 (Adaptive FPS / Power Throttler)
+  // Only a moving stage needs a continuous animation loop.
   private lastRenderTime = 0
-  private targetFps = 60
-  private idleTimer: number | null = null
-  private isIdle = false
+  private nextRenderTime = 0
+  private isIdle = true
   private activeTransitionsCount = 0
   private motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
   private pendingConfig: ViewerConfig | null = null
@@ -91,7 +90,8 @@ export class ViewerEngine {
   private lastFpsUpdateTime = 0
   private currentFps = 60
   private currentFrameTime = 16.6
-  private basePixelRatio = 1.5
+  private resizeObserver?: ResizeObserver
+  private viewport = new THREE.Vector2()
 
   // DOM
   private canvas: HTMLCanvasElement
@@ -118,12 +118,17 @@ export class ViewerEngine {
     this.camera = this.createCamera()
     this.renderer = this.createRenderer()
     this.clock = new FrameClock()
-    this.texturePool = new TexturePool(this.sceneBudget(this.configManager.getConfig()), loadPhotoTexture)
-    this.photoScene = new PhotoScene(this.scene, this.texturePool, mesh => this.eventBus.emit('photo:texture-ready', mesh))
+    this.texturePool = new TexturePool(this.sceneBudget(), loadPhotoTexture)
+    this.photoScene = new PhotoScene(this.scene, this.texturePool,
+      mesh => this.eventBus.emit('photo:texture-ready', mesh), () => this.wakeUp())
     this.photoScene.setFlatCards(true)
 
     // 绑定系统事件与 WebGL 上下文监听
     window.addEventListener('resize', this.handleResize)
+    if (typeof ResizeObserver !== 'undefined') {
+      this.resizeObserver = new ResizeObserver(this.handleResize)
+      this.resizeObserver.observe(this.canvas)
+    }
     document.addEventListener('visibilitychange', this.handleVisibilityChange)
     this.motionQuery.addEventListener('change', this.handleMotionChange)
     this.canvas.addEventListener('webglcontextlost', this.handleContextLost, false)
@@ -133,8 +138,10 @@ export class ViewerEngine {
     this.eventBus.on('transition:start', () => this.notifyTransitionStart())
     this.eventBus.on('transition:end', () => this.notifyTransitionEnd())
 
-    // 用户交互事件监听（重置空闲休眠定时器）
-    this.attachUserActivityListeners()
+    for (const event of ['config:update', 'photo:texture-ready', 'world:state', 'stage:interaction', 'stage:suspend']) {
+      this.eventBus.on(event, () => this.wakeUp())
+    }
+    for (const event of this.inputEvents) this.canvas.addEventListener(event, this.handleUserActivity, { passive: true })
   }
 
   /**
@@ -183,7 +190,7 @@ export class ViewerEngine {
       this.diagnostics = {
         snapshot: () => this.getDiagnostics(),
         requestConfig: patch => this.applyConfig(patch),
-        freezeTime: elapsed => { this.frozenTime = elapsed },
+        freezeTime: elapsed => { this.frozenTime = elapsed; this.wakeUp() },
         photoMeshIds: () => this.photos.map(photo => photo.uuid),
         sampleQuality: sample => this.sampleQuality(sample),
         drainFrames: () => this.drainFrames()
@@ -256,10 +263,9 @@ export class ViewerEngine {
     this.eventBus.emit('startup:effects-ready')
   }
 
-  private sceneBudget(config: ViewerConfig) {
+  private sceneBudget() {
     const budget = QUALITY_BUDGETS[this.effectiveQuality]
-    const portal = resolveSpatialPreset(config) === 'moment-portal'
-    return { ...budget, maxEdge: portal ? Math.min(budget.maxEdge, 1536) : this.effectiveQuality === 'low' ? 320 : 448,
+    return { ...budget, maxEdge: Math.min(budget.maxEdge, 1536), previewEdge: this.effectiveQuality === 'low' ? 320 : 448,
       concurrent: this.effectiveQuality === 'low' ? 2 : 4, resident: 24 }
   }
 
@@ -274,11 +280,11 @@ export class ViewerEngine {
     const context = this.pluginContext ?? this.createContext()
     const effective = applySpatialTheme(candidate)
     effective.quality = this.effectiveQuality
-    const budget = this.sceneBudget(candidate)
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, budget.dpr)
-    if (this.renderer.getPixelRatio() !== pixelRatio) this.renderer.setPixelRatio(pixelRatio)
+    const budget = this.sceneBudget()
+    this.sizeBuffer(this.renderer, this.viewport.x, this.viewport.y)
     const current = this.texturePool.getBudget()
-    if (current.maxEdge !== budget.maxEdge || current.bytes !== budget.bytes || current.concurrent !== budget.concurrent || current.resident !== budget.resident) this.texturePool.setBudget(budget)
+    if (current.maxEdge !== budget.maxEdge || current.previewEdge !== budget.previewEdge || current.bytes !== budget.bytes ||
+      current.concurrent !== budget.concurrent || current.resident !== budget.resident) this.texturePool.setBudget(budget)
     context.config = effective
     this.pluginManager.setContext(context)
     if (!this.pluginManager.isInstalled('CollectionStage')) await this.pluginManager.install('CollectionStage')
@@ -292,46 +298,30 @@ export class ViewerEngine {
     await this.replaceConfig(config)
   }
 
-  /**
-   * 注册用户交互监听（触发即时唤醒至满帧）
-   */
-  private readonly handleUserActivity = (): void => {
+  private readonly inputEvents = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'lostpointercapture'] as const
+  private readonly handleUserActivity = (event: PointerEvent): void => {
+    if (event.type === 'pointermove' && !event.buttons) return
     this.wakeUp()
   }
 
-  private attachUserActivityListeners(): void {
-    const events: Array<keyof HTMLElementEventMap> = ['pointerdown', 'pointermove', 'wheel', 'touchstart', 'touchmove']
-    events.forEach(event => {
-      this.canvas.addEventListener(event, this.handleUserActivity as EventListener, { passive: true })
-    })
-  }
-
-  private detachUserActivityListeners(): void {
-    const events: Array<keyof HTMLElementEventMap> = ['pointerdown', 'pointermove', 'wheel', 'touchstart', 'touchmove']
-    events.forEach(event => {
-      this.canvas.removeEventListener(event, this.handleUserActivity as EventListener)
-    })
-  }
-
-  /**
-   * 唤醒引擎至满帧高响应状态，并重新计时空闲休眠
-   */
-  public wakeUp(durationMs = 4000): void {
-    if (this.disposed) return
-    this.isIdle = false
-    this.targetFps = 60
-
-    if (this.idleTimer !== null) {
-      window.clearTimeout(this.idleTimer)
+  /** Invalidate a still image once. Playback duration comes from the stage, not an input timeout. */
+  public wakeUp(): void {
+    if (!this.isRunning || this.disposed || this.isContextLost || this.animationId !== null) return
+    if (this.isIdle) {
+      this.isIdle = false
+      const now = performance.now()
+      this.clock.resume(now)
+      this.lastRenderTime = now
+      this.nextRenderTime = 0
+      this.resetFpsWindow(now)
     }
+    this.animationId = requestAnimationFrame(this.animate)
+  }
 
-    this.idleTimer = window.setTimeout(() => {
-      // 仅在无活跃转场/过渡动画时进入休眠降频
-      if (this.activeTransitionsCount <= 0) {
-        this.isIdle = true
-        this.targetFps = 20
-      }
-    }, durationMs)
+  private resetFpsWindow(now: number) {
+    this.lastFpsUpdateTime = now
+    this.frameCount = 0
+    this.qualityController.reset(now)
   }
 
   /**
@@ -339,13 +329,15 @@ export class ViewerEngine {
    */
   public notifyTransitionStart(): void {
     this.activeTransitionsCount++
-    this.wakeUp(8000)
+    this.wakeUp()
   }
 
   public notifyTransitionEnd(): void {
     this.activeTransitionsCount = Math.max(0, this.activeTransitionsCount - 1)
     if (this.activeTransitionsCount === 0) {
-      this.wakeUp(2000)
+      // Even a short crossfade can interrupt a sample between two metrics ticks.
+      this.resetFpsWindow(performance.now())
+      this.wakeUp()
     }
   }
 
@@ -364,14 +356,7 @@ export class ViewerEngine {
    */
   private handleContextRestored = (): void => {
     this.isContextLost = false
-    this.clock.resume(performance.now())
-
-    // 重新校准尺寸与渲染器状态
-    const width = this.canvas.clientWidth || window.innerWidth
-    const height = this.canvas.clientHeight || window.innerHeight
-    this.renderer.setSize(width, height)
-    this.camera.aspect = width / height
-    this.camera.updateProjectionMatrix()
+    this.handleResize()
 
     this.eventBus.emit('webgl:restored')
     this.start()
@@ -388,12 +373,12 @@ export class ViewerEngine {
     if (this.pluginContext) this.pluginContext.photos = this.photos
     this.eventBus.emit('photos:loaded', this.photos)
     this.eventBus.emit('photos:added', diff.added)
-    this.wakeUp(3000)
+    this.wakeUp()
   }
   retryPhotoTextures(): void {
     // PhotoScene stores public identities; retry only failed entries.
     this.photoScene.retryFailed()
-    this.wakeUp(3000)
+    this.wakeUp()
   }
 
   /**
@@ -433,13 +418,7 @@ export class ViewerEngine {
     if (!this.effectsStarted && this.effectsDeadlineTimer === null) {
       this.effectsDeadlineTimer = window.setTimeout(() => { void this.initializeEffects() }, 2000)
     }
-    this.clock.resume(performance.now())
-    this.lastRenderTime = performance.now()
-    this.lastFpsUpdateTime = this.lastRenderTime
-    this.frameCount = 0
-    this.qualityController.reset(this.lastRenderTime)
-
-    this.animate()
+    this.wakeUp()
   }
 
   private handleVisibilityChange = (): void => { if (document.hidden) this.stop(); else this.start() }
@@ -448,7 +427,7 @@ export class ViewerEngine {
   resetView(): void {
     if (this.disposed) return
     this.eventBus.emit('stage:reset')
-    this.wakeUp(2000)
+    this.wakeUp()
   }
 
   /**
@@ -458,6 +437,7 @@ export class ViewerEngine {
     if (!this.isRunning) return
 
     this.isRunning = false
+    this.isIdle = true
     this.clock.suspend()
     if (this.animationId !== null) {
       cancelAnimationFrame(this.animationId)
@@ -506,15 +486,13 @@ export class ViewerEngine {
     this.pendingConfig = null
     this.stop()
 
-    if (this.idleTimer !== null) {
-      window.clearTimeout(this.idleTimer)
-      this.idleTimer = null
-    }
+    this.enableEffects()
+    this.resizeObserver?.disconnect()
 
     // 移除监听
     this.canvas.removeEventListener('webglcontextlost', this.handleContextLost)
     this.canvas.removeEventListener('webglcontextrestored', this.handleContextRestored)
-    this.detachUserActivityListeners()
+    for (const event of this.inputEvents) this.canvas.removeEventListener(event, this.handleUserActivity)
 
     // 卸载所有插件
     this.pluginManager.dispose()
@@ -552,27 +530,26 @@ export class ViewerEngine {
     return camera
   }
 
+  private sizeBuffer(renderer: THREE.WebGLRenderer, width: number, height: number) {
+    const dpr = renderPixelRatio(this.effectiveQuality, width, height, window.devicePixelRatio)
+    if (this.viewport.x === width && this.viewport.y === height && renderer.getPixelRatio() === dpr) return
+    this.viewport.set(width, height)
+    renderer.setDrawingBufferSize(width, height, dpr)
+  }
+
   private createRenderer(): THREE.WebGLRenderer {
     const profile = getDeviceProfile()
-    this.basePixelRatio = Math.min(window.devicePixelRatio || 1, QUALITY_BUDGETS[this.effectiveQuality].dpr)
 
-    const context = this.canvas.getContext('webgl2') || this.canvas.getContext('webgl')
-    if (!context) {
-      throw new WebGLUnavailableError('This device does not provide a usable WebGL context')
-    }
-
+    const context = this.canvas.getContext('webgl2', {
+      alpha: false, antialias: !profile.isLowEnd,
+      powerPreference: profile.isLowEnd ? 'default' : 'high-performance'
+    })
+    if (!context) throw new WebGLUnavailableError('This device does not provide a usable WebGL context')
     try {
-      const renderer = new THREE.WebGLRenderer({
-        canvas: this.canvas,
-        alpha: true,
-        antialias: !profile.isLowEnd,
-        powerPreference: profile.isLowEnd ? 'default' : 'high-performance'
-      })
-
+      const renderer = new THREE.WebGLRenderer({ canvas: this.canvas, context })
       const width = this.canvas.clientWidth || window.innerWidth
       const height = this.canvas.clientHeight || window.innerHeight
-      renderer.setSize(width, height)
-      renderer.setPixelRatio(this.basePixelRatio)
+      this.sizeBuffer(renderer, width, height)
       renderer.info.autoReset = false
       renderer.toneMapping = THREE.ACESFilmicToneMapping
       renderer.toneMappingExposure = 1.25
@@ -634,16 +611,16 @@ export class ViewerEngine {
   private animate = (): void => {
     if (!this.isRunning || this.isContextLost) return
 
-    this.animationId = requestAnimationFrame(this.animate)
-
+    this.animationId = null
     const now = performance.now()
-    const frameInterval = 1000 / this.targetFps
-
-    // 节流控制：若当前休眠降频中，跳过不达时间间隔的帧
-    if (now - this.lastRenderTime < frameInterval - 1) {
+    // Advance the deadline, rather than restarting a timer on each vsync.
+    // A small amount of jitter should not halve playback on a 60 Hz display.
+    const interval = 1000 / 60
+    if (now + 1 < this.nextRenderTime) {
+      this.wakeUp()
       return
     }
-
+    this.nextRenderTime = now - this.nextRenderTime > interval ? now + interval : this.nextRenderTime + interval
     const frame = this.clock.tick(now)
     const delta = this.frozenTime === null ? frame.delta : 0
     const elapsed = this.frozenTime ?? frame.elapsed
@@ -652,13 +629,13 @@ export class ViewerEngine {
 
     this.frameCount++
     this.currentFrameTime = frameDuration
+    const stage = this.pluginManager.get('CollectionStage') as CollectionStagePlugin | undefined
     const metricsDue = now - this.lastFpsUpdateTime >= 1000
     if (metricsDue) {
       this.currentFps = this.frameCount * 1000 / (now - this.lastFpsUpdateTime)
       this.frameCount = 0; this.lastFpsUpdateTime = now
       const textures = this.texturePool.getMetrics()
       // Pausing for a closer look must not count as a run of slow animation frames.
-      const stage = this.pluginManager.get('CollectionStage') as CollectionStagePlugin | undefined
       this.sampleQuality({ nowMs: now, fps: this.currentFps, idle: this.isIdle || !!stage?.isStill(), hidden: document.hidden,
         loading: textures.active > 0 || textures.pending > 0, transitioning: this.activeTransitionsCount > 0, contextLost: this.isContextLost })
       if (this.disposed) return
@@ -687,7 +664,13 @@ export class ViewerEngine {
       if (this.frames.length < 2400) this.frames.push(frame)
       else { this.frames[this.frameCursor] = frame; this.frameCursor = (this.frameCursor + 1) % 2400 }
     }
-    if (metricsDue) this.eventBus.emit('metrics:update', this.getMetrics())
+    const still = (this.frozenTime !== null || stage?.isStill()) && this.activeTransitionsCount === 0
+    if (still && this.animationId === null) {
+      this.isIdle = true
+      this.clock.suspend()
+    } else this.wakeUp()
+    // The final still frame must also publish failed photo / retry state.
+    if (metricsDue || still) this.eventBus.emit('metrics:update', this.getMetrics())
   }
 
   private scheduleEffects(): void {
@@ -747,18 +730,18 @@ export class ViewerEngine {
   }
 
   private handleResize = (): void => {
+    if (this.disposed || this.isContextLost) return
     const width = this.canvas.clientWidth || window.innerWidth
     const height = this.canvas.clientHeight || window.innerHeight
 
     this.camera.aspect = width / height
     this.camera.updateProjectionMatrix()
 
-    this.renderer.setSize(width, height)
-
+    this.sizeBuffer(this.renderer, width, height)
     this.resizePostProcessing()
 
     this.pluginManager.onResize(width, height)
     this.eventBus.emit('resize', { width, height })
-    this.wakeUp(2000)
+    this.wakeUp()
   }
 }

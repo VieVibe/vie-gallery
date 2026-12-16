@@ -7,6 +7,21 @@ import { PluginManager } from '../src/core/PluginManager'
 import { QualityController } from '../src/core/QualityController'
 import { createViewerContext } from './helpers/viewerContext'
 
+test('a crossfade between metrics ticks starts a fresh playback window without disabling sustained low-FPS fallback', () => {
+  const start = performance.now() - 5000
+  const quality = new QualityController('low', 'low', start)
+  const slow = (nowMs: number) => quality.sample({ nowMs, fps: 15, idle: false, hidden: false,
+    loading: false, transitioning: false, contextLost: false }).fallback2D
+  const engine = Object.create(ViewerEngine.prototype) as ViewerEngine
+  Object.assign(engine, { activeTransitionsCount: 0, qualityController: quality, wakeUp() {} })
+  for (let i = 1; i <= 4; i++) assert.equal(slow(start + i * 1000), false)
+  engine.notifyTransitionStart()
+  engine.notifyTransitionEnd()
+  const end = performance.now()
+  for (let i = 1; i <= 4; i++) assert.equal(slow(end + i * 1000), false)
+  assert.equal(slow(end + 5000), true)
+})
+
 test('engine serializes world updates without losing newer settings or rewriting historical requests', async () => {
   const priorWindow = globalThis.window
   Object.assign(globalThis, { window: { location: { search: '', hash: '' } } })
@@ -23,7 +38,8 @@ test('engine serializes world updates without losing newer settings or rewriting
       wakeUp() {}, eventBus: context.bus, disposed: false, pendingConfig: null, configDrain: null,
       effectsStarted: false, effectsReadyEmitted: false, effectsDeadlineTimer: null,
       effectiveQuality: 'mid', qualityRequest: 'auto', qualityController: new QualityController('mid', 'high', 0),
-      texturePool: { setBudget() {}, getBudget: () => ({ maxEdge: 0 }) }, renderer: { setPixelRatio() {}, getPixelRatio: () => 1 } })
+      texturePool: { setBudget() {}, getBudget: () => ({ maxEdge: 0 }) }, viewport: { x: 1280, y: 720 },
+      renderer: { setDrawingBufferSize() {}, getPixelRatio: () => 1 } })
     const a = engine.applyConfig({ visitorAllowDownload: true })
     const b = engine.applyConfig({ layout: { params: { arrangement: 'photo-symphony' } } })
     for (let i = 0; i < 100 && !finish; i++) await Promise.resolve()

@@ -53,6 +53,7 @@ for (const [name, factory] of Object.entries({ life: createMemoryLife, symphony:
         if (n % 360 === 0 && n < 2160) chapters.push(sample())
         if (n === 2159) beforeSeam = sample()
       }
+      assert.deepEqual(f.indices, [1,2,0,1,2,0], 'a full automatic cycle should cue a new photograph at each chapter')
       for (let i = 1; i < chapters.length; i++) {
         assert.ok(chapters.slice(0, i).every(previous => distance(previous, chapters[i]) > .45), `chapter ${i + 1} repeats an earlier composition`)
       }
@@ -179,3 +180,43 @@ test('symphony freezes residual hand deformation when the pointer moves during p
     assert.notDeepEqual(transforms(f.scene), paused)
   } finally { f.api.dispose() }
 })
+
+for (const [name, factory] of Object.entries({ life: createMemoryLife, symphony: createPhotoSymphony })) {
+  test(`${name} frames the selected photograph at its original ratio and recentres in immersive mode`, () => {
+    const f = fixture(factory)
+    try {
+      const print = f.scene.getObjectByName('focal-print') as THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>
+      const strands = f.scene.getObjectByName('filaments') as THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>
+      let releases = 0
+      strands.material.uniforms.path.value.addEventListener('dispose', () => releases++)
+      f.controls.reducedMotion = true
+      for (const [w,h] of [[320,568], [390,844], [1280,800], [844,390]]) {
+        f.api.resize(w,h)
+        for (const [i,ratio] of [1.85,.58,4.2].entries()) {
+          f.textures[i].image = { width: ratio * 1000, height: 1000 }
+          f.api.setIndex!(i)
+          for (const immersive of [false,true]) {
+            f.api.setImmersive!(immersive)
+            f.api.update(0,0,f.controls)
+            assert.equal(print.material.uniforms.plate.value, f.textures[i])
+            assert.equal(print.geometry.drawRange.count, 6)
+            f.camera.updateMatrixWorld()
+            f.scene.updateMatrixWorld()
+            const corner = (s: number) => new THREE.Vector3(s,s,0).applyMatrix4(print.matrixWorld).project(f.camera)
+            const a = corner(-.5), b = corner(.5)
+            assert.ok(a.x > -.95 && b.x < .95 && a.y > -.65 && b.y < .65)
+            assert.ok(Math.abs((b.x-a.x)*w/((b.y-a.y)*h) - ratio) < .0001)
+            if (immersive) assert.ok(Math.abs(a.x+b.x)+Math.abs(a.y+b.y) < .0001)
+          }
+        }
+      }
+      f.api.action('reset')
+      f.api.update(0,0,f.controls)
+      assert.equal(print.geometry.drawRange.count, 0)
+      f.api.dispose()
+      assert.equal(releases, 1)
+    } finally {
+      if (f.scene.children.length) f.api.dispose()
+    }
+  })
+}

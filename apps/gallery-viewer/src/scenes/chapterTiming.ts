@@ -8,7 +8,8 @@ export function smoothStep(value: number) {
 }
 
 export function chapterAt(seconds: number) {
-  const position = seconds % CYCLE_SECONDS
+  // Discard accumulated floating-point error at the exact frame of a cut.
+  const position = (Math.round(seconds * 1e9) / 1e9) % CYCLE_SECONDS
   const from = Math.floor(position / CHAPTER_SECONDS)
   return {
     from,

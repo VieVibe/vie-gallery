@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { QualityController, QUALITY_BUDGETS, initialQuality, type QualitySample } from '../src/core/QualityController'
+import { QualityController, QUALITY_BUDGETS, initialQuality, renderPixelRatio, type QualitySample } from '../src/core/QualityController'
 const sample = (nowMs: number, fps: number, patch: Partial<QualitySample> = {}): QualitySample => ({ nowMs, fps, idle: false, hidden: false, loading: false, transitioning: false, contextLost: false, ...patch })
 test('device auto start and manual quality ceilings are explicit', () => {
   assert.equal(initialQuality('auto', true), 'low'); assert.equal(initialQuality('auto', false), 'mid')
@@ -8,6 +8,14 @@ test('device auto start and manual quality ceilings are explicit', () => {
   const controller = new QualityController('low', 'low', 0)
   for (let i = 1; i <= 30; i++) assert.equal(controller.sample(sample(i * 1000, 60)).quality, 'low')
   assert.deepEqual(QUALITY_BUDGETS.low, { dpr: 1, maxEdge: 512, bytes: 32 * 1024 ** 2, concurrent: 2, resident: 32, particles: 200, postScale: .5 })
+})
+test('quality bounds drawing pixels on large monitors while preserving narrow display detail', () => {
+  assert.equal(renderPixelRatio('high', 3840, 2160, 2), 1)
+  assert.equal(renderPixelRatio('mid', 3840, 2160, 1), 2 / 3)
+  assert.equal(renderPixelRatio('low', 3840, 2160, 1), 1 / 3)
+  assert.equal(renderPixelRatio('low', 390, 844, 3), 1)
+  assert.equal(renderPixelRatio('mid', 390, 844, 3), 1.5)
+  assert.equal(renderPixelRatio('high', 390, 844, 3), 2)
 })
 test('three consecutive bad windows lower one tier and cooldown discards windows', () => {
   const controller = new QualityController('high', 'high', 0)

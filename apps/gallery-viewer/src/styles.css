@@ -93,12 +93,6 @@ input::placeholder { color: var(--text-sub); opacity: 1; }
 #app .album-actions .album-index-link { border-radius: 2px; }
 #app .album-samples button { border-radius: 0; border: 2px solid #fff9; }
 #app .album-photos-heading h2 { font-family: var(--font-serif); font-weight: 400; }
-#app .world-ui[data-world=memory-life] { --accent: #ffd18b; }
-#app .world-ui[data-world=photo-symphony] { --accent: #ffbcb3; }
-#app .world-ui[data-world=moment-portal] { --accent: #91f2df; }
-#app .world-provenance { color: var(--accent); letter-spacing: .1em; }
-#app .world-provenance::before { content:''; display:inline-block; width:24px; height:1px; background: currentColor; vertical-align: middle; margin-right: 12px; }
-#app .world-intro { text-shadow: 0 2px 12px #090e19; }
 .lightbox-overlay.is-album-reader .index-current { color: #ffcb72; }
 @media (min-width: 860px) {
   #app .album-opening:not(.long-title) { grid-template-columns: minmax(0, 1fr) minmax(0, 2.6fr); padding-block: clamp(48px,8vh,100px); }
@@ -120,17 +114,15 @@ input::placeholder { color: var(--text-sub); opacity: 1; }
   #app .album-opening:not(.long-title) { padding-block: 14px; }
   #app .album-intro h1 { font-size: 26px; }
 }
-@media (max-height:600px) {
-  #app .world-ui.embedded .world-intro { top: 66px; }
-}
+
 
 .visitor-state .state-content, .share-content.ripple-surface { border-top: 3px solid #ff6734; background: #fffaf2; color: #161b31; }
 .share-content .sheet-actions .sheet-action.copy { background: #293eac; color: white; }
 .share-content .sheet-gallery { color: #161b31; border-color: #d8d4ca; }
 @media (prefers-reduced-motion: no-preference) {
-  .memory-canvas { view-transition-name: negative; }
-  ::view-transition-old(negative) { animation: exposure-out .48s ease-in both; }
-  ::view-transition-new(negative) { animation: exposure-in .62s ease-out both; }
-  @keyframes exposure-out { to { opacity: 0; transform: scale(1.12); filter: brightness(1.8); } }
-  @keyframes exposure-in { from { opacity: 0; transform: scale(.94); filter: brightness(1.6); } }
+  .is-memory-world { view-transition-name: negative; }
+  ::view-transition-old(negative) { animation: exposure-out .31s ease-in both; }
+  ::view-transition-new(negative) { animation: exposure-in .38s ease-out both; }
+  @keyframes exposure-out { to { opacity: 0; transform: scale(1.035); filter: brightness(1.15); } }
+  @keyframes exposure-in { from { opacity: 0; transform: scale(.98); filter: brightness(1.12); } }
 }

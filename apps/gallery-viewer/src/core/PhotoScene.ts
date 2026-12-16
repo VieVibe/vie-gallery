@@ -3,19 +3,25 @@ import type { PublicPhoto } from '@vie/gallery-contracts'
 import type { PhotoMesh } from './types'
 import { TexturePool } from './TexturePool'
 
+interface PhotoTextures {
+  preview: THREE.Texture | null
+  full: THREE.Texture | null
+  fullRequested: boolean
+  fullFailed: boolean
+}
+
 /** Owns photo geometry/materials. Identity is the public photo object, including across page append. */
 export class PhotoScene {
   private meshes = new Map<PublicPhoto, PhotoMesh>()
-  private highTextureOwners = new Map<PublicPhoto, object>()
-  private highTextureReady = new Set<PublicPhoto>()
-  private highTextureFailed = new Set<PublicPhoto>()
+  private textures = new Map<PublicPhoto, PhotoTextures>()
   private frustum = new THREE.Frustum()
   private matrix = new THREE.Matrix4()
   private position = new THREE.Vector3()
   private viewPosition = new THREE.Vector3()
   private disposed = false
   private flatCards = false
-  constructor(private scene: THREE.Scene, private pool: TexturePool, private textureReady: (mesh: PhotoMesh) => void = () => {}) {}
+  constructor(private scene: THREE.Scene, private pool: TexturePool, private textureReady: (mesh: PhotoMesh) => void = () => {},
+    private textureFailed: () => void = () => {}) {}
 
   setFlatCards(flat: boolean): void {
     if (this.flatCards === flat) return
@@ -41,11 +47,7 @@ export class PhotoScene {
     const added: PhotoMesh[] = [], removed: PhotoMesh[] = []
     const keep = new Set(photos)
     for (const [photo, mesh] of this.meshes) if (!keep.has(photo)) {
-      this.pool.release(photo)
-      const highOwner = this.highTextureOwners.get(photo)
-      this.highTextureReady.delete(photo)
-      if (highOwner) this.pool.release(highOwner)
-      this.highTextureOwners.delete(photo); this.highTextureFailed.delete(photo)
+      this.releaseTextures(photo)
       this.remove(mesh); this.meshes.delete(photo); removed.push(mesh)
     }
     const all = photos.map((photo, index) => {
@@ -75,56 +77,41 @@ export class PhotoScene {
     return { all, added, removed }
   }
   private load(photo: PublicPhoto, mesh: PhotoMesh): void {
-    const urls = [...new Set([photo.previewUrl, photo.thumbnailUrl, photo.textureUrl].filter((url): url is string => !!url))]
-    if (!urls.length) return
-    const highUrl = photo.textureUrl ?? photo.thumbnailUrl
-    this.pool.onChange(photo, texture => {
-      if (this.disposed || this.meshes.get(photo) !== mesh) return
-      if (!texture) {
-        if (!this.highTextureReady.has(photo) || !this.highTextureOwners.has(photo)) {
-          this.clearTexture(mesh)
-          mesh.userData.textureState = 'placeholder'
-        }
-        return
-      }
-      this.applyTexture(mesh, texture)
-      if (highUrl && (texture.userData.sourceUrl === highUrl || (urls.length === 1 && urls[0] === highUrl))) {
-        this.highTextureReady.add(photo)
-      }
-      mesh.userData.textureState = 'ready'
-      this.textureReady(mesh)
-    })
-    void this.pool.acquire(photo, urls, Infinity).catch(error => {
-      if (this.disposed || this.meshes.get(photo) !== mesh || error?.name === 'AbortError') return
-      mesh.userData.textureState = 'failed'
-    })
+    const textures: PhotoTextures = { preview: null, full: null, fullRequested: false, fullFailed: false }
+    this.textures.set(photo, textures)
+    this.requestTexture(photo, mesh, textures, 'preview')
   }
-  private loadHighTexture(photo: PublicPhoto, mesh: PhotoMesh, priority: number): void {
-    const source = (mesh.material as THREE.MeshStandardMaterial).map?.userData.sourceUrl
-    const urls = [...new Set([photo.textureUrl, photo.previewUrl ? photo.thumbnailUrl : null]
-      .filter((url): url is string => !!url && url !== source))]
+  private requestTexture(photo: PublicPhoto, mesh: PhotoMesh, textures: PhotoTextures, kind: 'full' | 'preview'): void {
+    const preview = kind === 'preview'
+    const urls = (preview ? [photo.previewUrl, photo.thumbnailUrl, photo.textureUrl, photo.mediumUrl]
+      : [photo.textureUrl, photo.mediumUrl, photo.thumbnailUrl, photo.previewUrl]).filter((url): url is string => !!url)
     if (!urls.length) return
-    let owner = this.highTextureOwners.get(photo)
-    if (!owner) { owner = {}; this.highTextureOwners.set(photo, owner) }
-    this.pool.onChange(owner, texture => {
-      if (this.disposed || this.meshes.get(photo) !== mesh) return
-      if (!texture) {
-        if (this.highTextureReady.delete(photo)) {
-          this.clearTexture(mesh)
-          mesh.userData.textureState = 'placeholder'
-          this.load(photo, mesh)
-        }
-        return
+    if (!preview) textures.fullRequested = true
+    const key = preview ? photo : textures
+    this.pool.onChange(key, (texture, failed) => {
+      if (this.disposed || this.textures.get(photo) !== textures) return
+      textures[kind] = texture
+      if (!preview && failed) textures.fullFailed = true
+      // Keep the previous size on screen until its replacement reaches the GPU budget.
+      const next = textures.full ?? textures.preview
+      if (!next) {
+        this.clearTexture(mesh)
+        mesh.userData.textureState = failed ? 'failed' : 'placeholder'
+      } else if ((mesh.material as THREE.MeshStandardMaterial).map !== next) {
+        this.applyTexture(mesh, next)
+        mesh.userData.textureState = 'ready'
+        this.textureReady(mesh)
       }
-      this.highTextureReady.add(photo)
-      this.applyTexture(mesh, texture)
-      mesh.userData.textureState = 'ready'
-      this.pool.release(photo)
-      this.textureReady(mesh)
+      if (failed) this.textureFailed()
     })
-    void this.pool.acquire(owner, urls, Number.isFinite(priority) ? priority + 1 : priority).catch(error => {
-      if (error?.name !== 'AbortError' && this.meshes.get(photo) === mesh) this.highTextureFailed.add(photo)
-    })
+    // onChange also handles errors after an eviction, when the initial promise has already resolved.
+    void this.pool.acquire(key, urls, Infinity, preview).catch(() => {})
+  }
+  private releaseTextures(photo: PublicPhoto): void {
+    const textures = this.textures.get(photo)
+    this.textures.delete(photo)
+    this.pool.release(photo)
+    if (textures?.fullRequested) this.pool.release(textures)
   }
   private applyTexture(mesh: PhotoMesh, texture: THREE.Texture): void {
     const material = mesh.material as THREE.MeshStandardMaterial
@@ -161,23 +148,20 @@ export class PhotoScene {
       const priority = mesh.userData.worldUsage ? (mesh.userData.worldUsage === 'full' ? 0 : .5) : !visible ? (mesh.userData.prefetchTexture ? 2 : Infinity) : this.flatCards
         ? Math.min(.99, this.position.project(camera).length() / 2)
         : distance / (1 + distance)
-      const highOwner = this.highTextureOwners.get(photo)
-      const highReady = this.highTextureReady.has(photo)
-      const needsUpgrade = visible && !highReady && !this.highTextureFailed.has(photo) && mesh.userData.textureState === 'ready'
-        && (mesh.userData.worldUsage === 'full' || (photo.previewUrl ? this.exceedsPreviewSize(nearestSurface, camera, viewportHeight) : !this.flatCards))
-      this.pool.touch(photo, highOwner && highReady ? Infinity : priority)
-      if (highOwner) this.pool.touch(highOwner, highReady || needsUpgrade ? priority + (visible ? 1 : 0) : Infinity)
-      else if (needsUpgrade) this.loadHighTexture(photo, mesh, priority)
+      const textures = this.textures.get(photo)!
+      const featured = mesh.userData.worldUsage === 'full'
+      const full = !textures.fullFailed && (featured || (!mesh.userData.worldUsage && visible && mesh.userData.textureState === 'ready'
+        && (photo.previewUrl ? this.exceedsPreviewSize(nearestSurface, camera, viewportHeight) : !this.flatCards)))
+      if (full && !textures.fullRequested) this.requestTexture(photo, mesh, textures, 'full')
+      // Each visible work consumes one admission slot, even while changing resolution.
+      this.pool.touch(photo, full ? Infinity : priority)
+      if (textures.fullRequested) this.pool.touch(textures, full ? priority + (featured ? 0 : 1) : Infinity)
     }
   }
   retry(photo: PublicPhoto): void {
     const mesh = this.meshes.get(photo)
     if (!mesh || this.disposed) return
-    this.pool.release(photo)
-    const highOwner = this.highTextureOwners.get(photo)
-    this.highTextureReady.delete(photo)
-    if (highOwner) this.pool.release(highOwner)
-    this.highTextureOwners.delete(photo); this.highTextureFailed.delete(photo)
+    this.releaseTextures(photo)
     this.clearTexture(mesh)
     mesh.userData.textureState = 'placeholder'; this.load(photo, mesh)
   }
@@ -199,12 +183,9 @@ export class PhotoScene {
     if (this.disposed) return
     this.disposed = true
     for (const [photo, mesh] of this.meshes) {
-      this.pool.release(photo)
-      const highOwner = this.highTextureOwners.get(photo)
-      if (highOwner) this.pool.release(highOwner)
+      this.releaseTextures(photo)
       this.remove(mesh)
     }
     this.meshes.clear()
-    this.highTextureOwners.clear(); this.highTextureReady.clear(); this.highTextureFailed.clear()
   }
 }

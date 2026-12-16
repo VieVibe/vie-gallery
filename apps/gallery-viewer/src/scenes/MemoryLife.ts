@@ -1,18 +1,25 @@
-import { createExposure } from './Exposure'
+import { createExposure, stageFrame } from './Exposure'
+import { createFilaments } from './Filaments'
+import { createFocalPrint } from './FocalPrint'
 import type * as Three from 'three'
 import type { SceneContext, SceneInput, MemoryScene } from './types'
 import { CHAPTER_SECONDS, CYCLE_SECONDS, chapterAt, smoothStep } from './chapterTiming'
 import { createEffectTrails } from './EffectTrails'
 
 // A photographic organism. All artwork remains one connected, breathing gesture.
-export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, report, getQuality }: SceneContext): MemoryScene {
+export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, report, getQuality, onIndex }: SceneContext): MemoryScene {
   const COLS = 30, ROWS = 21, BODY = COLS * ROWS, STREAMS = 7, STEPS = 30;
   const COUNT = BODY + STREAMS * STEPS, STRIDE = 8;
   const names = ['光翼', '深海之心', '旋生', '花冠绽放', '双螺旋', '星群聚合'];
   const root = new THREE.Group();
   root.name = 'memory-life';
   scene.add(root);
-  const exposure = createExposure(scene, 0, textures);
+  const exposure = createExposure(scene, 'life');
+  const print = createFocalPrint(scene, camera);
+  const filaments = createFilaments(root, ROWS + STREAMS, COLS, 'life', ROWS);
+  let selected = 0, focusTime = 0, immersive = false;
+  let frame = stageFrame(1024, 700, immersive);
+  let viewportWidth = 1024, viewportHeight = 700;
   scene.background = new THREE.Color('#060a11');
   scene.fog = new THREE.Fog('#060a11', 23, 54);
   camera.fov = 45;
@@ -34,6 +41,12 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     array[k + 6] = sx; array[k + 7] = sy;
   };
 
+  // A swallowtail in flight. Each spoke runs from the thorax to the
+  // scalloped trailing edge, with a longer tail on each hindwing.
+  const outline = new THREE.SplineCurve([
+    [1.15,2.28], [3.1,3.33], [5.52,3.86], [5.28,2.32], [4.33,.98], [2.64,.04],
+    [3.9,-.55], [3.74,-1.86], [2.54,-2.65], [1.98,-3.96], [1.24,-2.41], [.46,-1.73]
+  ].map(([x,y]) => new THREE.Vector2(x,y)));
   for (let i = 0; i < COUNT; i++) {
     const size = 0.73 + hash(i + 41) * 0.52;
     if (i < BODY) {
@@ -41,16 +54,16 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       const gridV = Math.floor(i / COLS) / (ROWS - 1);
       const u = gridU + (hash(i + 900) - 0.5) * 0.054 * (1 - Math.abs(gridU));
       const v = gridV + (hash(i + 400) - 0.5) * 0.034 * Math.sin(gridV * Math.PI);
-      const edge = Math.abs(u), spread = 0.14 + 0.86 * Math.pow(Math.sin(Math.PI * (v * 0.88 + 0.10)), 1.35);
-      const grain = hash(i + 1400) - 0.5;
-      // Swept wings, a raised spine and tapered, trailing tissue.
-      put(shapes[0], i,
-        5.8 * u * spread,
-        1.65 - 3.4 * v + 1.3 * Math.pow(edge, 1.4) * Math.sin(v * Math.PI) + 0.36 * Math.sin(u * 2.8 + v * 2.4),
-        2.0 * Math.cos(u * Math.PI * 0.5) * Math.sin(v * Math.PI) - 1.65 * u * u + 0.35 * Math.sin(u * 3.8 + v * 5) + grain * 0.32,
-        -0.28 + v * 0.50 + grain * 0.25, -u * 0.52 + grain * 0.30,
-        Math.atan2(1.82 * Math.pow(edge, 0.4) * Math.sign(u) * Math.sin(v * Math.PI), 5.8 * spread) + grain * 0.35,
-        11.6 / COLS * spread * 1.16 * size, (0.22 + hash(i + 650) * 0.10) * size);
+      const edge = Math.abs(u);
+      const wing = outline.getPoint(gridV);
+      const radius = Math.pow(edge,.83), sign = Math.sign(u);
+      const w = 1 + .05 * Math.cos(gridV * TAU * 9);
+      const x = sign * (.04 + wing.x * radius * w);
+      const y = wing.y * radius + .55 - .96 * v;
+      put(shapes[0], i, x, y,
+        Math.sin(radius * Math.PI) * .8 - .13 * x * sign + .18 * Math.sin(v * TAU * 3),
+        -.2 + v * .44, -.46 * u, Math.atan2(wing.y * sign, wing.x),
+        (.27 + wing.length() * .045) * size, (.08 + .275 * radius) * size);
 
       // A translucent-looking bell built from overlapping photographic scales.
       const bell = Math.sqrt(Math.max(0.009, 1 - (1 - v) * (1 - v)));
@@ -77,12 +90,13 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       const j = i - BODY, ribbon = Math.floor(j / STEPS), p = (j % STEPS) / (STEPS - 1);
       const s = ribbon - (STREAMS - 1) / 2;
       const phase = ribbon * 0.62;
+      const antenna = Math.abs(s) === 3;
       put(shapes[0], i,
-        s * 0.13 * (1 + p) + (Math.sin(p * 4.3 + phase) - Math.sin(phase)) * p * 0.46,
-        -1.59 - p * 2.88,
-        -0.25 + 0.65 * Math.sin(p * Math.PI + phase * 0.3) - p * 0.45,
-        0.08, s * 0.05, 0.12 * Math.cos(p * 4 + phase),
-        (0.19 - p * 0.105) * size, (0.22 - p * 0.07) * size);
+        antenna ? Math.sign(s) * (.025 + .97 * p * p) : s * .065 * (1 - p * .72),
+        antenna ? .64 + p * 1.48 : .79 - p * 2.61,
+        1.08 + Math.sin(p * Math.PI) * .34,
+        .08, s * .05, 0,
+        (antenna ? .045 : .17 - p * .08) * size, (antenna ? .06 : .16) * size);
       const ripple = Math.sin(p * 5.8 + phase) - Math.sin(phase);
       put(shapes[1], i,
         s * 0.55 * (1 + p * 0.22) + ripple * p * 0.55,
@@ -136,85 +150,35 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
 
   const current = new Float32Array(shapes[0]);
   const manualStart = new Float32Array(current.length);
-  const rendered = new Float32Array(COUNT * 3);
-  const linePairs: number[] = [];
-  for (let r = 0; r < STREAMS; r++) {
-    for (let p = 0; p < STEPS - 1; p++) linePairs.push(BODY + r * STEPS + p, BODY + r * STEPS + p + 1);
-  }
-  // These are shared contours, never individual photo frames.
-  for (let row = 0; row < ROWS - 1; row++) {
-    linePairs.push(row * COLS, (row + 1) * COLS);
-    linePairs.push(row * COLS + COLS - 1, (row + 1) * COLS + COLS - 1);
-  }
-  const linePositions = new Float32Array(linePairs.length * 3);
-  const lineColors = new Float32Array(linePositions.length);
-  const lineGeometry = new THREE.BufferGeometry();
-  lineGeometry.setAttribute('position', new THREE.BufferAttribute(linePositions, 3));
-  lineGeometry.setAttribute('color', new THREE.BufferAttribute(lineColors, 3).setUsage(THREE.DynamicDrawUsage));
-  const lineMaterial = new THREE.LineBasicMaterial({ color: '#b6d8e8', vertexColors: true, transparent: true, opacity: 0.32, depthWrite: false });
-  const threads = new THREE.LineSegments(lineGeometry, lineMaterial);
-  threads.frustumCulled = false;
-  root.add(threads);
-
-  const auraGeometry = new THREE.PlaneGeometry(22, 19);
-  const auraMaterial = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { energy: { value: 0 }, pulse: { value: 0 }, radius: { value: .1 } },
-    vertexShader: 'varying vec2 uvv; void main(){ uvv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
-    fragmentShader: `varying vec2 uvv; uniform float energy, pulse, radius;
-      void main(){
-        vec2 p=(uvv-.5)*vec2(1.,1.1);
-        float g=exp(-dot(p,p)*21.);
-        float h=exp(-dot(p,p)*70.);
-        float ring=exp(-pow((length(p)-radius)*34.,2.))*pulse;
-        vec3 light=vec3(.045,.12,.20)*g+vec3(.04,.16,.24)*h*energy+vec3(.08,.27,.38)*ring;
-        gl_FragColor=vec4(light,clamp(g*.5+ring*.3,0.,.8));
-      }`
-  });
-  const aura = new THREE.Mesh(auraGeometry, auraMaterial);
-  aura.position.set(0, -0.1, -4);
-  scene.add(aura);
-
-  const dustGeometry = new THREE.BufferGeometry();
-  const dustPositions = new Float32Array(150 * 3);
-  for (let i = 0; i < 150; i++) {
-    dustPositions[i * 3] = (hash(i + 1000) - 0.5) * 27;
-    dustPositions[i * 3 + 1] = (hash(i + 2000) - 0.5) * 17;
-    dustPositions[i * 3 + 2] = -3 - hash(i + 3000) * 13;
-  }
-  dustGeometry.setAttribute('position', new THREE.BufferAttribute(dustPositions, 3));
-  const dustMaterial = new THREE.PointsMaterial({ color: '#afcddc', size: 0.022, transparent: true, opacity: 0.27, depthWrite: false });
-  const dust = new THREE.Points(dustGeometry, dustMaterial);
-  scene.add(dust);
-
   let form = 0, charge = 0, wasDown = false, reduced = false, time = 0, playhead = 0;
   let bloomAge = 100, steerX = 0, steerY = 0, portrait = false;
   let disposed = false;
   let buttonPulse = false;
+  let wingWeight = 1, initialWeight = 1;
   const motion = [.23, .42, .32, .55, .34, .70];
   const announce = () => report(`${String(form + 1).padStart(2, '0')} / ${names[form]} · 长按收拢，松手蜕变`);
   function transform(fromButton = false, target = (form + 1) % shapes.length) {
+    focusTime = 0;
     form = target;
     playhead = form * CHAPTER_SECONDS;
+    initialWeight = wingWeight;
     manualStart.set(current);
-    bloomAge = 0;
+    bloomAge = reduced ? 100 : 0;
     buttonPulse = fromButton && !reduced;
     announce();
   }
 
   function resize(width: number, height: number) {
-    const aspect = width / Math.max(height, 1);
-    portrait = aspect < 0.8;
-    camera.aspect = aspect;
-    camera.position.set(0, 0.12, portrait ? 15.8 : 15.0);
-    camera.lookAt(0, -0.7, 0);
+    viewportWidth = width;
+    viewportHeight = height;
+    frame = stageFrame(width, height, immersive);
+    portrait = frame.portrait;
+    camera.aspect = frame.aspect;
     camera.updateProjectionMatrix();
-    // The title and photo controls leave a shorter viewing area on compact phones.
-    const compact = portrait && height <= 700;
-    const scaleX = Math.min(.54, Math.max(.32, aspect / 1.13));
-    root.scale.set(portrait ? scaleX : .88, compact ? .53 : portrait ? .63 : .90, 1);
-    root.position.set(portrait ? 0 : 2.15, compact ? -1.27 : portrait ? -1.85 : -.30, 0);
-    aura.scale.x = root.scale.x;
+    const half = 15 * Math.tan(camera.fov * Math.PI / 360);
+    const sx = Math.min(immersive ? .96 : .82, half * frame.aspect * (portrait ? .137 : immersive ? .13 : .087));
+    const sy = portrait ? Math.min(immersive ? .78 : height <= 714 ? .395 : .55, sx * 1.19) : sx;
+    root.scale.set(sx, sy, sx);
   }
 
   function update(t: number, dt: number, input: SceneInput) {
@@ -222,6 +186,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     const step = Math.min(Math.max(dt || 0, 0), 0.05);
     reduced = !!input.reducedMotion;
     if (input.pressed || (input.down && !wasDown)) {
+      focusTime = 0;
       report('正在收拢 · 松开，唤醒下一种生命形态');
     }
     if (input.released && (wasDown || input.pressed)) transform();
@@ -234,7 +199,14 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     steerY += ((reduced ? 0 : input.y || 0) - steerY) * ease;
     if (!reduced && !input.down) playhead = (playhead + step) % CYCLE_SECONDS;
     const chapter = chapterAt(playhead);
-    if (form !== chapter.from) { form = chapter.from; announce(); }
+    if (form !== chapter.from) {
+      form = chapter.from;
+      if (!focusTime && textures.length > 1) {
+        selected = (selected + 1) % textures.length;
+        onIndex?.(selected);
+      }
+      announce();
+    }
     const manual = !reduced && bloomAge < 1.6;
     const from = manual ? manualStart : shapes[form];
     const to = shapes[reduced || manual ? form : chapter.to];
@@ -244,24 +216,25 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     const breathing = reduced ? 1 : 1 + Math.sin(phase * 23) * 0.018;
     const burst = reduced ? 0 : Math.sin(Math.min(bloomAge / 1.6, 1) * Math.PI) ** 2;
     const beat = playhead % CHAPTER_SECONDS;
-    const reveal = reduced || manual || input.down ? 1 : 1 - smoothStep((beat - 1.6) / 2.1) * smoothStep((8 - beat) / 2.6);
-    exposure.update(time, camera.aspect, Math.max(charge, burst), steerX, steerY, getQuality?.() === 'low', reveal,
-      (Math.floor(time / CYCLE_SECONDS) * names.length + form) % textures.length);
+    focusTime = Math.max(0, focusTime - step);
+    const automatic = reduced || manual || input.down ? 0 : smoothStep((beat - 2.8) / 2) * smoothStep((9 - beat) / 2);
+    const focus = Math.max(automatic, smoothStep(focusTime / 1.3));
+    const low = getQuality?.() === 'low';
+    exposure.update(time, frame, Math.max(charge, burst), steerX, steerY, low);
     const orbit = reduced ? 0 : Math.sin(phase * 6);
-    camera.position.set(orbit * (portrait ? .35 : 1.45), .12 + orbit * .48,
-      (portrait ? 15.8 : 15) + (1 - reveal) * 3 - charge * 1.7 - orbit * .65);
-    camera.lookAt(0, -.7, 0);
-    const contraction = (.28 + .72 * reveal) * (1 - charge * 0.86) * breathing * (1 + burst * .14);
+    const zCamera = 15 + focus * 1.5 - charge * 1.5 - orbit * .38;
+    camera.position.set(orbit * (portrait ? .3 : .94), orbit * .38, zCamera);
+    camera.lookAt(0, 0, 0);
+    print.show(textures[selected], frame, focus, low);
+    const contraction = (1 - .22 * focus) * (1 - charge * .86) * breathing * (1 + burst * .14);
     root.rotation.y = (portrait ? 0.12 : -0.18) + steerX * (portrait ? 0.18 : 0.28) + Math.sin(phase * 4) * .12;
     root.rotation.x = 0.06 - steerY * 0.12;
     root.rotation.z = (portrait ? -0.055 : 0.12) - steerX * 0.06 + Math.sin(phase * 5) * activity * .23;
-    root.position.x = (portrait ? 0 : 2.15) + steerX * 0.25;
-    auraMaterial.uniforms.energy.value = charge + burst + (reduced ? 0 : (.5 - .5 * Math.cos(phase * 9)) * activity);
-    auraMaterial.uniforms.pulse.value = burst;
-    auraMaterial.uniforms.radius.value = .09 + Math.min(bloomAge, 1.6) * .13;
-    aura.position.x = root.position.x;
-    aura.position.y = root.position.y;
-    lineMaterial.opacity = .3 + charge * .22 + burst * .22;
+    const half = zCamera * Math.tan(camera.fov * Math.PI / 360);
+    root.position.set(frame.x * half * frame.aspect + steerX * .13, frame.y * half, 0);
+    const targetWeight = (manual ? form : chapter.to) === 0 ? 1 : 0;
+    wingWeight = THREE.MathUtils.lerp(manual ? initialWeight : form === 0 ? 1 : 0, targetWeight, blend);
+    const flap = reduced ? 0 : Math.sin(phase * 29) * .34 - .12;
 
     for (let i = 0; i < COUNT; i++) {
       const k = i * STRIDE;
@@ -283,6 +256,11 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       if (i < BODY) { y += wave * Math.abs(u); z += wave * 1.45; }
       else { x += wave; z += wave * 0.8; }
       const release = reduced ? 0 : Math.sin(Math.PI * Math.max(0, Math.min(1, (bloomAge - v * .35) / 1.15))) ** 2;
+      const fold = wingWeight * flap;
+      if (i < BODY) {
+        z += Math.abs(x) * Math.sin(fold);
+        x *= Math.cos(fold);
+      }
       x *= 1 + release * .16;
       y += (v - .5) * release * .8;
       z += release * Math.sin(u * 3 + v * 2) * .55;
@@ -293,28 +271,20 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       const yy = (x * sn + y * cs) * contraction + steerY * charge * 1.6;
       const zz = z * contraction + charge * Math.sin(i * 0.55) * 0.30;
       dummy.position.set(xx, yy, zz);
-      dummy.rotation.set(current[k + 3] + wave * 0.22, current[k + 4], current[k + 5] + swirl);
-      const cellScale = (.2 + .8 * reveal) * (1 - charge * 0.49) * (1 + burst * 0.20);
+      dummy.rotation.set(current[k + 3] + wave * 0.22, current[k + 4] - Math.sign(u) * fold, current[k + 5] + swirl);
+      const cellScale = (1 - .58 * focus) * (1 - charge * 0.49) * (1 + burst * 0.20);
       dummy.scale.set(current[k + 6] * cellScale, current[k + 7] * cellScale, 1);
       dummy.updateMatrix();
       photos.setMatrix(i, dummy.matrix);
-      const light = lights[i] * (1 + release * .18);
-      tint.setRGB(light * .96, light * .985, light);
+      const light = lights[i] * (.72 + release * .18);
+      const warmth = smoothStep((Math.abs(u) + .12 * Math.sin(v * 15) - .54) * 3);
+      tint.setRGB(light * (.24 + warmth * 1.26), light * (.8 - warmth * .23), light * (1.35 - warmth * 1.1));
       photos.setColor(i, tint);
-      const p = i * 3;
-      rendered[p] = xx; rendered[p + 1] = yy; rendered[p + 2] = zz + 0.025;
+      const gain = i >= BODY ? .20 : .40 + .78 * Math.abs(u);
+      filaments.set(i, xx, yy, zz, gain);
     }
     photos.flush();
-    for (let i = 0; i < linePairs.length; i++) {
-      const source = linePairs[i] * 3, dest = i * 3;
-      linePositions[dest] = rendered[source];
-      linePositions[dest + 1] = rendered[source + 1];
-      linePositions[dest + 2] = rendered[source + 2];
-      const glow = reduced ? .45 : .28 + .72 * Math.max(0, Math.cos(i * .12 - phase * 28)) ** 8;
-      lineColors[dest] = glow * .7; lineColors[dest + 1] = glow * .9; lineColors[dest + 2] = glow;
-    }
-    lineGeometry.attributes.position.needsUpdate = true;
-    lineGeometry.attributes.color.needsUpdate = true;
+    filaments.update(time, (.95 + burst * .45) * (1 - focus * .74) * (1 - charge * .82), low, portrait, smoothStep((wingWeight - .64) / .36) * (1 - focus));
     for (let i = 0; i < trails.count; i++) {
       const angle = i * 2.399963, lane = (i % 7) / 6;
       const r = .65 + Math.min(bloomAge, 1.6) * (2.2 + lane * 1.8);
@@ -334,11 +304,19 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     resize,
     chapters: names,
     getChapter: () => form,
+    setImmersive(enabled) {
+      immersive = enabled;
+      resize(viewportWidth, viewportHeight);
+    },
+    setIndex(index) {
+      selected = index;
+      focusTime = 4;
+    },
     seekChapter(index) { transform(true, index); },
     action(name) {
       if (name === 'primary' || name === 'secondary') transform(true);
       if (name === 'reset') {
-        form = 0; charge = 0; wasDown = false; time = 0; playhead = 0; bloomAge = 100; buttonPulse = false;
+        focusTime = 0; form = 0; charge = 0; wasDown = false; time = 0; playhead = 0; bloomAge = 100; buttonPulse = false;
         steerX = 0; steerY = 0; current.set(shapes[0]);
         announce();
       }
@@ -347,11 +325,11 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     dispose() {
       exposure.dispose();
       disposed = true;
-      scene.remove(root, aura, dust);
-      photos.dispose(); lineGeometry.dispose(); lineMaterial.dispose();
+      scene.remove(root);
+      photos.dispose();
+      filaments.dispose();
+      print.dispose();
       trails.dispose();
-      auraGeometry.dispose(); auraMaterial.dispose(); dustGeometry.dispose(); dustMaterial.dispose();
     }
   };
 }
-

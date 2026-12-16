@@ -35,6 +35,19 @@ withDefaults(defineProps<Props>(), {
       <path v-if="name === 'zoom-in'" d="M10 7v6" />
     </g>
     <g v-else-if="name === 'download'"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4" /></g>
+    <g v-else-if="name === 'memory-life'">
+      <path d="M12 12C9 6 3 3 2 4c0 6 2 9 6 9-3 1-4 5-3 7 4 0 6-3 7-8Zm0 0c3-6 9-9 10-8 0 6-2 9-6 9 3 1 4 5 3 7-4 0-6-3-7-8Z" />
+    </g>
+    <g v-else-if="name === 'moment-portal'">
+      <circle cx="12" cy="12" r="9.5" /><ellipse cx="12" cy="12" rx="5" ry="7" transform="rotate(35 12 12)" />
+    </g>
+    <g v-else-if="name === 'photo-symphony'"><path d="M2 12v1m4-5v8m4-13v18m4-15v12m4-9v6m4-4v2" /></g>
+    <g v-else-if="name === 'sound' || name === 'mute'">
+      <path d="M3 9h4l5-4v14l-5-4H3Z" />
+      <path v-if="name === 'sound'" d="M16 8q4 4 0 8m3-11q6 7 0 14" />
+      <path v-else d="m16 10 5 5m0-5-5 5" />
+    </g>
+    <path v-else-if="name === 'down'" d="m6 9 6 6 6-6" />
     <!-- 3D Cube -->
     <g v-else-if="name === '3d' || name === 'cube'">
       <path d="m21 16-9 5-9-5V8l9-5 9 5v8Z" />

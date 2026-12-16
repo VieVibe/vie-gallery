@@ -13,7 +13,6 @@ import ErrorState from './components/ErrorState.vue'
 import AlbumPresentation from './components/AlbumPresentation.vue'
 import PhotoWall from './components/PhotoWall.vue'
 import Icon from './components/Icon.vue'
-import MemoryWorldControls from './components/MemoryWorldControls.vue'
 import type { MemoryWorldState } from './plugins/CollectionStagePlugin'
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
 const reducedMotion = ref(motionQuery.matches)
@@ -22,6 +21,7 @@ const worldState = ref<MemoryWorldState>({ index: 0, groupStart: 0, groupCount: 
 function worldAction(name: string) { engine?.getEventBus().emit('world:action', name); engine?.wakeUp() }
 function setWorldSound(enabled: boolean) { engine?.getEventBus().emit('world:sound', enabled) }
 
+const MemoryWorldControls = defineAsyncComponent(() => import('./components/MemoryWorldControls.vue'))
 const LightboxModal = defineAsyncComponent(() => import('./components/LightboxModal.vue'))
 const VisitorShareModal = defineAsyncComponent(() => import('./components/VisitorShareModal.vue'))
 
@@ -154,7 +154,7 @@ const immersiveExit = ref<HTMLButtonElement | null>(null)
 async function setImmersive(enabled: boolean) {
   isImmersive.value = enabled
   engine?.getEventBus().emit('stage:immersive', enabled)
-  engine?.wakeUp(1800)
+  engine?.wakeUp()
   await nextTick()
   ;(enabled ? immersiveExit.value : immersiveButton.value)?.focus({ preventScroll: true })
 }
@@ -193,15 +193,20 @@ async function selectStyle(mode: SpatialPreset) {
     const switchScene = async () => {
       if (engine !== active) return
       await active.replaceConfig(next)
-      if (engine === active) active.wakeUp(2500)
+      if (engine === active) active.wakeUp()
     }
     if (!reducedMotion.value && document.startViewTransition) {
-      await document.startViewTransition(switchScene).updateCallbackDone
+      const transition = document.startViewTransition(switchScene)
+      active.notifyTransitionStart()
+      // The browser still composites both worlds after Vue has updated.
+      const finish = () => active.notifyTransitionEnd()
+      void transition.finished.then(finish, finish)
+      await transition.updateCallbackDone
     } else await switchScene()
     if (engine !== active) return
     viewer.setAppliedConfigSnapshot(active.getRequestedConfig())
     if (!reducedMotion.value) worldAction('play')
-    active.wakeUp(2500)
+    active.wakeUp()
   } catch { webglFallbackMessage.value = '风格暂未切换成功，请再试一次。' }
   finally { styleBusy.value = false }
 }
@@ -429,7 +434,6 @@ async function init3DEngine() {
     })
     activeEngine.getEventBus().on('stage:open', openLightbox)
     if (lastViewed.value > 0) activeEngine.getEventBus().emit('stage:select', lastViewed.value)
-    activeEngine.getEventBus().on('stage:interaction', () => activeEngine.wakeUp())
     activeEngine.getEventBus().on('stage:load-more', async () => {
       if (engine !== activeEngine) return
       await viewer.loadMore()

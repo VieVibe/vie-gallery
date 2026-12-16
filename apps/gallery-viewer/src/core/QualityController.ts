@@ -8,6 +8,12 @@ export const QUALITY_BUDGETS: Record<Quality, TextureBudget & { dpr: number; par
   mid: { dpr: 1.5, maxEdge: 1024, bytes: 64 * 1024 ** 2, concurrent: 3, resident: 64, particles: 700, postScale: .75 },
   high: { dpr: 2, maxEdge: 2048, bytes: 128 * 1024 ** 2, concurrent: 4, resident: 96, particles: 1600, postScale: 1 }
 }
+// A DPR ceiling alone still renders a full 4K frame on a 1x monitor at low
+// quality. Bound the drawing buffer separately, keeping CSS layout unchanged.
+const pixelBudget = { low: 1280 * 720, mid: 2560 * 1440, high: 3840 * 2160 }
+export function renderPixelRatio(quality: Quality, width: number, height: number, deviceRatio: number): number {
+  return Math.min(deviceRatio || 1, QUALITY_BUDGETS[quality].dpr, Math.sqrt(pixelBudget[quality] / Math.max(1, width * height)))
+}
 const tiers: Quality[] = ['low', 'mid', 'high']
 export function initialQuality(requested: Quality | 'auto', lowEnd: boolean): Quality { return requested === 'auto' ? lowEnd ? 'low' : 'mid' : requested }
 
