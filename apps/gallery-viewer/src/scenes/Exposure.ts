@@ -134,6 +134,7 @@ export function createExposure(scene: THREE.Scene, mode: 'life' | 'symphony') {
       uniforms.economy.value = low
       field.setDrawRange(0, low ? 700 : count)
     },
+    setVisible(visible: boolean) { sky.visible = dust.visible = visible },
     dispose() {
       scene.remove(sky, dust)
       noise.dispose()

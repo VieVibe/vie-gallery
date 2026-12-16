@@ -2,14 +2,17 @@ import { createExposure, stageFrame } from './Exposure'
 import { createFilaments } from './Filaments'
 import { createFocalPrint } from './FocalPrint'
 import type * as Three from 'three'
-import type { SceneContext, SceneInput, MemoryScene } from './types'
+import type { InspectionLayer, SceneContext, SceneInput, MemoryScene } from './types'
 import { CHAPTER_SECONDS, CYCLE_SECONDS, chapterAt, smoothStep } from './chapterTiming'
 import { createEffectTrails } from './EffectTrails'
+import type { WingStudy } from './wingStudy'
+import { emptySceneInput } from './types'
 
 // A photographic organism. All artwork remains one connected, breathing gesture.
-export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, report, getQuality, onIndex, onIntroComplete, allowFocalPrint = true }: SceneContext): MemoryScene {
+export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, report, getQuality, onIndex, onIntroComplete, allowFocalPrint = true, lifeComposition = 'cycle' }: SceneContext): MemoryScene {
   const COLS = 30, ROWS = 21, BODY = COLS * ROWS, STREAMS = 7, STEPS = 30;
   const COUNT = BODY + STREAMS * STEPS, STRIDE = 8;
+  const wingOnly = lifeComposition === 'wing';
   const names = ['光翼', '深海之心', '旋生', '花冠绽放', '双螺旋', '星群聚合'];
   const root = new THREE.Group();
   root.name = 'memory-life';
@@ -26,6 +29,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   camera.near = 0.1;
   camera.far = 100;
   const photos = makePhotos(COUNT, 1, 1);
+  photos.group.name = "wing-instances";
   root.add(photos.group);
   const trails = createEffectTrails(root, '#99dfff', getQuality);
   const dummy = new THREE.Object3D();
@@ -153,6 +157,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   let form = 0, charge = 0, wasDown = false, reduced = false, time = 0, playhead = 0;
   let bloomAge = 100, steerX = 0, steerY = 0, portrait = false;
   let disposed = false;
+  let lab: { group: Three.Group; frame: ReturnType<typeof buildStudy>; previousCamera: Three.PerspectiveCamera; settings: WingStudy } | undefined;
   let buttonPulse = false;
   let wingWeight = 1, initialWeight = 1;
   // The standalone prologue owns only the butterfly's opening pose. Keep the
@@ -170,8 +175,13 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     onIntroComplete?.();
   }
   const motion = [.23, .42, .32, .55, .34, .70];
-  const announce = () => report(`${String(form + 1).padStart(2, '0')} / ${names[form]} · 长按收拢，松手蜕变`);
+  const announce = () => report(wingOnly ? '轻触或牵引，光翼仍是同一只蝴蝶。' : `${String(form + 1).padStart(2, '0')} / ${names[form]} · 长按收拢，松手蜕变`);
   function transform(fromButton = false, target = (form + 1) % shapes.length) {
+    if (wingOnly) {
+      bloomAge = reduced ? 100 : 0;
+      buttonPulse = fromButton && !reduced;
+      return;
+    }
     focusTime = 0;
     form = target;
     playhead = form * CHAPTER_SECONDS;
@@ -193,6 +203,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     const sx = Math.min(immersive ? .96 : .82, half * frame.aspect * (portrait ? .137 : immersive ? .13 : .087));
     const sy = portrait ? Math.min(immersive ? .78 : height <= 714 ? .395 : .55, sx * 1.19) : sx;
     root.scale.set(sx, sy, sx);
+    if (lab) lab.frame.render(lab.settings);
   }
 
   function update(t: number, dt: number, input: SceneInput) {
@@ -222,7 +233,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     const handY = intro ? intro.y * .50 * gather : input.y || 0;
     steerX += ((reduced ? 0 : handX) - steerX) * ease;
     steerY += ((reduced ? 0 : handY) - steerY) * ease;
-    if (!intro && !reduced && !down) playhead = (playhead + step) % CYCLE_SECONDS;
+    if (!wingOnly && !intro && !reduced && !down) playhead = (playhead + step) % CYCLE_SECONDS;
     const chapter = chapterAt(playhead);
     if (form !== chapter.from) {
       form = chapter.from;
@@ -232,7 +243,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       }
       announce();
     }
-    const manual = !reduced && bloomAge < 1.6;
+    const manual = !wingOnly && !reduced && bloomAge < 1.6;
     const from = manual ? manualStart : shapes[form];
     const to = shapes[reduced || manual ? form : chapter.to];
     const blend = reduced ? 0 : manual ? smoothStep(bloomAge / 1.6) : chapter.mix;
@@ -326,10 +337,73 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
 
   resize(1024, 700);
   announce();
+  let savedTrailVisibility = false;
+  let inspecting = false;
+  let activeLayer: InspectionLayer = 'combined';
+  function buildStudy(sampleScene: Three.Scene, sampleCamera: Three.PerspectiveCamera) {
+    const figure = createMemoryLife({ THREE, scene: sampleScene, camera: sampleCamera, textures, makePhotos,
+      report: () => {}, getQuality: () => 'low', allowFocalPrint: false });
+    const input = emptySceneInput();
+    input.reducedMotion = true;
+    const model = sampleScene.getObjectByName('memory-life')!;
+    const sparks = model.getObjectByName('filaments') as Three.Points<Three.BufferGeometry, Three.ShaderMaterial>;
+    return {
+      figure, render(settings: WingStudy) {
+        figure.resize(viewportWidth, viewportHeight);
+        figure.refreshTextures();
+        figure.update(0, 0, input);
+        if (portrait) model.position.y += .7;
+        model.rotation.y += settings.yaw * Math.PI / 180;
+        sparks.material.uniforms.intensity.value *= settings.glow / 100;
+      }
+    };
+  }
+  function experiment(settings: WingStudy | null) {
+    if (!settings) {
+      if (!lab) return;
+      scene.remove(lab.group);
+      lab.frame.figure.dispose();
+      camera.copy(lab.previousCamera);
+      root.visible = true;
+      exposure.setVisible(true);
+      lab = undefined;
+      resize(viewportWidth, viewportHeight);
+      return;
+    }
+    if (!lab) {
+      const previousCamera = camera.clone();
+      const sample = new THREE.Scene();
+      const figure = buildStudy(sample, camera);
+      const group = new THREE.Group();
+      // Keep the scene ownership with the disposable study, but attach its output under one root.
+      // Use the same render engine, textures and camera as the paused artwork.
+      group.name = 'wing-experiment';
+      group.add(...sample.children.slice());
+      scene.add(group);
+      root.visible = false;
+      exposure.setVisible(false);
+      lab = { group, frame: figure, previousCamera, settings };
+    }
+    lab.settings = settings;
+    lab.frame.render(settings);
+    lab.frame.figure.inspectLayer?.(activeLayer);
+  }
   return {
+    experiment,
+    inspectLayer(layer) {
+      activeLayer = layer;
+      lab?.frame.figure.inspectLayer?.(layer);
+      const combined = layer === 'combined';
+      if (!combined && !inspecting) savedTrailVisibility = trails.object.visible;
+      if (combined && inspecting) trails.object.visible = savedTrailVisibility;
+      else if (!combined) trails.object.visible = false;
+      inspecting = !combined;
+      photos.group.visible = combined || layer === 'photos';
+      filaments.setLayers(combined || layer === 'filaments', combined || layer === 'membrane' || layer === 'wireframe', layer === 'wireframe');
+    },
     update,
     resize,
-    chapters: names,
+    chapters: wingOnly ? names.slice(0, 1) : names,
     getChapter: () => form,
     setIntroPointer(x, y) {
       if (!intro || !Number.isFinite(x) || !Number.isFinite(y)) return;
@@ -344,9 +418,9 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       selected = index;
       focusTime = 4;
     },
-    seekChapter(index) { transform(true, index); },
+    seekChapter(index) { if (!wingOnly) transform(true, index); },
     action(name) {
-      if (name === 'intro-idle') {
+      if (!wingOnly && name === 'intro-idle') {
         reset();
         intro = { age: null, x: 0, y: 0 };
         announce();
@@ -365,6 +439,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     },
     refreshTextures() { photos.refreshTextures(); },
     dispose() {
+      experiment(null);
       exposure.dispose();
       disposed = true;
       scene.remove(root);

@@ -81,8 +81,14 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
   object.frustumCulled = false
   object.renderOrder = 1
   const surface = createSurface(path, columns, rows, wingRows)
+  surface.name = "filament-surface"
   parent.add(object, surface)
   return {
+    setLayers(lightVisible: boolean, surfaceVisible: boolean, wireframe = false) {
+      surface.material.wireframe = wireframe
+      object.visible = lightVisible
+      surface.visible = surfaceVisible
+    },
     set(index: number, x: number, y: number, z: number, gain: number) {
       const k = index * 4
       anchors[k] = x

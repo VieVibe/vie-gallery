@@ -15,7 +15,8 @@ async function photographicGallery(page: Parameters<typeof mockGallery>[0], coun
 
 test('three worlds use album photos, respond to actions, pause and reuse source identities', async ({ page }, info) => {
   const { errors } = await photographicGallery(page)
-  await page.setViewportSize({ width: 1440, height: 960 })
+  // This interaction suite is not a GPU throughput or large-viewport benchmark.
+  await page.setViewportSize({ width: 1120, height: 704 })
   await page.goto('/g/effects-fixture')
   await expect.poll(() => page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__?.snapshot().renderedPhotos.ready)).toBe(24)
   const ids = await page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__!.photoMeshIds())

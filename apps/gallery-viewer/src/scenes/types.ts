@@ -1,4 +1,5 @@
 import type * as Three from 'three'
+import type { WingStudy } from './wingStudy'
 
 export interface SceneInput {
   x: number; y: number; down: boolean; pressed: boolean; released: boolean
@@ -20,6 +21,7 @@ export interface SceneContext {
   camera: Three.PerspectiveCamera
   textures: Three.Texture[]
   allowFocalPrint?: boolean
+  lifeComposition?: 'cycle' | 'wing'
   portalChapter?: number
   getQuality?(): 'low' | 'mid' | 'high'
   hasNextPortalGroup?(): boolean
@@ -30,7 +32,15 @@ export interface SceneContext {
   onIntroComplete?(): void
 }
 
+export const INSPECTION_LAYERS = ['combined', 'photos', 'filaments', 'membrane', 'wireframe'] as const
+export type InspectionLayer = typeof INSPECTION_LAYERS[number]
+export function isInspectionLayer(value: unknown): value is InspectionLayer {
+  return INSPECTION_LAYERS.some(layer => layer === value)
+}
+
 export interface MemoryScene {
+  inspectLayer?(layer: InspectionLayer): void
+  experiment?(settings: WingStudy | null): void
   update(time: number, delta: number, input: SceneInput): void
   resize(width: number, height: number): void
   action(name: string): void

@@ -6,12 +6,14 @@ import { createPhotoArc } from '../scenes/PhotoArc'
 import { createMemoryLife } from '../scenes/MemoryLife'
 import { createMomentPortal } from '../scenes/MomentPortal'
 import { createPhotoSymphony } from '../scenes/PhotoSymphony'
-import { emptySceneInput, WORLD_GROUP_SIZE, type MemoryScene } from '../scenes/types'
+import { emptySceneInput, isInspectionLayer, WORLD_GROUP_SIZE, type InspectionLayer, type MemoryScene } from '../scenes/types'
 import { CHAPTER_COUNT } from '../scenes/chapterTiming'
+import { isWingStudy } from '../scenes/wingStudy'
 
 export interface MemoryWorldState {
   chapters?: readonly string[]
   chapter?: number
+  inspectionLayer?: InspectionLayer;
   arc?: boolean; index: number; groupStart: number; groupCount: number; playing: boolean; sound: boolean; status: string
 }
 const factories = { 'memory-life': createMemoryLife, 'moment-portal': createMomentPortal, 'photo-symphony': createPhotoSymphony }
@@ -37,6 +39,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
   private playing = false
   private immersive = false
   private suspended = false
+  private inspectionLayer: InspectionLayer = 'combined'
   private status = ''
   private pointer: number | null = null
   private pendingStart: number | null = null
@@ -66,14 +69,14 @@ export class CollectionStagePlugin implements ViewerPlugin {
     return [['world:action', this.action], ['world:sound', this.setSound], ['stage:step', this.step],
       ['stage:select', this.select], ['stage:reset', this.reset], ['stage:suspend', this.suspend], ['stage:immersive', this.frameStage],
       ['world:chapter', this.seekChapter], ['stage:request-state', this.emitState], ['config:update', this.configChanged], ['photos:loaded', this.photosChanged],
-      ['stage:load-finished', this.loadFinished], ['stage:intro-pointer', this.introPointer]] as const
+      ['stage:wing-study', this.wingStudy], ['stage:inspect-layer', this.inspectLayer], ['stage:load-finished', this.loadFinished], ['stage:intro-pointer', this.introPointer]] as const
   }
   isStill(): boolean {
     if (this.suspended || this.context.reducedMotion()) return true
     return this.arc ? !this.arc.moving() : !this.playing
   }
   getState(): MemoryWorldState & { elapsed: number } {
-    return { arc: !!this.arc, chapters: this.artwork?.chapters, chapter: this.artwork?.getChapter?.() ?? 0,
+    return { inspectionLayer: this.inspectionLayer, arc: !!this.arc, chapters: this.artwork?.chapters, chapter: this.artwork?.getChapter?.() ?? 0,
       index: this.index, groupStart: this.groupStart, groupCount: this.group.length,
       playing: this.playing, sound: this.sound, status: this.status, elapsed: this.time }
   }
@@ -143,6 +146,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
     this.context.scene.fog = null
     this.artwork = factories[this.preset]({ THREE, scene: this.context.scene, camera, textures: this.textures, portalChapter,
       allowFocalPrint: this.context.presentation !== 'artwork',
+      lifeComposition: this.context.presentation === 'artwork' ? 'wing' : 'cycle',
       getQuality: () => this.context.config.quality === 'auto' ? 'mid' : this.context.config.quality,
       hasNextPortalGroup: this.hasNextPortalGroup,
       crossPortalGroup: () => { this.pendingStart = this.groupStart + this.group.length },
@@ -254,7 +258,20 @@ export class CollectionStagePlugin implements ViewerPlugin {
   private introPointer = ({ x, y }: { x: number; y: number }) => {
     if (!this.suspended && !this.arc) this.artwork?.setIntroPointer?.(x, y)
   }
+  private inspectLayer = (value: unknown) => {
+    if (!this.suspended || this.arc || this.context.presentation !== 'artwork' ||
+        !this.artwork?.inspectLayer || !isInspectionLayer(value)) return
+    this.artwork.inspectLayer(value)
+    this.inspectionLayer = value
+    this.emitState()
+  }
+  private wingStudy = (value: unknown) => {
+    if (!this.suspended || this.arc || this.context.presentation !== 'artwork' || (value !== null && !isWingStudy(value))) return
+    this.artwork?.experiment?.(value)
+  }
   private suspend = (value: boolean) => {
+    if (!value) this.wingStudy(null)
+    if (!value && this.inspectionLayer !== 'combined') this.inspectLayer('combined')
     this.suspended = value; this.pointerCancel()
     if (value) void this.audio?.suspend()
   }

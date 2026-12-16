@@ -8,12 +8,12 @@ import { makePhotoInstances } from '../src/scenes/PhotoInstances'
 import type { MemoryScene, SceneContext, SceneInput } from '../src/scenes/types'
 
 const input = (): SceneInput => ({ x: 0, y: 0, down: false, pressed: false, released: false, dx: 0, dy: 0, speed: 0, active: true, reducedMotion: false })
-function fixture(factory: (context: SceneContext) => MemoryScene, count = 3, getQuality?: SceneContext['getQuality'], allowFocalPrint = true) {
+function fixture(factory: (context: SceneContext) => MemoryScene, count = 3, getQuality?: SceneContext['getQuality'], allowFocalPrint = true, lifeComposition: SceneContext['lifeComposition'] = 'cycle') {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1024 / 700, .1, 200)
   const textures = Array.from({ length: count }, () => new THREE.Texture())
   const indices: number[] = []
   let entrances = 0
-  const api = factory({ THREE, scene, camera, textures, getQuality, allowFocalPrint, makePhotos: makePhotoInstances(textures),
+  const api = factory({ THREE, scene, camera, textures, getQuality, allowFocalPrint, lifeComposition, makePhotos: makePhotoInstances(textures),
     report: () => {}, onIndex: index => indices.push(index), onIntroComplete: () => entrances++ })
   api.resize(1024, 700)
   const controls = input()
@@ -338,4 +338,86 @@ test('standalone life and symphony do not create any album focal-print geometry'
       assert.ok(f.scene.getObjectByName('filaments'))
     } finally { f.api.dispose() }
   }
+})
+
+test('lightwing inspection isolates actual layers while holding the same rendered frame', () => {
+  const f = fixture(createMemoryLife, 3, undefined, false)
+  try {
+    tick(f.api, f.controls, 22)
+    const photo = f.scene.getObjectByName('wing-instances')!
+    const lights = f.scene.getObjectByName('filaments')!
+    const membrane = f.scene.getObjectByName('filament-surface')!
+    const poses = transforms(f.scene)
+    const camera = f.camera.matrixWorld.clone()
+    for (const [layer, visible] of [
+      ['photos', [true, false, false]],
+      ['filaments', [false, true, false]],
+      ['membrane', [false, false, true]],
+      ['combined', [true, true, true]]
+    ] as const) {
+      f.api.inspectLayer?.(layer)
+      assert.deepEqual([photo.visible, lights.visible, membrane.visible], visible)
+      assert.deepEqual(transforms(f.scene), poses)
+      assert.deepEqual(f.camera.matrixWorld.elements, camera.elements)
+    }
+  } finally { f.api.dispose() }
+})
+
+test('wing study uses a fixed opening pose, removes its temporary figure and restores the original frame', () => {
+  const f = fixture(createMemoryLife, 3, undefined, false)
+  try {
+    tick(f.api, f.controls, 40)
+    const original = transforms(f.scene)
+    const camera = f.camera.position.clone()
+    const body = f.scene.getObjectByName('memory-life')!
+    f.api.experiment?.({ yaw: 12, glow: 125 })
+    const sample = f.scene.getObjectByName('wing-experiment')!
+    const pose = sample.getObjectByName('memory-life')!
+    const first = pose.rotation.y
+    assert.equal(body.visible, false)
+    const light = sample.getObjectByName('filaments') as THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>
+    const intensity = light.material.uniforms.intensity.value
+    f.api.experiment?.({ yaw: -12, glow: 80 })
+    assert.equal(f.scene.getObjectByName('wing-experiment'), sample)
+    assert.ok(first > pose.rotation.y)
+    assert.ok(intensity > light.material.uniforms.intensity.value)
+    f.api.inspectLayer?.('wireframe')
+    const wire = sample.getObjectByName('filament-surface') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+    assert.equal(wire.material.wireframe, true)
+    f.api.inspectLayer?.('combined')
+    f.api.experiment?.(null)
+    assert.equal(f.scene.getObjectByName('wing-experiment'), undefined)
+    assert.equal(body.visible, true)
+    assert.deepEqual(transforms(f.scene), original)
+    assert.ok(f.camera.position.equals(camera))
+  } finally { f.api.dispose() }
+})
+
+test('wing study code rejects incompatible or out-of-range edits', async () => {
+  const { decodeWingStudy, encodeWingStudy } = await import('../src/scenes/wingStudy')
+  assert.deepEqual(decodeWingStudy(encodeWingStudy({ yaw: -30, glow: 140 })), { yaw: -30, glow: 140 })
+  for (const code of ['VIE-W2:0:100', 'VIE-W1:31:100', 'VIE-W1:0:141', 'VIE-W1:0:59', 'VIE-W1:1.5:100', 'VIE-W1:0:100:extra']) {
+    assert.equal(decodeWingStudy(code), null)
+  }
+})
+
+test('public wing mode keeps the first butterfly after gestures, direct chapter commands and a complete cycle', () => {
+  const f = fixture(createMemoryLife, 3, undefined, false, 'wing')
+  try {
+    const initial = transforms(f.scene)
+    assert.equal(f.api.chapters?.length, 1)
+    f.api.action('intro-idle')
+    f.api.action('primary')
+    f.api.seekChapter?.(4)
+    f.controls.down = f.controls.pressed = true
+    tick(f.api, f.controls, 25)
+    assert.notDeepEqual(transforms(f.scene), initial)
+    f.controls.down = false
+    f.controls.released = true
+    tick(f.api, f.controls, 6800)
+    assert.equal(f.api.getChapter?.(), 0)
+    assert.deepEqual(f.indices, [])
+    const wing = f.scene.getObjectByName('filament-surface') as THREE.Mesh
+    assert.ok(wing.geometry.drawRange.count > 0)
+  } finally { f.api.dispose() }
 })
