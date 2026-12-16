@@ -148,8 +148,11 @@ export class ViewerEngine {
    * 初始化
    * @param slug 相册标识（可选），如果提供则从服务端加载配置
    */
-  async init(slug?: string, serverConfigSnapshot?: ViewerConfig | null, options: { applyLocalPreferences?: boolean; allowUrlOverrides?: boolean } = {}): Promise<void> {
+  private presentation: 'album' | 'artwork' = 'album'
+
+  async init(slug?: string, serverConfigSnapshot?: ViewerConfig | null, options: { applyLocalPreferences?: boolean; allowUrlOverrides?: boolean; presentation?: 'album' | 'artwork' } = {}): Promise<void> {
     if (this.disposed) return
+    this.presentation = options.presentation ?? 'album'
     this.eventBus.emit('init')
 
     // 1. 设置插件注册表
@@ -574,6 +577,7 @@ export class ViewerEngine {
     }
 
     this.pluginContext = {
+      presentation: this.presentation,
       scene: this.scene,
       camera: this.camera,
       renderer: this.renderer,
@@ -713,7 +717,7 @@ export class ViewerEngine {
     const direction = new THREE.Vector3()
     this.camera.getWorldDirection(direction)
     const visiblePhotos = this.photos.filter(photo => photo.userData.worldUsage && photo.userData.inView)
-    return { world: (this.pluginManager.get('CollectionStage') as CollectionStagePlugin | undefined)?.getState() ?? null, plugins: this.pluginManager.getInstalled().map(plugin => plugin.name), postProcessing, requestedConfig: requested, requested,
+    return { focalPrintVisible: this.scene.getObjectsByProperty('name', 'focal-print').some(object => (object as THREE.Mesh).geometry.drawRange.count > 0), world: (this.pluginManager.get('CollectionStage') as CollectionStagePlugin | undefined)?.getState() ?? null, plugins: this.pluginManager.getInstalled().map(plugin => plugin.name), postProcessing, requestedConfig: requested, requested,
       renderedPhotos: { visible: visiblePhotos.length, ready: visiblePhotos.filter(photo => photo.userData.textureState === 'ready').length },
       effectiveConfig: structuredClone(this.pluginContext!.config), effectiveQuality: this.effectiveQuality, reason: this.qualityReason,
       elapsed: this.frozenTime ?? this.clock.elapsed, meshCount: this.photos.length,

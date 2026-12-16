@@ -4,5 +4,5 @@ export default defineConfig({
   expect: { timeout: 15000 }, reporter: 'list',
   use: { ...devices['Desktop Chrome'], baseURL: 'http://127.0.0.1:15174', trace: 'retain-on-failure' },
   webServer: { command: 'npm run dev -- --host 127.0.0.1 --port 15174 --strictPort',
-    url: 'http://127.0.0.1:15174', reuseExistingServer: false, timeout: 60000 }
+    env: { VITE_LEGACY_GALLERY_TEST_BUILD: 'true' }, url: 'http://127.0.0.1:15174', reuseExistingServer: false, timeout: 60000 }
 })

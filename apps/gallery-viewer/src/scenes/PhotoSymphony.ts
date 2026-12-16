@@ -6,7 +6,7 @@ import type { SceneContext, SceneInput, MemoryScene } from './types'
 import { CHAPTER_SECONDS, chapterAt, smoothStep } from './chapterTiming'
 import { createEffectTrails } from './EffectTrails'
 
-export function createPhotoSymphony({ THREE, scene, camera, textures, makePhotos, report, getQuality, onIndex }: SceneContext): MemoryScene {
+export function createPhotoSymphony({ THREE, scene, camera, textures, makePhotos, report, getQuality, onIndex, allowFocalPrint = true }: SceneContext): MemoryScene {
   const TAU = Math.PI * 2;
   const BASE = 624;
   const TRAIL = 216;
@@ -16,7 +16,7 @@ export function createPhotoSymphony({ THREE, scene, camera, textures, makePhotos
   root.name = 'photo-symphony';
   scene.add(root);
   const exposure = createExposure(scene, 'symphony');
-  const print = createFocalPrint(scene, camera);
+  const print = allowFocalPrint ? createFocalPrint(scene, camera) : undefined;
   const filaments = createFilaments(root, 6, 101, 'symphony');
   let selected = 0, focusTime = 0, immersive = false;
   let viewportWidth = 1024, viewportHeight = 700;
@@ -179,14 +179,14 @@ export function createPhotoSymphony({ THREE, scene, camera, textures, makePhotos
     const low = getQuality?.() === 'low';
     const beat = time % CHAPTER_SECONDS;
     const age = stroke && chordAge <= beat ? chordAge : beat - 3;
-    const focus = Math.max(smoothStep(focusTime / 1.3), reduced || drawing ? 0 :
+    const focus = !print ? 0 : Math.max(smoothStep(focusTime / 1.3), reduced || drawing ? 0 :
       smoothStep(age / 1.35) * smoothStep((5.6 - age) / 1.5));
     exposure.update(time, frame, pulse + hand * .45, handX / 6, handY / 5, low);
     const sway = reduced ? 0 : Math.sin(chapter.phase * 6);
     camera.position.y = sway * 1.2;
     camera.position.z = (mobile ? 23 : 17.4) - pulse * 1.12;
     camera.lookAt(0, 0, 0);
-    print.show(textures[selected], frame, focus, low);
+    print?.show(textures[selected], frame, focus, low);
     lineCount = 0;
     for (let i = 0; i < BASE; i++) {
       const band = bands[i], a = angles[i];
@@ -393,7 +393,7 @@ export function createPhotoSymphony({ THREE, scene, camera, textures, makePhotos
       exposure.dispose();
       scene.remove(root);
       filaments.dispose();
-      print.dispose();
+      print?.dispose();
       photos.dispose();
       trails.dispose();
       lineGeometry.dispose(); lineMaterial.dispose();

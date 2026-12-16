@@ -14,7 +14,7 @@ async function mockSpace(page: Page, options: { allowed?: boolean; guest?: boole
   let requestedHash: string | null = null
   let exportIds: string[] = []
   let dataRequests = 0
-  const user = { user: { id: 'owner', email: 'rong@vie.com', displayName: '私人珍藏' }, tenant: { id: 'personal', name: '私人工作区' }, role: 'OWNER', capabilities: ['GALLERY_READ', 'GALLERY_CREATE'] }
+  const user = { user: { id: 'owner', email: 'account@example.test', displayName: '私人珍藏' }, tenant: { id: 'personal', name: '私人工作区' }, role: 'OWNER', capabilities: ['GALLERY_READ', 'GALLERY_CREATE'] }
   await page.addInitScript(() => { Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true }) })
   await page.route('**/api/**', async route => {
     const path = new URL(route.request().url()).pathname
@@ -46,10 +46,10 @@ async function mockSpace(page: Page, options: { allowed?: boolean; guest?: boole
   return { uploaded: () => uploaded, requestedHash: () => requestedHash, exportIds: () => exportIds, dataRequests: () => dataRequests }
 }
 
-test('dedicated account automatically enters the private space on login', async ({ page }) => {
+test('legacy rollback build can still transfer its existing account into the private space @legacy-test-build', async ({ page }) => {
   await mockSpace(page, { guest: true })
   await page.goto('/app/')
-  await page.getByLabel('电子邮箱', { exact: true }).fill('rong@vie.com')
+  await page.getByLabel('电子邮箱', { exact: true }).fill('account@example.test')
   await page.getByLabel('密码', { exact: true }).fill('browser-fixture-password')
   await page.getByRole('button', { name: '登录控制台', exact: true }).click()
   await expect(page).toHaveURL(/\/app\/private-space$/)
@@ -58,7 +58,7 @@ test('dedicated account automatically enters the private space on login', async 
 
 test('folder browsing works on desktop and mobile without horizontal overflow', async ({ page }) => {
   await mockSpace(page)
-  await page.goto('/app/')
+  await page.goto('/app/private-space')
   await expect(page).toHaveURL(/private-space$/)
   await page.getByRole('button', { name: '原片', exact: true }).click()
   await expect(page.getByText('IMG_0001.CR3', { exact: true })).toBeVisible()
@@ -133,4 +133,20 @@ test('other accounts cannot request private file data through the page', async (
   await expect(page.getByRole('alert')).toContainText('没有私人空间的访问权限')
   await expect(page.getByRole('button', { name: '上传原文件', exact: true })).toHaveCount(0)
   expect(mock.dataRequests()).toBe(0)
+})
+
+test('the private deep link offers login in place, without fetching files or loading the album shell as a guest', async ({ page }) => {
+  const mock = await mockSpace(page, { guest: true })
+  await page.goto('/app/private-space')
+  await expect(page.getByRole('heading', { name: '私人空间', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: '登录私人空间' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '上传原文件' })).toHaveCount(0)
+  expect(mock.dataRequests()).toBe(0)
+  await page.getByLabel('邮箱地址', { exact: true }).fill('account@example.test')
+  await page.getByLabel('密码', { exact: true }).fill('browser-fixture-password')
+  await page.getByRole('button', { name: '登录私人空间' }).click()
+  await expect(page.getByRole('button', { name: '上传原文件' })).toBeVisible()
+  await expect(page).toHaveURL(/\/app\/private-space$/)
+  expect(mock.dataRequests()).toBe(1)
+  expect(await page.evaluate(() => performance.getEntriesByType('resource').some(r => /\/(?:legacy|OverviewView|GalleryWorkspaceView)[.-]/.test(new URL(r.name).pathname)))).toBe(false)
 })

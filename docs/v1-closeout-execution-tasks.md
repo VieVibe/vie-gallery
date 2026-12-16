@@ -1,7 +1,8 @@
 # 个人相册 V1 上线收口执行任务
 
 > **文档状态**：✅ 已完成（2026-09-12 签字验收）  
-> **当前路线**：V1 后任务见 [`v1-post-one-month-roadmap.md`](v1-post-one-month-roadmap.md)  
+> **适用范围**　本文记录相册 V1 收口任务。当前主线见 [VIE · 记忆的形状](vie-vision.md) 和 [P0 执行与验收](vie-p0.md)。
+>
 > **原文档定位**：在 `feat/gallery-workspace-slice` 基线上，按固定顺序完成 V1 Ready 收口；**不扩展新产品功能**。
 >
 > **创建日期**：2026-09-10  

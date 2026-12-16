@@ -1,19 +1,32 @@
-# 阳光明媚
+# VIE · 记忆的形状
 
-阳光明媚面向个人和摄影创作者。上传、整理照片后即可发布相册，通过链接分享给访客。相册以封面和连续阅读为主，并提供空间漫游。仓库与内部包名为 `vie-gallery`。
+**The Shape of Memory** 是为个人博客创作的交互式数字艺术作品。照片组成可以牵引的翅膀、可穿越的光门和能奏响的胶片。访客用手势探索，技术同行可以从作品手记了解实时渲染的实现。
 
-## 当前阶段
+## 当前开发主线
 
-**个人相册 V1 Ready 已于 2026-09-12 签字验收通过**，验收报告见 [`docs/v1-ready-signoff.md`](docs/v1-ready-signoff.md)。
+先读[作品方向与取舍](docs/vie-vision.md)，再按 [P0 清单](docs/vie-p0.md)开发和验收。当前优先交付独立入口、光翼序幕和三个世界的交互精修。技术解构与实验室在 P1，新世界与导出在 P2。
 
-**当前产品方案**见[相册改造设计](docs/superpowers/specs/2026-11-23-album-experience-design.md)，涵盖创建、发布、分享和访客阅读。
+在仓库根目录运行以下命令即可单独体验作品。无需启动 API、管理端或数据库。
+
+```bash
+npm ci
+npm run dev:viewer
+```
+
+打开 [VIE 本地作品](http://localhost:5174/g/art/memory)。博客可用封面链接到部署站点的 `/g/art/memory`。
+
+## 私人空间与历史相册归档
+
+仓库和包名沿用 `vie-gallery`。新版只提供公开作品和独立的婚纱原片空间；作品免登录，主动进入 `/app/private-space` 才要求登录。旧在线相册不开放，源码与数据仅供兼容回归和回滚，详见[下线验收与回滚](docs/product-cutover.md)。
+
+个人相册 V1 于 2026-09-12 完成[签字验收](docs/v1-ready-signoff.md)。[相册改造设计](docs/superpowers/specs/2026-11-23-album-experience-design.md)记录既有创建、发布、分享和阅读流程。
 
 历史规划文档：
 - [`docs/personal-album-v1-plan.md`](docs/personal-album-v1-plan.md)：个人相册 V1 总规划（已完成）
 - [`docs/v1-closeout-execution-tasks.md`](docs/v1-closeout-execution-tasks.md)：V1 收口执行清单（已完成）
 - [`docs/personal-album-v1-next-tasks.md`](docs/personal-album-v1-next-tasks.md)：V1 后长期任务清单（参考）
 
-### 阶段状态
+### V1 签字时的阶段状态
 
 - M3.5 公开访问稳定化：核心完成。
 - M4 发布与 SEO：核心完成。
@@ -28,7 +41,7 @@
 
 M7 历史证据见 [`docs/m7-testing-results.md`](docs/m7-testing-results.md)。V1 Ready 以 `v1-ready-signoff.md` 为准。
 
-## 当前用户路径
+## 历史兼容路径（非上线入口）
 
 ```text
 注册或登录 → 我的相册 → 填写名称创建相册 → 添加照片 → 预览 → 发布并分享
@@ -114,7 +127,7 @@ GET  /api/public/g/{slug}/viewer-config
 
 公开端可通过 `X-Preview-Token` 或 `?preview=` 携带创作者预览令牌。有效令牌可读取对应草稿馆的照片和当前配置草稿；过期、错馆或缺失令牌时，未发布相册仍按不存在处理。公开照片和 `photoCount` 只包含 `READY` 且未软删除的照片。新分享链接统一使用 query Token；Viewer 暂时兼容旧的 `token` 参数和 `#s=` 格式。
 
-## 本地启动
+## 历史相册服务（隔离兼容验证）
 
 要求：Docker Compose、Java 17、Node.js 20+、npm、curl；ImageMagick 仅用于 CLI 测试生成测试图片。
 
@@ -172,7 +185,8 @@ V1 Ready 与 M7.5 综合回归已完成；M7.3 性能与兼容仍有后续工作
 - [临时私人空间：原件无损保存、专用账号、启用与导出核验](docs/private-space.md)
 
 ### 当前开发
-- **[V1 后一个月任务路线图](docs/v1-post-one-month-roadmap.md)**：当前执行规划（2026-09-17 至 2026-10-17）
+- [作品定位与路线图](docs/vie-vision.md)
+- [P0 执行与验收](docs/vie-p0.md)
 - [`docs/testing-guide.md`](docs/testing-guide.md)：测试和验收指南
 - [`docs/operations-recovery.md`](docs/operations-recovery.md)：运维恢复手册
 

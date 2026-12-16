@@ -36,6 +36,9 @@ jobs:
       - name: Verify frontend and docs
         run: npm run verify
 
+      - name: Smoke test the production Nginx routes with a synthetic API
+        run: bash scripts/test-product-edge.sh
+
       - name: Run backend unit and integration tests
         run: mvn -B -ntp test
         env:
@@ -60,6 +63,8 @@ jobs:
 
       - name: Build Admin
         run: npm run build --workspace apps/gallery-admin
+        env:
+          VITE_LEGACY_GALLERY_TEST_BUILD: 'true'
 
       # e2e 的 iframe 实时预览需要同域 /g/ 访客端产物；
       # 诊断全局仅在 VITE_VIEWER_DIAGNOSTICS=true 构建中暴露，仅用于 e2e。
@@ -67,6 +72,7 @@ jobs:
         run: npm run build --workspace apps/gallery-viewer
         env:
           VITE_VIEWER_DIAGNOSTICS: 'true'
+          VITE_LEGACY_GALLERY_TEST_BUILD: 'true'
 
       - name: Install Playwright browsers
         run: npx playwright install chromium --with-deps

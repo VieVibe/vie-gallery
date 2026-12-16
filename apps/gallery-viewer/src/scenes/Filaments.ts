@@ -16,13 +16,13 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
   }
   geometry.setAttribute('position', new THREE.BufferAttribute(seeds, 3))
   const uniforms = {
-    path: { value: path }, clock: { value: 0 }, intensity: { value: 1 }, scale: { value: 1 }
+    path: { value: path }, clock: { value: 0 }, intensity: { value: 1 }, scale: { value: 1 }, scatter: { value: 0 }
   }
   const material = new THREE.ShaderMaterial({
     uniforms, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
     vertexShader: `
       uniform sampler2D path;
-      uniform float clock, intensity, scale;
+      uniform float clock, intensity, scale, scatter;
       varying vec3 light;
       varying float glare;
       const float steps=${columns - 1}.;
@@ -41,6 +41,19 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
         float spread=.012+.25*pow(jitter,4.);
         pt.xy+=spread*vec2(sin(k*345.+clock*.57),cos(k*91.+clock*.67));
         pt.z+=.14;
+        // Return a subset of the existing sparks to the same moving wing
+        // anchors, staggering their arrival along a curved path in depth.
+        float glint=1.;
+        if(life && scatter>0. && k>.61 && k<.74) {
+          float drift=smoothstep(0.,.57,scatter-.43*jitter);
+          float arc=sin(drift*3.14159);
+          float angle=6.28318*fract(u*27.+row*.325)+.077*clock+1.14*drift;
+          float radius=5.4+6.8*fract(k*103.+row*.68);
+          vec3 source=vec3(cos(angle)*radius,sin(angle)*radius*.8,7.*jitter-3.5);
+          pt.xyz=mix(pt.xyz,source,drift);
+          pt.z+=arc*2.8;
+          glint+=1.36*arc-.64*drift;
+        }
         vec4 view=modelViewMatrix*vec4(pt.xyz,1.);
         gl_Position=projectionMatrix*view;
         float focus=clamp(16./max(1.,-view.z),.52,1.42);
@@ -51,6 +64,7 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
         glare=step(.992,k);
         gl_PointSize=scale*focus*(1.4+2.1*k+halo*16.+glare*22.+ember*1.7);
         float gain=(.22+ember*.63+jitter*.17)*(.42+.58*focus);
+        gain*=glint;
         light=mix(hue,vec3(1.,.94,.8),ember*.55)*gain*pt.a*intensity*mix(1.,.19,halo);
       }`,
     fragmentShader: `
@@ -76,12 +90,13 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
       anchors[k+2] = z
       anchors[k+3] = gain
     },
-    update(seconds: number, strength: number, low: boolean, portrait: boolean, opacity = 1) {
+    update(seconds: number, strength: number, low: boolean, portrait: boolean, opacity = 1, scatter = 0) {
       surface.material.uniforms.clock.value = seconds
       surface.material.uniforms.amount.value = opacity
       surface.geometry.setDrawRange(0, opacity > .001 ? Infinity : 0)
       path.needsUpdate = true
       uniforms.clock.value = seconds
+      uniforms.scatter.value = scatter
       uniforms.intensity.value = strength * (low ? 1.45 : 1)
       uniforms.scale.value = (portrait ? .78 : 1) * (low ? .85 : 1)
       geometry.setDrawRange(0, low ? count * 8 : particles)

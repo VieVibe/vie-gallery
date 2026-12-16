@@ -19,6 +19,7 @@ export interface SceneContext {
   scene: Three.Scene
   camera: Three.PerspectiveCamera
   textures: Three.Texture[]
+  allowFocalPrint?: boolean
   portalChapter?: number
   getQuality?(): 'low' | 'mid' | 'high'
   hasNextPortalGroup?(): boolean
@@ -26,6 +27,7 @@ export interface SceneContext {
   makePhotos(count: number, width: number, height: number, finish?: 'scale' | 'film'): PhotoInstances
   report(text: string): void
   onIndex?(index: number): void
+  onIntroComplete?(): void
 }
 
 export interface MemoryScene {
@@ -34,6 +36,7 @@ export interface MemoryScene {
   action(name: string): void
   refreshTextures(): void
   setImmersive?(enabled: boolean): void
+  setIntroPointer?(x: number, y: number): void
   setIndex?(index: number): void
   chapters?: readonly string[]
   getChapter?(): number

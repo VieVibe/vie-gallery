@@ -8,15 +8,17 @@ import { makePhotoInstances } from '../src/scenes/PhotoInstances'
 import type { MemoryScene, SceneContext, SceneInput } from '../src/scenes/types'
 
 const input = (): SceneInput => ({ x: 0, y: 0, down: false, pressed: false, released: false, dx: 0, dy: 0, speed: 0, active: true, reducedMotion: false })
-function fixture(factory: (context: SceneContext) => MemoryScene, count = 3, getQuality?: SceneContext['getQuality']) {
+function fixture(factory: (context: SceneContext) => MemoryScene, count = 3, getQuality?: SceneContext['getQuality'], allowFocalPrint = true) {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1024 / 700, .1, 200)
   const textures = Array.from({ length: count }, () => new THREE.Texture())
   const indices: number[] = []
-  const api = factory({ THREE, scene, camera, textures, getQuality, makePhotos: makePhotoInstances(textures), report: () => {}, onIndex: index => indices.push(index) })
+  let entrances = 0
+  const api = factory({ THREE, scene, camera, textures, getQuality, allowFocalPrint, makePhotos: makePhotoInstances(textures),
+    report: () => {}, onIndex: index => indices.push(index), onIntroComplete: () => entrances++ })
   api.resize(1024, 700)
   const controls = input()
   api.update(0, 0, controls)
-  return { scene, camera, textures, indices, api, controls }
+  return { scene, camera, textures, indices, api, controls, entrances: () => entrances }
 }
 function transforms(scene: THREE.Scene) {
   const matrices: number[] = []
@@ -38,6 +40,109 @@ test('holding living memory contracts the artwork and release changes its form',
   f.api.action('reset'); f.api.update(0, 0, input())
   assert.deepEqual(transforms(f.scene), original)
   f.api.dispose()
+})
+
+test('the prologue waits on the butterfly, gathers its lights and hands the same scene to the visitor once', () => {
+  const f = fixture(createMemoryLife)
+  try {
+    const strands = f.scene.getObjectByName('filaments') as THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>
+    const print = f.scene.getObjectByName('focal-print') as THREE.Mesh
+    f.textures[0].image = { width: 900, height: 600 }
+    f.api.action('intro-idle')
+    const original = transforms(f.scene)
+    for (let i = 0; i < 450; i++) {
+      f.api.update(i / 20, .05, f.controls)
+      assert.equal(print.geometry.drawRange.count, 0)
+    }
+    assert.equal(f.api.getChapter?.(), 0)
+    assert.deepEqual(f.indices, [])
+    assert.notDeepEqual(transforms(f.scene), original)
+    assert.equal(strands.material.uniforms.scatter.value, 1)
+    f.api.action('intro-wake')
+    tick(f.api, f.controls, 25)
+    const scatter = strands.material.uniforms.scatter.value
+    assert.ok(scatter > 0 && scatter < 1)
+    f.api.action('intro-wake')
+    tick(f.api, f.controls, 51)
+    assert.ok(f.camera.position.z < 8)
+    assert.equal(strands.material.uniforms.scatter.value, 0)
+    assert.equal(f.entrances(), 0)
+    tick(f.api, f.controls, 75)
+    assert.ok(f.camera.position.z > 14)
+    assert.equal(f.scene.getObjectByName('filaments'), strands)
+    assert.equal(f.entrances(), 1)
+    tick(f.api, f.controls, 240)
+    assert.equal(print.geometry.drawRange.count, 6)
+    f.api.action('primary')
+    assert.equal(f.api.getChapter?.(), 1)
+    f.api.action('intro-idle')
+    f.api.action('intro-wake')
+    tick(f.api, f.controls, 75)
+    f.api.action('intro-skip')
+    f.api.action('intro-skip')
+    f.api.update(0, 0, f.controls)
+    assert.equal(f.entrances(), 2)
+    assert.equal(f.api.getChapter?.(), 0)
+    assert.ok(f.camera.position.z > 14)
+    assert.equal(print.geometry.drawRange.count, 0)
+  } finally { f.api.dispose() }
+})
+
+test('reduced motion bypasses flight both from rest and during a replay', () => {
+  const f = fixture(createMemoryLife)
+  try {
+    f.controls.reducedMotion = true
+    f.api.action('intro-idle')
+    f.api.update(0, 0, f.controls)
+    const pose = transforms(f.scene)
+    f.api.setIntroPointer?.(-1, 1)
+    tick(f.api, f.controls, 5)
+    assert.deepEqual(transforms(f.scene), pose)
+    f.api.action('intro-wake')
+    f.api.update(0, 0, f.controls)
+    assert.equal(f.entrances(), 1)
+    assert.equal(f.camera.position.z, 15)
+    f.controls.reducedMotion = false
+    f.api.action('intro-idle')
+    tick(f.api, f.controls, 5)
+    f.api.action('intro-wake')
+    tick(f.api, f.controls, 77)
+    f.controls.reducedMotion = true
+    f.api.update(0, 0, f.controls)
+    assert.equal(f.entrances(), 2)
+    assert.equal(f.camera.position.z, 15)
+  } finally { f.api.dispose() }
+})
+
+test('idle wing tips stay on screen at both ends of the pointer sweep', () => {
+  const f = fixture(createMemoryLife)
+  try {
+    const instances: THREE.InstancedMesh[] = []
+    f.scene.traverse(object => { if (object instanceof THREE.InstancedMesh) instances.push(object) })
+    const matrix = new THREE.Matrix4()
+    const point = new THREE.Vector3()
+    f.api.action('intro-idle')
+    for (const [width, height] of [[320,568], [390,844], [768,1024], [844,390], [1024,720], [1440,900]]) {
+      f.api.resize(width, height)
+      let maxX = 0, maxY = 0
+      for (let t = 0; t < 240; t++) {
+        f.api.setIntroPointer!(Math.sin(t / 27), Math.cos(t / 27))
+        f.api.update(t / 20, .05, f.controls)
+        if (t % 8) continue
+        f.scene.updateMatrixWorld()
+        f.camera.updateMatrixWorld()
+        for (const mesh of instances) for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, matrix)
+          for (const x of [-.5,.5]) for (const y of [-.5,.5]) {
+            point.set(x,y,0).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld).project(f.camera)
+            maxX = Math.max(maxX, Math.abs(point.x))
+            maxY = Math.max(maxY, Math.abs(point.y))
+          }
+        }
+      }
+      assert.ok(maxX <= 1 && maxY <= 1, `at ${width}x${height} wing tips reach (${maxX}, ${maxY})`)
+    }
+  } finally { f.api.dispose() }
 })
 
 for (const [name, factory] of Object.entries({ life: createMemoryLife, symphony: createPhotoSymphony })) {
@@ -220,3 +325,17 @@ for (const [name, factory] of Object.entries({ life: createMemoryLife, symphony:
     }
   })
 }
+
+test('standalone life and symphony do not create any album focal-print geometry', () => {
+  for (const create of [createMemoryLife, createPhotoSymphony]) {
+    const f = fixture(create, 3, undefined, false)
+    try {
+      f.api.action('primary')
+      tick(f.api, f.controls, 250)
+      f.api.seekChapter?.(1)
+      tick(f.api, f.controls, 250)
+      assert.equal(f.scene.getObjectByName('focal-print'), undefined)
+      assert.ok(f.scene.getObjectByName('filaments'))
+    } finally { f.api.dispose() }
+  }
+})

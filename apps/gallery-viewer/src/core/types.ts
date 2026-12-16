@@ -37,6 +37,7 @@ import type { ViewerConfig } from '@vie/gallery-contracts'
  * 插件上下文
  */
 export interface ViewerContext {
+  presentation?: 'album' | 'artwork'
   // Three.js 核心对象
   scene: THREE.Scene
   camera: THREE.Camera
@@ -123,6 +124,7 @@ export type ViewerEvent =
   | 'destroy'
 
 export interface ViewerDiagnostics {
+  focalPrintVisible: boolean
   world: (MemoryWorldState & { elapsed: number }) | null
   plugins: string[]
   renderedPhotos: { visible: number; ready: number }

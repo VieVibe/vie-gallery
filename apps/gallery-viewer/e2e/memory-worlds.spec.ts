@@ -213,3 +213,14 @@ test('a still stage sleeps until a photo, resize, or immersive action changes th
   expect(await frames()).toBe(0)
   expect(errors).toEqual([])
 })
+
+test('an ordinary album keeps the foreground print in its symphony world', async ({ page }) => {
+  await photographicGallery(page, 7)
+  await page.goto('/g/effects-fixture')
+  const symphony = SPATIAL_PRESETS.find(preset => preset.id === 'photo-symphony')!
+  await page.getByRole('navigation', { name: '影像世界' }).getByRole('button', { name: new RegExp(symphony.label) }).click()
+  await expect(page.locator('canvas')).toHaveAttribute('data-world', 'photo-symphony')
+  await expect.poll(() => page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__!.snapshot().renderedPhotos.ready)).toBe(7)
+  await page.getByRole('button', { name: symphony.action, exact: true }).click()
+  await expect.poll(() => page.evaluate(() => window.__VIE_VIEWER_DIAGNOSTICS__!.snapshot().focalPrintVisible), { intervals: [75, 150] }).toBe(true)
+})

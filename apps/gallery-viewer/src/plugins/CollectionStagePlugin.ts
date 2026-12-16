@@ -66,7 +66,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
     return [['world:action', this.action], ['world:sound', this.setSound], ['stage:step', this.step],
       ['stage:select', this.select], ['stage:reset', this.reset], ['stage:suspend', this.suspend], ['stage:immersive', this.frameStage],
       ['world:chapter', this.seekChapter], ['stage:request-state', this.emitState], ['config:update', this.configChanged], ['photos:loaded', this.photosChanged],
-      ['stage:load-finished', this.loadFinished]] as const
+      ['stage:load-finished', this.loadFinished], ['stage:intro-pointer', this.introPointer]] as const
   }
   isStill(): boolean {
     if (this.suspended || this.context.reducedMotion()) return true
@@ -142,9 +142,11 @@ export class CollectionStagePlugin implements ViewerPlugin {
     camera.fov = 45; camera.near = .08; camera.far = 160
     this.context.scene.fog = null
     this.artwork = factories[this.preset]({ THREE, scene: this.context.scene, camera, textures: this.textures, portalChapter,
+      allowFocalPrint: this.context.presentation !== 'artwork',
       getQuality: () => this.context.config.quality === 'auto' ? 'mid' : this.context.config.quality,
       hasNextPortalGroup: this.hasNextPortalGroup,
       crossPortalGroup: () => { this.pendingStart = this.groupStart + this.group.length },
+      onIntroComplete: () => this.context.emit('stage:intro-complete'),
       makePhotos: makePhotoInstances(this.textures), report: this.report, onIndex: local => {
         this.index = this.groupStart + local
         this.markUsage(); this.emitState()
@@ -157,6 +159,7 @@ export class CollectionStagePlugin implements ViewerPlugin {
     this.emitState()
   }
   private openArc() {
+    if (this.context.presentation === 'artwork') return
     if (!this.group.length || this.arc) return
     this.pointerCancel()
     this.arcStart = this.index
@@ -247,6 +250,9 @@ export class CollectionStagePlugin implements ViewerPlugin {
   private frameStage = (enabled: boolean) => {
     this.immersive = enabled
     if (!this.arc) this.artwork?.setImmersive?.(enabled)
+  }
+  private introPointer = ({ x, y }: { x: number; y: number }) => {
+    if (!this.suspended && !this.arc) this.artwork?.setIntroPointer?.(x, y)
   }
   private suspend = (value: boolean) => {
     this.suspended = value; this.pointerCancel()

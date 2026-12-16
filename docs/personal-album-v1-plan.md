@@ -1,7 +1,8 @@
 # 个人相册 V1 产品与工程总规划
 
 > **文档状态**：✅ 已完成（2026-09-12 V1 Ready 签字验收）  
-> **当前路线**：V1 后任务见 [`v1-post-one-month-roadmap.md`](v1-post-one-month-roadmap.md)  
+> **适用范围**　本文保留相册 V1 的设计与验收背景。当前主线见 [VIE · 记忆的形状](vie-vision.md) 和 [P0 执行与验收](vie-p0.md)。
+>
 > **原文档定位**：本文件是个人相册 V1 阶段的产品与工程总规划  
 > **规划日期**：2026-09-08  
 > **验收报告**：[`v1-ready-signoff.md`](v1-ready-signoff.md)

@@ -1,8 +1,30 @@
-# 阳光明媚 测试与验收指南
+# VIE 作品与相册测试指南
 
-本文档是个人相册 V1 当前唯一的运行、测试和上线验收入口。产品与工程范围见 [`personal-album-v1-plan.md`](personal-album-v1-plan.md)，M7 事实证据见 [`m7-testing-results.md`](m7-testing-results.md)。历史资料位于 [`archive/README.md`](archive/README.md)，不作为当前测试依据。
+作品定位见[长期方向](vie-vision.md)，开发进度见 [P0 执行与验收](vie-p0.md)。本页统一记录作品与既有相册的运行和回归步骤。V1 历史证据见 [M7 验收](m7-testing-results.md)。
 
-## 当前验收快照
+## VIE 作品与共享渲染引擎
+
+默认构建仅含公开作品和其独立私人空间。发布前按[旧相册下线验收](product-cutover.md)验证入口、权限和回滚；本页的旧相册用例只在隔离兼容模式执行。
+
+首次在仓库根目录运行 `npm ci`。仅预览作品用 `npm run dev:viewer`，打开 [本地作品](http://localhost:5174/g/art/memory)。无需相册服务。检查刷新和直接深链，博客采用普通链接。
+
+```bash
+npm run check:docs
+npm run verify:full
+npm --workspace apps/gallery-viewer run test:e2e
+```
+
+Playwright 自行启动 15174 端口的 Viewer。涉及共享场景或嵌入预览时也执行下文管理端回归。分别记录自动化、本地实机与线上结果，跳过的检查要说明原因。
+
+| 路径 | 复验重点 |
+| --- | --- |
+| 作品入口 | 无账号、无 API、无历史偏好也能打开，刷新可重入。断开 WebGL 后保留可读画面和恢复操作 |
+| 序幕 | 鼠标按住、轻触和键盘均能唤醒，8 秒内可操作。跳过和重播不会重复创建引擎。减少动态时无强制运镜 |
+| 三个世界 | 320 像素宽、横屏、桌面检查主体与控件，测试手势、章节、暂停、声音开关、沉浸退出、焦点恢复 |
+| 原有相册 | 检查 2D 首屏路由和网络请求，分享、密码、草稿预览、200/500 张分页和重试保持原行为 |
+| 资源 | 检查纹理上限、反复切换的几何数量、静止休眠、后台恢复和性能回退。标明设备及画质，区分模拟视口和真实手机 |
+
+## 相册 V1 验收快照
 
 > 快照日期：2026-09-12。V1 Ready 签字见 [`v1-ready-signoff.md`](v1-ready-signoff.md)。
 

@@ -48,6 +48,9 @@ jobs:
           npm install
           npm run build
 
+      - name: Verify restricted production web routes before uploading
+        run: bash scripts/test-product-edge.sh
+
       - name: Build API
         run: |
           cd apps/gallery-api
@@ -245,7 +248,7 @@ jobs:
           fi
           
           # Test API endpoint through Nginx
-          ssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} "curl -fsS -H 'Host: gallery.vie-vibe.cn' http://localhost/api/auth/csrf > /dev/null" \
+          ssh ${{ secrets.SERVER_USER }}@${{ secrets.SERVER_HOST }} "curl -fsS --resolve gallery.vie-vibe.cn:443:127.0.0.1 https://gallery.vie-vibe.cn/api/auth/csrf > /dev/null" \
             && echo "Nginx -> API proxy OK" \
             || { echo "::error::Nginx -> API proxy check failed"; exit 1; }
           

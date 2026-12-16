@@ -167,7 +167,7 @@ function preview(file: PrivateFile) {
 async function logout() {
   previewDialog.value?.close()
   await auth.logout()
-  await router.replace({ name: 'overview' })
+  if (router.currentRoute.value.name !== 'private-home') await router.replace({ name: 'overview' })
 }
 function beforeUnload(event: BeforeUnloadEvent) {
   if (uploading.value || downloading.value) { event.preventDefault(); event.returnValue = '' }
