@@ -406,7 +406,6 @@ test('public wing mode keeps the first butterfly after gestures, direct chapter 
   try {
     const initial = transforms(f.scene)
     assert.equal(f.api.chapters?.length, 1)
-    f.api.action('intro-idle')
     f.api.action('primary')
     f.api.seekChapter?.(4)
     f.controls.down = f.controls.pressed = true
@@ -419,5 +418,91 @@ test('public wing mode keeps the first butterfly after gestures, direct chapter 
     assert.deepEqual(f.indices, [])
     const wing = f.scene.getObjectByName('filament-surface') as THREE.Mesh
     assert.ok(wing.geometry.drawRange.count > 0)
+  } finally { f.api.dispose() }
+})
+
+test('the six views expose the active shaders, topology and motion seeds without mutating the work', () => {
+  const f = fixture(createMemoryLife, 7, undefined, false, 'wing')
+  try {
+    tick(f.api, f.controls, 22)
+    const poses = transforms(f.scene)
+    const data = f.api.inspectionData!()
+    assert.deepEqual([data.instances, data.batches, data.vertices, data.triangles, data.controls], [840,7,630,1160,12])
+    assert.match(data.instanceCode, /instanceMatrix/)
+    assert.match(data.materialCode, /smoothstep/)
+    assert.match(data.surfaceCode, /texture2D/)
+    assert.match(data.motionCode, /mix\(anchor/)
+    assert.match(data.driftCode, /sin\(/)
+    assert.notEqual(data.original, data.deformed)
+    assert.equal(f.scene.getObjectByName('wing-anatomy'), undefined)
+    const membrane = f.scene.getObjectByName('filament-surface') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+    const particles = f.scene.getObjectByName('filaments') as THREE.Points
+    f.api.inspectLayer!('material')
+    assert.ok(membrane.visible && particles.visible)
+    f.api.inspectLayer!('geometry')
+    const facets = f.scene.getObjectByName('wing-facets') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+    assert.equal(facets.geometry, membrane.geometry)
+    assert.equal(facets.material.uniforms.path.value, membrane.material.uniforms.path.value)
+    assert.equal(facets.material.wireframe, false)
+    f.api.inspectLayer!('wireframe')
+    assert.equal(facets.material.wireframe, true)
+    f.api.inspectLayer!('trajectories')
+    const tracks = f.scene.getObjectByName('wing-particle-tracks')!
+    assert.equal(tracks.visible, true)
+    const lines = tracks.children[0] as THREE.LineSegments
+    const seeds = particles.geometry.getAttribute('position')
+    assert.equal(lines.geometry.getAttribute('position').count, 840 * 16 * 2)
+    assert.equal(lines.geometry.getAttribute('position').getZ(32), seeds.getZ(1))
+    f.api.inspectLayer!('coordinates')
+    assert.equal(tracks.visible, false)
+    assert.equal(f.scene.getObjectByName('wing-rest-coordinates')!.visible, true)
+    let disposed = false
+    lines.geometry.addEventListener('dispose', () => { disposed = true })
+    f.api.inspectLayer!('combined')
+    assert.equal(disposed, true)
+    assert.equal(f.scene.getObjectByName('wing-anatomy'), undefined)
+    assert.deepEqual(transforms(f.scene), poses)
+  } finally { f.api.dispose() }
+})
+
+test('standalone opening keeps the wing hidden until 2520 GPU photograph shards reach its live lattice', () => {
+  const f = fixture(createMemoryLife, 7, undefined, false, 'wing')
+  try {
+    const background = f.scene.background
+    const wing = f.scene.getObjectByName('wing-instances')!
+    f.api.action('intro-idle')
+    f.api.update(0,0,f.controls)
+    const tiles = f.scene.getObjectByName('intro-photo-fragments')!
+    const dust = f.scene.getObjectByName('intro-dust') as THREE.Points<THREE.BufferGeometry,THREE.ShaderMaterial>
+    assert.equal(wing.visible,false)
+    assert.equal(tiles.visible,false)
+    assert.equal(dust.geometry.getAttribute('position').count,420)
+    assert.equal((f.scene.background as THREE.Color).getHex(),0)
+    f.api.setIntroPointer!(.65,-.65)
+    tick(f.api,f.controls,14)
+    assert.ok(dust.material.uniforms.attraction.value.x > .35)
+    assert.ok(dust.material.uniforms.attraction.value.z > .5)
+    f.api.action('intro-wake')
+    tick(f.api,f.controls,36)
+    assert.equal(tiles.visible,true)
+    assert.equal(wing.visible,false)
+    const shards = tiles.children as THREE.Mesh<THREE.InstancedBufferGeometry,THREE.ShaderMaterial>[]
+    assert.equal(shards.reduce((sum,t) => sum+t.geometry.instanceCount,0),2520)
+    assert.equal(shards[0].material.uniforms.picture.value,f.textures[0])
+    assert.equal(shards[0].material.uniforms.path.value,
+      (f.scene.getObjectByName('filament-surface') as THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>).material.uniforms.path.value)
+    tick(f.api,f.controls,105)
+    assert.equal(wing.visible,true)
+    assert.ok(f.camera.position.z < 8)
+    assert.equal(f.api.getChapter!(),0)
+    assert.equal(tiles.visible,false)
+    tick(f.api,f.controls,77)
+    assert.equal(f.entrances(),1)
+    assert.equal(f.scene.getObjectByName('intro-photo-fragments'),undefined)
+    assert.equal(f.scene.background,background)
+    f.api.action('intro-idle')
+    f.api.action('intro-skip')
+    assert.equal(f.entrances(),2)
+    assert.equal(f.scene.getObjectByName('intro-dust'),undefined)
   } finally { f.api.dispose() }
 })

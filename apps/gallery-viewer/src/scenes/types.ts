@@ -9,6 +9,7 @@ export interface SceneInput {
 export interface PhotoInstances {
   group: Three.Group
   setMatrix(index: number, matrix: Three.Matrix4): void
+  setReveal?(value: number): void
   setColor(index: number, color: Three.Color): void
   flush(): void
   refreshTextures(): void
@@ -32,13 +33,14 @@ export interface SceneContext {
   onIntroComplete?(): void
 }
 
-export const INSPECTION_LAYERS = ['combined', 'photos', 'filaments', 'membrane', 'wireframe'] as const
+export const INSPECTION_LAYERS = ['combined', 'photos', 'filaments', 'membrane', 'wireframe', 'material', 'geometry', 'trajectories', 'coordinates'] as const
 export type InspectionLayer = typeof INSPECTION_LAYERS[number]
 export function isInspectionLayer(value: unknown): value is InspectionLayer {
   return INSPECTION_LAYERS.some(layer => layer === value)
 }
 
 export interface MemoryScene {
+  inspectionData?(): import('./WingAnatomy').WingEvidence | undefined
   inspectLayer?(layer: InspectionLayer): void
   experiment?(settings: WingStudy | null): void
   update(time: number, delta: number, input: SceneInput): void

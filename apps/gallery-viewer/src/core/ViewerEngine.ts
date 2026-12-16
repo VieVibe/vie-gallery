@@ -21,6 +21,9 @@ export class WebGLUnavailableError extends Error {
 }
 
 export interface EngineMetrics {
+  points: number
+  lines: number
+  cpuRenderMs: number
   fps: number
   frameTimeMs: number
   drawCalls: number
@@ -402,6 +405,7 @@ export class ViewerEngine {
       fps: Math.round(this.currentFps),
       frameTimeMs: parseFloat(this.currentFrameTime.toFixed(1)),
       drawCalls: render.calls,
+      points: render.points, lines: render.lines, cpuRenderMs: this.cpuRenderMs,
       triangles: render.triangles,
       geometries: memory.geometries || 0,
       textures: memory.textures || 0,

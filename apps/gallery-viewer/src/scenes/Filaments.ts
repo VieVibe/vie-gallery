@@ -1,5 +1,13 @@
 import * as THREE from 'three'
 
+// The inspection pass resamples this exact vertex path with the anchors frozen.
+const driftGLSL = `
+  vec2 drift(float k, float row, float seconds) {
+    float jitter=fract(sin(k*731.+row)*4387.);
+    float spread=.012+.25*pow(jitter,4.);
+    return spread*vec2(sin(k*345.+seconds*.57),cos(k*91.+seconds*.67));
+  }`
+
 // Each row is a strand of the sculpture. Interpolate between its moving
 // anchors on the GPU so the highlights follow the actual folds during a morph.
 export function createFilaments(parent: THREE.Group, rows: number, columns: number, mode: 'life' | 'symphony', wingRows = 0) {
@@ -30,6 +38,7 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
       vec4 anchor(float col) {
         return texture2D(path,(vec2(col,position.y)+.5)/vec2(steps+1.,${rows}.));
       }
+      ${driftGLSL}
       void main(){
         float u=position.x, k=position.z, row=position.y;
         float a=floor(u*steps);
@@ -38,8 +47,7 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
         float ember=pow(.5+.5*pulse,6.);
         float halo=step(.92,k);
         float jitter=fract(sin(k*731.+row)*4387.);
-        float spread=.012+.25*pow(jitter,4.);
-        pt.xy+=spread*vec2(sin(k*345.+clock*.57),cos(k*91.+clock*.67));
+        pt.xy+=drift(k,row,clock);
         pt.z+=.14;
         // Return a subset of the existing sparks to the same moving wing
         // anchors, staggering their arrival along a curved path in depth.
@@ -84,6 +92,7 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
   surface.name = "filament-surface"
   parent.add(object, surface)
   return {
+    object, surface, path, driftGLSL,
     setLayers(lightVisible: boolean, surfaceVisible: boolean, wireframe = false) {
       surface.material.wireframe = wireframe
       object.visible = lightVisible

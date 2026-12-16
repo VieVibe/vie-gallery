@@ -58,3 +58,45 @@ h2 { font-size:30px }
   .mast { top:4px }
   .shade { background:linear-gradient(90deg,#020710db,transparent 55%) }
 }
+
+.dissolve { pointer-events:none; opacity:0 }
+.inspecting .mast { visibility:hidden }
+@media (max-aspect-ratio: 1/1) { .inspecting .stage { transform:translateY(-17%) } .inspecting .shade { background:none } }
+
+/* The opening is deliberately its own letterpress on black, not the work
+   shell with a title over an already assembled butterfly. */
+.entering { background:#000 }
+.entering .stage { pointer-events:none }
+.intro { position:absolute; z-index:3; inset:0; display:grid; place-items:center; touch-action:none; }
+.intro-title {
+  width:min(100%,33rem); text-align:center; margin-top:-3vh; padding-inline:12px;
+  animation:intro-reveal .9s cubic-bezier(.24,.48,.22,1) both; pointer-events:none;
+}
+.intro-title.departing { animation:intro-depart .48s ease-in both }
+.intro-title h1 { font:400 clamp(42px,9.7vmin,115px)/1.04 Georgia,serif; letter-spacing:.21em;
+  padding-left:.21em; color:#f5e8d2; text-shadow:0 0 34px #f5e8d245; }
+.trace { margin-top:clamp(12px,2.5vh,28px); font:400 clamp(14px,2.35vmin,22px)/1.2 Georgia,serif;
+  letter-spacing:.07em; font-style:italic; color:#e8dfd0; }
+.trace-cn { color:#adaba3; margin-top:9px; font:12px/1.5 var(--font-serif); letter-spacing:.31em; padding-left:.31em }
+.awaken { display:grid; justify-items:center; gap:8px; min-height:44px; margin:clamp(14px,4.5vh,48px) auto 0;
+  padding:5px 16px 8px; color:#dfc28e; font-size:12px; letter-spacing:.12em; background:none;
+  user-select:none; touch-action:none; -webkit-touch-callout:none; }
+.awaken:hover { background:none; color:#ffeac1 }
+.awaken:disabled { opacity:.62; cursor:progress }
+.ring { width:44px; height:44px; display:block; }
+.ring svg { width:100%; height:100%; overflow:visible; }
+.ring circle { fill:none; stroke:currentColor; stroke-width:1; opacity:.35; transform-origin:center; transform:rotate(-90deg); }
+.ring path { fill:currentColor; opacity:.8 }
+.ring .fill { opacity:.95; stroke-dasharray:1; stroke-dashoffset:1; stroke-width:1.5; }
+.holding .fill { stroke-dashoffset:0; transition:stroke-dashoffset 460ms linear; }
+.skip-intro { position:absolute; right:max(var(--pad),env(safe-area-inset-right)); bottom:max(var(--pad),env(safe-area-inset-bottom));
+  padding:0 13px; min-height:44px; color:#e4dfd7; background:#090909ae; border:1px solid #ffffff26; font-size:12px; }
+@keyframes intro-reveal { from {opacity:0;transform:translateY(6px)} to {opacity:1;transform:none} }
+@keyframes intro-depart { from {opacity:1;transform:none} to {opacity:0;transform:translateY(-5px);visibility:hidden} }
+@media(max-height:420px) {
+  .intro-title { margin-top:-2vh }
+  .trace { margin-top:9px }
+  .trace-cn { margin-top:4px }
+  .awaken { margin-top:6px }
+  .ring { width:32px; height:32px }
+}

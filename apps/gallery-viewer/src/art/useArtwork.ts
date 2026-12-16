@@ -1,20 +1,38 @@
-import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { VIEWER_PRESETS } from '@vie/gallery-contracts'
 import type { ViewerEngine, EngineMetrics } from '../core/ViewerEngine'
 import type { MemoryWorldState } from '../plugins/CollectionStagePlugin'
 import { studies } from './studies'
 
-type Phase = 'loading' | 'live' | 'fallback'
+import type { InspectionLayer } from '../scenes/types'
+import type { WingEvidence } from '../scenes/WingAnatomy'
+
+export interface FrameStats extends EngineMetrics {
+  width: number; height: number; quality: string; platform: string
+}
+
+type Phase = 'intro' | 'waking' | 'loading' | 'live' | 'fallback'
+const AUTO_WAKE_MS = 3350, INTRO_LIMIT_MS = 7400, HOLD_MS = 460
 
 export function useArtwork() {
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   const reduced = ref(motion.matches)
-  const phase = ref<Phase>('loading')
+  const phase = ref<Phase>(reduced.value ? 'loading' : 'intro')
+  const entering = computed(() => phase.value === 'intro' || phase.value === 'waking')
+  const ready = ref(false), holding = ref(false)
   const canvas = ref<HTMLCanvasElement>()
+  const curtain = ref<HTMLCanvasElement>()
+  const stats = shallowRef<FrameStats>()
+  const evidence = shallowRef<WingEvidence>()
+  let pending: InspectionLayer | null = null
+  let fade: Animation | undefined
   const state = shallowRef<MemoryWorldState>({ index: 0, groupStart: 0, groupCount: 0, playing: false, sound: false, status: '' })
   const immersive = ref(false)
   let engine: ViewerEngine | undefined
   let deadline: number | undefined
+  let automatic: number | undefined, limit: number | undefined, pressTimer: number | undefined
+  let pointerId: number | undefined
+  let openedAt = 0, returnFocus = false
   let disposed = false
   let overlayOpen = false
   let pageFrozen = false
@@ -24,13 +42,110 @@ export function useArtwork() {
     engine?.wakeUp()
   }
   const act = (name: string) => send('world:action', name)
+  function stopIntroTimers() {
+    window.clearTimeout(automatic)
+    window.clearTimeout(limit)
+    cancelHold(false)
+  }
+  function didEnter() {
+    if (!entering.value) return
+    stopIntroTimers()
+    phase.value = ready.value ? 'live' : 'loading'
+    if (ready.value && returnFocus) void nextTick(() => canvas.value?.focus({ preventScroll: true }))
+  }
+  function skip(focus = false) {
+    if (!entering.value) return
+    returnFocus ||= focus
+    act('intro-skip')
+    didEnter()
+  }
+  function begin() {
+    if (phase.value !== 'intro' || !ready.value) return
+    window.clearTimeout(automatic)
+    cancelHold(false)
+    phase.value = 'waking'
+    act('intro-wake')
+  }
+  function armIntro(firstVisit = false) {
+    stopIntroTimers()
+    openedAt = firstVisit ? 0 : performance.now()
+    returnFocus = false
+    const elapsed = performance.now() - openedAt
+    automatic = window.setTimeout(begin, Math.max(0,AUTO_WAKE_MS - elapsed))
+    limit = window.setTimeout(() => ready.value ? skip() : fallback(), Math.max(0,INTRO_LIMIT_MS - elapsed))
+  }
+  function replay() {
+    if (phase.value !== 'live' || reduced.value) return
+    phase.value = 'intro'
+    act('intro-idle')
+    armIntro()
+  }
+  function steer(event: PointerEvent) {
+    if (phase.value !== 'intro' || !event.isPrimary) return
+    send('stage:intro-pointer', { x: event.clientX / innerWidth * 2 - 1, y: 1 - event.clientY / innerHeight * 2 })
+  }
+  function hold(event: PointerEvent) {
+    if (!event.isPrimary || event.button !== 0 || phase.value !== 'intro' || !ready.value) return
+    pointerId = event.pointerId
+    ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+    holding.value = true
+    steer(event)
+    act('intro-press')
+    pressTimer = window.setTimeout(begin, HOLD_MS)
+  }
+  function cancelHold(sendRelease = true, event?: PointerEvent) {
+    if (event && pointerId !== event.pointerId) return
+    window.clearTimeout(pressTimer)
+    if (holding.value && sendRelease && phase.value === 'intro') act('intro-release')
+    holding.value = false
+    pointerId = undefined
+  }
+  function activate(event: MouseEvent) {
+    // A real pointer must complete the hold. Keyboard/assistive action has
+    // no hold requirement and is delivered by the native button's click.
+    if (event.detail === 0) { returnFocus = true; begin() }
+  }
   const syncSuspension = () => send('stage:suspend', overlayOpen || pageFrozen)
+  function cancelFade() {
+    pending = null
+    fade?.cancel()
+    fade = undefined
+  }
+  function inspect(layer: InspectionLayer, glide = true) {
+    cancelFade()
+    if (glide && !reduced.value && curtain.value && layer !== state.value.inspectionLayer) {
+      // A fresh render is necessary: WebGL does not preserve the drawing buffer.
+      pending = layer
+      engine?.wakeUp()
+    } else send('stage:inspect-layer', layer)
+  }
+  function composeTransition() {
+    if (!pending) return
+    const layer = pending
+    pending = null
+    const before = curtain.value, frame = canvas.value
+    if (before && frame && !reduced.value) {
+      // One temporary 2D image for a dissolve, never the source of a layer.
+      const scale = Math.min(1, 1920 / Math.max(1, frame.width, frame.height))
+      before.width = Math.round(frame.width * scale)
+      before.height = Math.round(frame.height * scale)
+      const ctx = before.getContext('2d')
+      if (ctx) {
+        ctx.drawImage(frame, 0, 0, before.width, before.height)
+        fade = before.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1100, easing: 'ease-in-out' })
+      }
+    }
+    send('stage:inspect-layer', layer)
+  }
   function setOverlayOpen(open: boolean) {
+    if (!open) cancelFade()
     overlayOpen = open
     syncSuspension()
     if (!open && reduced.value && state.value.playing) act('pause')
   }
   function release() {
+    cancelFade()
+    stopIntroTimers()
     window.clearTimeout(deadline)
     engine?.dispose()
     engine = undefined
@@ -39,15 +154,17 @@ export function useArtwork() {
     release()
     immersive.value = false
     overlayOpen = false
+    ready.value = false
     phase.value = 'fallback'
   }
   function changeMotion() {
     reduced.value = motion.matches
+    if (reduced.value) { skip(); cancelFade() }
     if (reduced.value && state.value.playing) act('pause')
     if (!reduced.value && phase.value === 'live' && !overlayOpen && !pageFrozen) act('play')
   }
   async function load() {
-    phase.value = 'loading'
+    if (!entering.value) phase.value = 'loading'
     try {
       const { ViewerEngine } = await import('../core/ViewerEngine')
       if (disposed || !canvas.value) return
@@ -57,18 +174,30 @@ export function useArtwork() {
       bus.on('world:state', (next: MemoryWorldState) => { state.value = next })
       bus.on('quality:fallback', fallback)
       bus.on('webgl:lost', fallback)
+      bus.on('stage:intro-complete', didEnter)
       bus.on('startup:first-photo-rendered', () => {
         window.clearTimeout(deadline)
-        phase.value = 'live'
-        if (!reduced.value) act('play')
+        ready.value = true
+        if (!entering.value) {
+          phase.value = 'live'
+          if (!reduced.value) act('play')
+          if (returnFocus) void nextTick(() => canvas.value?.focus({ preventScroll: true }))
+        } else if (performance.now() - openedAt >= AUTO_WAKE_MS) begin()
       })
+      bus.on('stage:inspection-data', (info: WingEvidence) => { evidence.value = info })
       bus.on('metrics:update', (metrics: EngineMetrics) => {
+        if (overlayOpen && canvas.value) {
+          if (pending) { composeTransition(); return }
+          stats.value = { ...metrics, width: canvas.value.clientWidth, height: canvas.value.clientHeight,
+            quality: current.getEffectiveQuality(), platform: navigator.platform || '本机' }
+        }
         if (metrics.failedTextures === studies.length) fallback()
       })
       current.syncPhotos(studies)
       await current.init(undefined, VIEWER_PRESETS['memory-life'], { applyLocalPreferences: false, allowUrlOverrides: false, presentation: 'artwork' })
       if (engine !== current) return
       deadline = window.setTimeout(fallback, 15000)
+      if (entering.value) act('intro-idle')
       current.start()
     } catch {
       if (!disposed) fallback()
@@ -81,18 +210,28 @@ export function useArtwork() {
   function restore(event: PageTransitionEvent) {
     if (event.persisted) { pageFrozen = false; syncSuspension() }
   }
+  function visibility() {
+    if (document.hidden) cancelHold()
+    else if (entering.value && performance.now() - openedAt >= INTRO_LIMIT_MS) {
+      if (ready.value) skip()
+      else fallback()
+    }
+  }
   onMounted(() => {
+    document.addEventListener('visibilitychange', visibility)
     window.addEventListener('pagehide', leave)
     window.addEventListener('pageshow', restore)
     motion.addEventListener('change', changeMotion)
+    if (entering.value) armIntro(true)
     void load()
   })
   onUnmounted(() => {
+    document.removeEventListener('visibilitychange', visibility)
     window.removeEventListener('pagehide', leave)
     window.removeEventListener('pageshow', restore)
     disposed = true
     motion.removeEventListener('change', changeMotion)
     release()
   })
-  return { phase, reduced, state, canvas, immersive, send, setOverlayOpen, act, load }
+  return { entering, ready, holding, steer, hold, cancelHold, activate, skip, replay, inspect, stats, evidence, curtain, cancelFade, phase, reduced, state, canvas, immersive, send, setOverlayOpen, act, load }
 }

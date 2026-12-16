@@ -4,12 +4,12 @@ import Icon from '../components/Icon.vue'
 import { wing } from './wing'
 import { useArtwork } from './useArtwork'
 import WingInspection from './WingInspection.vue'
-import type { InspectionLayer } from '../scenes/types'
 import type { WingStudy } from '../scenes/wingStudy'
 
-const { phase, reduced, state, canvas, immersive, send, setOverlayOpen, act, load } = useArtwork()
+const { entering, ready, holding, steer, hold, cancelHold, activate, skip, replay, inspect, stats, evidence, curtain, cancelFade, phase, reduced, state, canvas, immersive, send, setOverlayOpen, act, load } = useArtwork()
 const notes = ref<HTMLDialogElement>()
 const inspection = ref<InstanceType<typeof WingInspection>>()
+const awaken = ref<HTMLButtonElement>()
 const inspectButton = ref<HTMLButtonElement>()
 const immerseButton = ref<HTMLButtonElement>()
 const exitButton = ref<HTMLButtonElement>()
@@ -31,9 +31,9 @@ function openInspection() {
   if (!inspection.value?.open()) return
   inspecting.value = true
   setOverlayOpen(true)
+  inspect('combined', false)
 }
-function inspectLayer(layer: InspectionLayer) { send('stage:inspect-layer', layer) }
-function wingStudy(settings: WingStudy | null) { send('stage:wing-study', settings) }
+function wingStudy(settings: WingStudy | null) { cancelFade(); send('stage:wing-study', settings) }
 async function closeInspection() {
   inspecting.value = false
   setOverlayOpen(false)
@@ -41,19 +41,44 @@ async function closeInspection() {
   inspectButton.value?.focus({ preventScroll: true })
 }
 function onKey(event: KeyboardEvent) {
+  if (event.key === 'Escape' && entering.value) { skip(true); return }
   if (!event.defaultPrevented && event.key === 'Escape' && immersive.value && !inspecting.value && !notes.value?.open) void setImmersive(false)
+}
+async function replayIntro() {
+  replay()
+  await nextTick()
+  awaken.value?.focus({ preventScroll: true })
 }
 onMounted(() => window.addEventListener('keydown', onKey))
 onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <main class="vie-art" :data-phase="phase" :data-world="wing.id" :class="{ immersive, inspecting }">
-    <img v-if="!live" class="plate" :src="wing.still" :alt="wing.title + ' · 光翼静帧'">
+  <main class="vie-art" :data-phase="phase" :data-world="wing.id" :class="{ immersive, inspecting, entering }" @pointermove="steer">
+    <img v-if="!live && !entering" class="plate" :src="wing.still" :alt="wing.title + ' · 光翼静帧'">
     <canvas v-if="phase !== 'fallback'" ref="canvas" class="stage" :inert="!live"
       :aria-label="wing.title + '。' + wing.hint" :tabindex="live ? 0 : -1" />
-    <div class="shade" aria-hidden="true"></div>
-    <template v-if="!immersive">
+    <canvas v-if="inspecting" ref="curtain" class="stage dissolve" aria-hidden="true" />
+    <div v-if="!entering" class="shade" aria-hidden="true"></div>
+    <div v-if="entering" class="intro" aria-label="序幕">
+      <section class="intro-title" :class="{ departing: phase === 'waking' }" :inert="phase === 'waking'">
+        <h1 aria-label="VIE" lang="en">V I E</h1>
+        <p class="trace" lang="en">Everything leaves a trace.</p>
+        <p class="trace-cn">万物皆有痕迹。</p>
+        <button ref="awaken" class="awaken" :class="{ holding }" :disabled="!ready"
+          @pointerdown="hold" @pointerup="cancelHold(true, $event)" @pointercancel="cancelHold(true, $event)"
+          @lostpointercapture="cancelHold(true, $event)" @click="activate">
+          <span class="ring" aria-hidden="true"><svg viewBox="0 0 44 44">
+            <circle cx="22" cy="22" r="20" pathLength="1" />
+            <circle class="fill" cx="22" cy="22" r="20" pathLength="1" />
+            <path d="M22 13Q24 20 31 22Q24 24 22 31Q20 24 13 22Q20 20 22 13Z" />
+          </svg></span>
+          按住，唤醒记忆
+        </button>
+      </section>
+      <button type="button" class="skip-intro" @click="skip($event.detail === 0)">跳过序幕 <Icon name="arrow-right" :size="16" :stroke-width="1.5" /></button>
+    </div>
+    <template v-else-if="!immersive">
       <header class="mast">
         <div class="signature" aria-label="VIE">
           <svg viewBox="0 0 52 40" width="44" height="35" fill="none" stroke="currentColor" aria-hidden="true">
@@ -67,6 +92,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         </div>
         <div class="tools">
           <template v-if="live">
+            <button v-if="!reduced" aria-label="重播序幕" title="重播序幕" @click="replayIntro"><Icon name="refresh" :stroke-width="1.5" /></button>
             <button v-if="!reduced" :aria-label="state.playing ? '暂停动效' : '播放动效'"
               :title="state.playing ? '暂停动效' : '播放动效'" @click="act(state.playing ? 'pause' : 'play')">
               <Icon :name="state.playing ? 'pause' : 'play'" :stroke-width="1.5" />
@@ -91,7 +117,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           <p class="hint">{{ reduced ? '静静欣赏光翼' : wing.hint }}</p>
           <div class="cue">
             <button v-if="!reduced" class="perform" @click="act('primary')"><Icon name="memory-life" :stroke-width="1.5" />轻振光翼</button>
-            <button ref="inspectButton" class="inspect-entry" aria-haspopup="dialog" @click="openInspection">解构光翼</button>
+            <button ref="inspectButton" class="inspect-entry" aria-haspopup="dialog" @click="openInspection">解构作品</button>
           </div>
         </template>
         <p v-else-if="phase === 'loading'" class="hint" role="status">正在显影…</p>
@@ -105,7 +131,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
       <Icon name="x" :size="20" :stroke-width="1.5" />
     </button>
     <WingInspection v-if="live" ref="inspection" :layer="state.inspectionLayer ?? 'combined'"
-      @layer="inspectLayer" @study="wingStudy" @close="closeInspection" />
+      :evidence="evidence" :stats="stats" :reduced="reduced" @layer="inspect" @study="wingStudy" @close="closeInspection" />
     <dialog ref="notes" aria-labelledby="note-title" @close="setOverlayOpen(false)" @click.self="notes?.close()">
       <article>
         <img :src="wing.still" alt="" loading="lazy">

@@ -10,7 +10,7 @@ export function makePhotoInstances(textures: THREE.Texture[]) {
     const meshCount = Math.min(count, textures.length)
     const meshes = textures.slice(0, meshCount).map((texture, index) => {
       const material = new THREE.ShaderMaterial({
-        uniforms: { film: { value: texture } },
+        uniforms: { film: { value: texture }, reveal: { value: 1 } },
         side: THREE.DoubleSide, toneMapped: false,
         vertexShader: `
           varying vec2 vUv;
@@ -31,10 +31,12 @@ export function makePhotoInstances(textures: THREE.Texture[]) {
           }`,
         fragmentShader: `
           uniform sampler2D film;
+          uniform float reveal;
           varying vec3 tint;
           varying vec2 vUv;
           varying vec3 shine;
           void main(){
+            if(reveal<1. && reveal<fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))) discard;
             vec2 p=abs(vUv*2.-1.);
             float edge;
             vec3 light;
@@ -64,6 +66,7 @@ export function makePhotoInstances(textures: THREE.Texture[]) {
     return {
       group,
       setMatrix(index, matrix) { meshes[index % meshCount]?.setMatrixAt(Math.floor(index / meshCount), matrix) },
+      setReveal(value) { for (const mesh of meshes) mesh.material.uniforms.reveal.value = value },
       setColor(index, color) { meshes[index % meshCount]?.setColorAt(Math.floor(index / meshCount), color) },
       flush() {
         for (const mesh of meshes) {

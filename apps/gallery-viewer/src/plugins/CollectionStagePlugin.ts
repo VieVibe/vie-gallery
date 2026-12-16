@@ -263,11 +263,13 @@ export class CollectionStagePlugin implements ViewerPlugin {
         !this.artwork?.inspectLayer || !isInspectionLayer(value)) return
     this.artwork.inspectLayer(value)
     this.inspectionLayer = value
+    this.context.emit('stage:inspection-data', this.artwork.inspectionData?.())
     this.emitState()
   }
   private wingStudy = (value: unknown) => {
     if (!this.suspended || this.arc || this.context.presentation !== 'artwork' || (value !== null && !isWingStudy(value))) return
     this.artwork?.experiment?.(value)
+    this.context.emit('stage:inspection-data', this.artwork?.inspectionData?.())
   }
   private suspend = (value: boolean) => {
     if (!value) this.wingStudy(null)

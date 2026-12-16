@@ -28,10 +28,10 @@ export function createExposure(scene: THREE.Scene, mode: 'life' | 'symphony') {
   const uniforms = {
     clock: { value: 0 }, energy: { value: 0 }, aspect: { value: 1 },
     centre: { value: new THREE.Vector2() }, hand: { value: new THREE.Vector2() },
-    tile: { value: noise }, economy: { value: false }
+    reveal: { value: 1 }, tile: { value: noise }, economy: { value: false }
   }
   const header = `
-    uniform float clock,energy,aspect;
+    uniform float clock,energy,aspect,reveal;
     uniform vec2 centre,hand;
     uniform bool economy;
     const bool life=${mode === 'life'};
@@ -85,7 +85,7 @@ export function createExposure(scene: THREE.Scene, mode: 'life' | 'symphony') {
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
         float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005838))));
-        gl_FragColor.rgb+=(grain-.5)*.013;
+        gl_FragColor.rgb=(gl_FragColor.rgb+(grain-.5)*.013)*reveal;
       }`
   }))
   sky.renderOrder = -100
@@ -107,7 +107,7 @@ export function createExposure(scene: THREE.Scene, mode: 'life' | 'symphony') {
         float sparkle=.53+.47*sin(z*440.+t*4.);
         blur=smoothstep(.92,1.,z);
         tint=mix(blue,gold,smoothstep(-.1,.5,.35-p.y+.34*sin(z*100.)));
-        tint=mix(tint,vec3(1.),.24)*(.16+sparkle*.6)*(1.-.8*blur);
+        tint=mix(tint,vec3(1.),.24)*reveal*(.16+sparkle*.6)*(1.-.8*blur);
         gl_Position=vec4(centre+p/vec2(aspect,1.),.9999,1.);
         gl_PointSize=1.3+sparkle*z*3.5+blur*blur*(economy?6.:24.);
       }`,
@@ -134,6 +134,7 @@ export function createExposure(scene: THREE.Scene, mode: 'life' | 'symphony') {
       uniforms.economy.value = low
       field.setDrawRange(0, low ? 700 : count)
     },
+    setReveal(value: number) { uniforms.reveal.value = value },
     setVisible(visible: boolean) { sky.visible = dust.visible = visible },
     dispose() {
       scene.remove(sky, dust)

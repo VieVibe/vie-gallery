@@ -1,3 +1,5 @@
+import { createLightwingPrologue } from './LightwingPrologue'
+import { createWingAnatomy, readWingEvidence } from './WingAnatomy'
 import { createExposure, stageFrame } from './Exposure'
 import { createFilaments } from './Filaments'
 import { createFocalPrint } from './FocalPrint'
@@ -162,8 +164,9 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   let wingWeight = 1, initialWeight = 1;
   // The standalone prologue owns only the butterfly's opening pose. Keep the
   // sculpture clock running, but hold the album playhead until the handoff.
-  let intro: { age: number | null; x: number; y: number } | null = null;
-  const flightDuration = 2.4;
+  let intro: { age: number | null; x: number; y: number; pointerAt: number; pulse: number } | null = null;
+  const flightDuration = wingOnly ? 3.45 : 2.4;
+  let prologue: ReturnType<typeof createLightwingPrologue> | undefined;
   function reset() {
     focusTime = 0; form = 0; charge = 0; wasDown = false; time = 0; playhead = 0; bloomAge = 100; buttonPulse = false;
     steerX = 0; steerY = 0; wingWeight = initialWeight = 1; current.set(shapes[0]);
@@ -171,9 +174,21 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   function finishIntro() {
     if (!intro) return;
     intro = null;
+    endPrologue();
     steerX = steerY = 0;
     onIntroComplete?.();
   }
+  function endPrologue() {
+    if (!prologue) return;
+    prologue.dispose();
+    prologue = undefined;
+    photos.group.visible = true;
+    photos.setReveal?.(1);
+    filaments.setLayers(true,true);
+    exposure.setReveal(1);
+  }
+  let foldAtFrame = 0;
+  let anatomy: ReturnType<typeof createWingAnatomy> | undefined;
   const motion = [.23, .42, .32, .55, .34, .70];
   const announce = () => report(wingOnly ? '轻触或牵引，光翼仍是同一只蝴蝶。' : `${String(form + 1).padStart(2, '0')} / ${names[form]} · 长按收拢，松手蜕变`);
   function transform(fromButton = false, target = (form + 1) % shapes.length) {
@@ -216,8 +231,10 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     }
     const age = intro?.age ?? 0;
     const gather = intro ? 1 - smoothStep(age / 1.12) : 0;
-    const draw = smoothStep(age / .4) * (1 - smoothStep((age - .4) / .56));
-    const flight = smoothStep((age - .4) / .88) * (1 - smoothStep((age - 1.28) / (flightDuration - 1.28)));
+    const lift = wingOnly && intro ? age - 1.28 : age;
+    const draw = smoothStep(lift / .4) * (1 - smoothStep((lift - .4) / .56));
+    const flight = wingOnly ? smoothStep((lift - .35) / .82) * (1 - smoothStep((lift - 1.17) / 1.0))
+      : smoothStep((age - .4) / .88) * (1 - smoothStep((age - 1.28) / (flightDuration - 1.28)));
     const down = !intro && input.down;
     if (!intro && (input.pressed || (down && !wasDown))) {
       focusTime = 0;
@@ -257,6 +274,15 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     const focus = !print || intro ? 0 : Math.max(automatic, smoothStep(focusTime / 1.3));
     const low = getQuality?.() === 'low';
     exposure.update(time, frame, Math.max(charge, burst, draw, flight), steerX, steerY, low);
+    const reveal = prologue ? smoothStep((age - 1.39)/.44) : 1;
+    if (prologue && intro) {
+      exposure.setReveal(smoothStep((age - 1.25) / 1.03));
+      photos.group.visible = reveal > 0;
+      photos.setReveal?.(reveal);
+      filaments.setLayers(reveal > 0,reveal > 0);
+      prologue.update(time, intro.age ?? -1, intro.x, intro.y, step, Math.max(intro.pulse,
+        1 - smoothStep((time - intro.pointerAt) / 1.5), .75*smoothStep(age/.23)));
+    }
     const orbit = reduced ? 0 : Math.sin(phase * 6) * (1 - flight);
     const zCamera = 15 + focus * 1.5 - charge * 1.5 - orbit * .38 + draw * .75 - flight * 9.7;
     camera.position.set(orbit * (portrait ? .3 : .94), orbit * .38, zCamera);
@@ -267,13 +293,14 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     root.rotation.x = 0.06 - steerY * 0.12;
     root.rotation.z = (portrait ? -0.055 : 0.12) - steerX * 0.06 + Math.sin(phase * 5) * activity * .23 - flight * .26;
     const half = zCamera * Math.tan(camera.fov * Math.PI / 360);
-    root.position.set(frame.x * (1 - .84 * flight) * half * frame.aspect + steerX * .13, frame.y * half + .35 * flight, 0);
+    root.position.set(frame.x * (prologue ? smoothStep((age - 2.62)/.82) : (1 - .84 * flight)) * half * frame.aspect + steerX * .13, frame.y * half + .35 * flight, 0);
     const targetWeight = (manual ? form : chapter.to) === 0 ? 1 : 0;
     wingWeight = THREE.MathUtils.lerp(manual ? initialWeight : form === 0 ? 1 : 0, targetWeight, blend);
     const rest = Math.sin(phase * 29) * .34 - .12 + gather * Math.sin(time * 4.3) * .095;
-    const stroke = .27 - .63 * Math.cos((age - 1.28) * 12);
+    const stroke = .27 - .63 * Math.cos((lift - 1.28) * 12);
     const flap = reduced ? 0 : THREE.MathUtils.lerp(rest + draw * .82, stroke, flight);
 
+    foldAtFrame = wingWeight * flap;
     for (let i = 0; i < COUNT; i++) {
       const k = i * STRIDE;
       const v = i < BODY ? Math.floor(i / COLS) / (ROWS - 1) : ((i - BODY) % STEPS) / (STEPS - 1);
@@ -294,7 +321,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       if (i < BODY) { y += wave * Math.abs(u); z += wave * 1.45; }
       else { x += wave; z += wave * 0.8; }
       const release = reduced ? 0 : Math.sin(Math.PI * Math.max(0, Math.min(1, (bloomAge - v * .35) / 1.15))) ** 2;
-      const fold = wingWeight * flap;
+      const fold = foldAtFrame;
       if (i < BODY) {
         z += Math.abs(x) * Math.sin(fold);
         x *= Math.cos(fold);
@@ -322,7 +349,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       filaments.set(i, xx, yy, zz, gain);
     }
     photos.flush();
-    filaments.update(time, (.95 + burst * .45 + draw * .38) * (1 - focus * .74) * (1 - charge * .82), low, portrait, smoothStep((wingWeight - .64) / .36) * (1 - focus), gather);
+    filaments.update(time, reveal * (.95 + burst * .45 + draw * .38) * (1 - focus * .74) * (1 - charge * .82), low, portrait, reveal * smoothStep((wingWeight - .64) / .36) * (1 - focus), prologue ? 0 : gather);
     for (let i = 0; i < trails.count; i++) {
       const angle = i * 2.399963, lane = (i % 7) / 6;
       const r = .65 + Math.min(bloomAge, 1.6) * (2.2 + lane * 1.8);
@@ -390,6 +417,9 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   }
   return {
     experiment,
+    inspectionData() {
+      return lab?.frame.figure.inspectionData?.() ?? readWingEvidence(filaments, photos.group, ROWS, shapes[0], STRIDE, outline, foldAtFrame);
+    },
     inspectLayer(layer) {
       activeLayer = layer;
       lab?.frame.figure.inspectLayer?.(layer);
@@ -399,7 +429,13 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       else if (!combined) trails.object.visible = false;
       inspecting = !combined;
       photos.group.visible = combined || layer === 'photos';
-      filaments.setLayers(combined || layer === 'filaments', combined || layer === 'membrane' || layer === 'wireframe', layer === 'wireframe');
+      const material = layer === 'material';
+      filaments.setLayers(combined || material || layer === 'filaments', combined || material || layer === 'membrane', layer === 'wireframe');
+      if (!combined && !material && layer !== 'photos' && layer !== 'filaments' && layer !== 'membrane') {
+        anatomy ??= createWingAnatomy(root, filaments, shapes[0], STRIDE, outline);
+      }
+      anatomy?.show(layer);
+      if (combined && anatomy) { anatomy.dispose(); anatomy = undefined; }
     },
     update,
     resize,
@@ -409,6 +445,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       if (!intro || !Number.isFinite(x) || !Number.isFinite(y)) return;
       intro.x = THREE.MathUtils.clamp(x, -1, 1);
       intro.y = THREE.MathUtils.clamp(y, -1, 1);
+      intro.pointerAt = time;
     },
     setImmersive(enabled) {
       immersive = enabled;
@@ -420,13 +457,16 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     },
     seekChapter(index) { if (!wingOnly) transform(true, index); },
     action(name) {
-      if (!wingOnly && name === 'intro-idle') {
+      if (name === 'intro-idle') {
         reset();
-        intro = { age: null, x: 0, y: 0 };
+        intro = { age: null, x: 0, y: 0, pointerAt: -4, pulse: 0 };
+        if (wingOnly && !prologue) prologue = createLightwingPrologue(root,scene,filaments.path,textures);
         announce();
         return;
       }
       if (intro) {
+        if (name === 'intro-press') intro.pulse = 1;
+        if (name === 'intro-release') intro.pulse = 0;
         if (name === 'intro-skip' || (name === 'intro-wake' && reduced)) finishIntro();
         else if (name === 'intro-wake' && intro.age === null) intro.age = 0;
         return;
@@ -437,9 +477,11 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
         announce();
       }
     },
-    refreshTextures() { photos.refreshTextures(); },
+    refreshTextures() { photos.refreshTextures(); prologue?.refresh(); },
     dispose() {
       experiment(null);
+      anatomy?.dispose();
+      endPrologue();
       exposure.dispose();
       disposed = true;
       scene.remove(root);
