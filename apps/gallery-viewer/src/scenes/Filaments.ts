@@ -1,16 +1,20 @@
 import * as THREE from 'three'
 
 // The inspection pass resamples this exact vertex path with the anchors frozen.
-const driftGLSL = `
+function particleDrift(bodyRow: number | null) {
+  return `
   vec2 drift(float k, float row, float seconds) {
     float jitter=fract(sin(k*731.+row)*4387.);
-    float spread=.012+.25*pow(jitter,4.);
+    float spread=${bodyRow === null ? '.012+.25*pow(jitter,4.)' : `row>=${bodyRow}. ? .008 : .012+.28*pow(jitter,4.)`};
     return spread*vec2(sin(k*345.+seconds*.57),cos(k*91.+seconds*.67));
   }`
+}
 
 // Each row is a strand of the sculpture. Interpolate between its moving
 // anchors on the GPU so the highlights follow the actual folds during a morph.
-export function createFilaments(parent: THREE.Group, rows: number, columns: number, mode: 'life' | 'symphony', wingRows = 0) {
+export function createFilaments(parent: THREE.Group, rows: number, columns: number, mode: 'life' | 'wing' | 'symphony', wingRows = 0) {
+  const wing = mode === 'wing'
+  const drift = particleDrift(wing ? wingRows : null)
   const count = rows * columns
   const anchors = new Float32Array(count * 4)
   const path = new THREE.DataTexture(anchors, columns, rows, THREE.RGBAFormat, THREE.FloatType)
@@ -36,11 +40,11 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
       varying vec3 light;
       varying float glare;
       const float steps=${columns - 1}.;
-      const bool life=${mode === 'life'};
+      const bool life=${mode !== 'symphony'};
       vec4 anchor(float col) {
         return texture2D(path,(vec2(col,position.y)+.5)/vec2(steps+1.,${rows}.));
       }
-      ${driftGLSL}
+      ${drift}
       void main(){
         float u=position.x, k=position.z, row=position.y;
         float a=floor(u*steps);
@@ -71,6 +75,9 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
         vec3 ice=life ? vec3(.13,.69,1.) : vec3(.43,.41,1.);
         vec3 gold=life ? vec3(1.,.52,.15) : vec3(1.,.42,.24);
         vec3 hue=mix(ice,gold,hot);
+        ${wing ? `
+        if (row>=${wingRows}.) hue=mix(vec3(1.,.64,.21),vec3(1.,.94,.72),ember);
+        ` : ''}
         glare=step(.992,k);
         gl_PointSize=scale*focus*(1.4+2.1*k+halo*16.+glare*22.+ember*1.7);
         float gain=(.22+ember*.63+jitter*.17)*(.42+.58*focus);
@@ -90,11 +97,11 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
   object.name = 'filaments'
   object.frustumCulled = false
   object.renderOrder = 1
-  const surface = createSurface(path, columns, rows, wingRows)
+  const surface = createSurface(path, columns, rows, wingRows, wing)
   surface.name = "filament-surface"
   parent.add(object, surface)
   return {
-    object, surface, path, driftGLSL,
+    object, surface, path, driftGLSL: drift,
     setPointScale(size: number) {
       pointScale = size
       uniforms.scale.value = size * budgetScale
@@ -137,7 +144,7 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
 
 // The wing membrane and the three film strips use the same moving lattice
 // as the light particles. The index buffer skips the gaps between strips.
-function createSurface(path: THREE.DataTexture, columns: number, rows: number, wingRows: number) {
+function createSurface(path: THREE.DataTexture, columns: number, rows: number, wingRows: number, wing: boolean) {
   const life = wingRows > 0
   const geometry = new THREE.PlaneGeometry(1, 1, columns - 1, rows - 1)
   const triangles = []
@@ -149,7 +156,7 @@ function createSurface(path: THREE.DataTexture, columns: number, rows: number, w
   geometry.setIndex(triangles)
   const material = new THREE.ShaderMaterial({
     uniforms: { path: { value: path }, clock: { value: 0 }, amount: { value: 1 } },
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true,
+    transparent: true, depthWrite: false, depthTest: !wing, side: THREE.DoubleSide, forceSinglePass: true,
     blending: THREE.AdditiveBlending,
     vertexShader: `
       uniform sampler2D path;
@@ -175,7 +182,29 @@ function createSurface(path: THREE.DataTexture, columns: number, rows: number, w
         float x=coord.x, y=coord.y;
         float depth=1.-smoothstep(13.,22.,distanceToLens)*.56;
         vec3 c;
-        ${life ? `
+        ${wing ? `
+          float u=abs(x-.5)*2.;
+          float v=y/${wingRows-1}.;
+          float contour=min(min(v,1.-v),1.-u);
+          // Branching radial ribs and scalloped cells, all in membrane
+          // coordinates. The narrow strokes track the folds, even up close.
+          float arc=y+.23*sin(4.6*u+v*13.)*sin(3.14159*u);
+          float cell=abs(fract(arc*.5)-.5)*2.;
+          float rib=ridge(cell,.013);
+          float branch=ridge(cell-.58*smoothstep(.36,.94,u),.008);
+          float stripe=u-.035*cos(arc*3.14159)-.012*sin(v*28.);
+          float rim=ridge(contour,.0026)+.37*ridge(contour-.017,.0015);
+          float gold=ridge(stripe-.865,.0038)+.42*ridge(stripe-.82,.002);
+          float eye=length(vec2((u-.745)*9.,(1.-cell)*1.44));
+          float pearl=ridge(eye,.14)+.58*ridge(eye-.32,.038);
+          float gleam=pow(.5+.5*cos(u*8.-v*2.-clock*1.36),4.);
+          vec3 blue=vec3(.045,.55,1.), amber=vec3(1.,.63,.21);
+          vec3 silk=mix(blue,amber,smoothstep(.68,.84,stripe));
+          c=silk*(.095+.15*gleam+.16*cell+.65*rib+.34*branch);
+          c+=amber*(1.4*rim+.86*gold+.76*pearl);
+          c+=vec3(.34,.87,1.)*(rib+.5*branch)*(.48+.52*gleam);
+          c*=smoothstep(.01,.28,u);
+        ` : life ? `
           float u=abs(x-.5)*2.;
           float v=y/${wingRows-1}.;
           float contour=min(min(v,1.-v),1.-u);

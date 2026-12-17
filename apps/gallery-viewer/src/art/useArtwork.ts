@@ -21,6 +21,7 @@ export function useArtwork() {
   const ready = ref(false), holding = ref(false)
   const canvas = ref<HTMLCanvasElement>()
   const curtain = ref<HTMLCanvasElement>()
+  const split = ref<number | null>(null)
   const stats = shallowRef<FrameStats>()
   const evidence = shallowRef<WingEvidence>()
   const inspecting = ref(false)
@@ -110,12 +111,44 @@ export function useArtwork() {
   const syncSuspension = () => send('stage:suspend', overlayOpen || pageFrozen)
   function cancelFade() {
     pending = null
-    fade?.cancel()
+    if (!fade) return
+    fade.onfinish = null
+    fade.cancel()
+    if (curtain.value) curtain.value.width = 0
     fade = undefined
+  }
+  // The transition and comparison share one bounded 2D copy. The WebGL
+  // drawing buffer is only readable during the render that produced it.
+  function snapshot() {
+    const before = curtain.value, frame = canvas.value
+    const ctx = before?.getContext('2d')
+    if (!before || !frame || !ctx) return
+    const scale = Math.min(1, 1920 / Math.max(1, frame.width, frame.height))
+    before.width = Math.round(frame.width * scale)
+    before.height = Math.round(frame.height * scale)
+    ctx.drawImage(frame, 0, 0, before.width, before.height)
+    return before
+  }
+  function reference() {
+    send('stage:reference', () => {
+      if (split.value !== null && !snapshot()) compare(null)
+    })
+  }
+  function compare(value: number | null) {
+    const wasOpen = split.value !== null
+    split.value = value
+    if (wasOpen === (value !== null)) return
+    cancelFade()
+    if (value !== null) reference()
+    else {
+      send('stage:reference')
+      if (curtain.value) curtain.value.width = 0
+    }
   }
   function inspect(layer: InspectionLayer, glide = true) {
     cancelFade()
-    if (glide && !reduced.value && curtain.value && layer !== state.value.inspectionLayer) {
+    if (layer === 'combined') compare(null)
+    if (glide && split.value === null && !reduced.value && curtain.value && layer !== state.value.inspectionLayer) {
       // A fresh render is necessary: WebGL does not preserve the drawing buffer.
       pending = layer
       engine?.wakeUp()
@@ -125,22 +158,20 @@ export function useArtwork() {
     if (!pending) return
     const layer = pending
     pending = null
-    const before = curtain.value, frame = canvas.value
-    if (before && frame && !reduced.value) {
-      // One temporary 2D image for a dissolve, never the source of a layer.
-      const scale = Math.min(1, 1920 / Math.max(1, frame.width, frame.height))
-      before.width = Math.round(frame.width * scale)
-      before.height = Math.round(frame.height * scale)
-      const ctx = before.getContext('2d')
-      if (ctx) {
-        ctx.drawImage(frame, 0, 0, before.width, before.height)
-        fade = before.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1100, easing: 'ease-in-out' })
+    const before = snapshot()
+    if (before) {
+      fade = before.animate([
+        { opacity: 1, maskPosition: '100% 0' }, { opacity: 1, maskPosition: '0% 0' }
+      ], { duration: 960, easing: 'cubic-bezier(.35,0,.65,1)' })
+      fade.onfinish = () => {
+        before.width = 0
+        fade = undefined
       }
     }
     send('stage:inspect-layer', layer)
   }
   function setOverlayOpen(open: boolean) {
-    if (!open) cancelFade()
+    if (!open) { cancelFade(); compare(null) }
     overlayOpen = open
     syncSuspension()
     if (!open && reduced.value && state.value.playing) act('pause')
@@ -157,6 +188,7 @@ export function useArtwork() {
     release()
     immersive.value = false
     inspecting.value = false
+    split.value = null
     stats.value = undefined
     evidence.value = undefined
     overlayOpen = false
@@ -196,6 +228,10 @@ export function useArtwork() {
         } else if (performance.now() - openedAt >= AUTO_WAKE_MS) begin()
       })
       bus.on('stage:inspection-data', (info: WingEvidence) => { evidence.value = info })
+      bus.on('resize', () => {
+        if (fade) cancelFade()
+        if (split.value !== null) reference()
+      })
       bus.on('metrics:update', (metrics: EngineMetrics) => {
         if (overlayOpen && canvas.value) {
           if (pending) { composeTransition(); return }
@@ -243,5 +279,5 @@ export function useArtwork() {
     motion.removeEventListener('change', changeMotion)
     release()
   })
-  return { entering, ready, holding, steer, hold, cancelHold, activate, skip, replay, inspect, inspecting, stats, evidence, curtain, cancelFade, phase, reduced, state, canvas, immersive, send, setOverlayOpen, act, load }
+  return { entering, ready, holding, steer, hold, cancelHold, activate, skip, replay, inspect, inspecting, stats, evidence, curtain, cancelFade, split, compare, phase, reduced, state, canvas, immersive, send, setOverlayOpen, act, load }
 }

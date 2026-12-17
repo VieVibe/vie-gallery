@@ -27,7 +27,7 @@ export interface SceneContext {
   getQuality?(): 'low' | 'mid' | 'high'
   hasNextPortalGroup?(): boolean
   crossPortalGroup?(): void
-  makePhotos(count: number, width: number, height: number, finish?: 'scale' | 'film'): PhotoInstances
+  makePhotos(count: number, width: number, height: number, finish?: 'scale' | 'film' | 'wing'): PhotoInstances
   report(text: string): void
   onIndex?(index: number): void
   onIntroComplete?(): void
@@ -41,7 +41,7 @@ export function isInspectionLayer(value: unknown): value is InspectionLayer {
 
 export interface MemoryScene {
   inspectionData?(): import('./WingAnatomy').WingEvidence | undefined
-  inspectLayer?(layer: InspectionLayer): void
+  inspectLayer?(layer: InspectionLayer, preserveAnatomy?: boolean): void
   experiment?(settings: WingStudy | null): void
   update(time: number, delta: number, input: SceneInput): void
   resize(width: number, height: number): void

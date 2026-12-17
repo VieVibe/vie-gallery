@@ -499,7 +499,7 @@ test('the six views expose the active shaders, topology and motion seeds without
     assert.notEqual(data.original, data.deformed)
     assert.equal(f.scene.getObjectByName('wing-anatomy'), undefined)
     const membrane = f.scene.getObjectByName('filament-surface') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
-    const particles = f.scene.getObjectByName('filaments') as THREE.Points
+    const particles = f.scene.getObjectByName('filaments') as THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>
     f.api.inspectLayer!('material')
     assert.ok(membrane.visible && particles.visible)
     f.api.inspectLayer!('geometry')
@@ -509,16 +509,30 @@ test('the six views expose the active shaders, topology and motion seeds without
     assert.equal(facets.material.wireframe, false)
     f.api.inspectLayer!('wireframe')
     assert.equal(facets.material.wireframe, true)
+    f.api.inspectLayer!('combined', true)
+    assert.equal(facets.visible, false)
+    f.api.inspectLayer!('wireframe')
+    assert.equal(f.scene.getObjectByName('wing-facets'), facets, 'a comparison reuses the same diagnostic mesh')
+    assert.equal(facets.visible, true)
     f.api.inspectLayer!('trajectories')
     const tracks = f.scene.getObjectByName('wing-particle-tracks')!
     assert.equal(tracks.visible, true)
-    const lines = tracks.children[0] as THREE.LineSegments
+    const lines = tracks.children[0] as THREE.LineSegments<THREE.BufferGeometry, THREE.ShaderMaterial>
     const seeds = particles.geometry.getAttribute('position')
+    assert.ok(facets.visible && !facets.material.depthWrite, 'the frozen outline must not hide any drift path')
+    assert.equal(lines.material.uniforms.clock, particles.material.uniforms.clock)
+    assert.equal(lines.material.uniforms.scale, particles.material.uniforms.scale)
+    assert.equal(lines.material.uniforms.path.value, membrane.material.uniforms.path.value)
     assert.equal(lines.geometry.getAttribute('position').count, 840 * 16 * 2)
     assert.equal(lines.geometry.getAttribute('position').getZ(32), seeds.getZ(1))
+    f.api.inspectLayer!('geometry')
+    assert.equal(facets.material.depthWrite, true)
     f.api.inspectLayer!('coordinates')
     assert.equal(tracks.visible, false)
     assert.equal(f.scene.getObjectByName('wing-rest-coordinates')!.visible, true)
+    const marker = f.scene.getObjectByName('wing-rest-sample') as THREE.Points
+    const point = new THREE.Vector3().fromBufferAttribute(marker.geometry.getAttribute('position'), 0)
+    assert.equal(point.toArray().map(n => n.toFixed(2)).join(', '), data.original)
     let disposed = false
     lines.geometry.addEventListener('dispose', () => { disposed = true })
     f.api.inspectLayer!('combined')

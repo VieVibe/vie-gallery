@@ -7,7 +7,7 @@ import WingInspection from './WingInspection.vue'
 import type { WingStudy } from '../scenes/wingStudy'
 
 const { entering, ready, holding, steer, hold, cancelHold, activate, skip, replay, inspect, inspecting, stats, evidence,
-  curtain, cancelFade, phase, reduced, state, canvas, immersive, send, setOverlayOpen, act, load } = useArtwork()
+  curtain, cancelFade, split, compare, phase, reduced, state, canvas, immersive, send, setOverlayOpen, act, load } = useArtwork()
 const notes = ref<HTMLDialogElement>()
 const inspection = ref<InstanceType<typeof WingInspection>>()
 const awaken = ref<HTMLButtonElement>()
@@ -54,11 +54,12 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <main class="vie-art" :data-phase="phase" :data-world="wing.id" :class="{ immersive, inspecting, entering }" @pointermove="steer">
+  <main class="vie-art" :data-phase="phase" :data-world="wing.id" :class="{ immersive, inspecting, entering }"
+    :style="split === null ? undefined : { '--ratio': split / 100 }" @pointermove="steer">
     <img v-if="!live && !entering" class="plate" :src="wing.still" :alt="wing.title + ' · 光翼静帧'">
     <canvas v-if="phase !== 'fallback'" ref="canvas" class="stage" :inert="!live"
       :aria-label="wing.title + '。' + wing.hint" :tabindex="live ? 0 : -1" />
-    <canvas v-if="inspecting" ref="curtain" class="stage dissolve" aria-hidden="true" />
+    <canvas v-if="inspecting" ref="curtain" class="stage dissolve" :class="{ comparing: split !== null }" aria-hidden="true" />
     <div v-if="!entering" class="shade" aria-hidden="true"></div>
     <div v-if="entering" class="intro" aria-label="序幕">
       <section class="intro-title" :class="{ departing: phase === 'waking' }" :inert="phase === 'waking'">
@@ -137,7 +138,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
       <Icon name="x" :size="20" :stroke-width="1.5" />
     </button>
     <WingInspection v-if="live" ref="inspection" :layer="state.inspectionLayer ?? 'combined'"
-      :evidence="evidence" :stats="stats" :reduced="reduced" @layer="inspect" @study="wingStudy" @close="closeInspection" />
+      :evidence="evidence" :stats="stats" :reduced="reduced" :split="split" @compare="compare"
+      @layer="inspect" @study="wingStudy" @close="closeInspection" />
     <dialog ref="notes" aria-labelledby="note-title" @close="setOverlayOpen(false)" @click.self="notes?.close()">
       <article>
         <img :src="wing.still" alt="" loading="lazy">

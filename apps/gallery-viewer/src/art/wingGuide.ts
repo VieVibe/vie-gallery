@@ -2,13 +2,13 @@ import type { InspectionLayer } from '../scenes/types'
 import type { WingEvidence } from '../scenes/WingAnatomy'
 
 export const layers = [
-  { id: 'combined', name: '最终渲染画面', title: '一只蝴蝶，许多张照片', text: '先记住这道金边。沿着它向里拆，照片会退去，最后只剩下决定蝶翼弧度的点。' },
-  { id: 'material', name: '光影与材质', title: '金边从何而来？', text: '拿掉照片，留下发光的翼膜和粒子。由内向外，着色器把冷蓝融成琥珀，细小的高光沿翼脉起伏。' },
-  { id: 'geometry', name: '几何结构', title: '一张会折叠的薄面', text: '褪去纹理，用明暗读出三角面的朝向。左右翼沿身体折叠，越靠近翼尖，同一角度带来的位移越大。' },
-  { id: 'wireframe', name: '线框模型', title: '翼脉下面是三角形', text: '不再填充面，只画它们的边。每个小格沿对角线分成两片，身体和触角不在这张翼膜里。' },
-  { id: 'trajectories', name: '粒子运动轨迹', title: '一个光点走过的弧线', text: '固定这一帧的翼面，单独回推粒子自身的漂移。金点是此刻，蓝色尾迹回溯 3 秒，不包含整只蝴蝶的位移。' },
-  { id: 'coordinates', name: '数学曲线与原始坐标', title: '回到第一条曲线', text: '金线是镜像的样条，蓝点是加上厚度、还没有振翅的原始坐标。白点标出右翼一枚照片的中心。' }
-] as const satisfies readonly {id: InspectionLayer; name:string; title:string; text:string}[]
+  { id: 'combined', name: '最终渲染画面', label: '成片', title: '七张照片长成的翅膀', text: '沿着翼脉看，每枚鳞片里都藏着一张照片。如果拿走照片，翼尖那道金边还在吗？' },
+  { id: 'material', name: '光影与材质', label: '材质', title: '照片退去，金边还在', text: '金边和眼斑都画在半透明的翼膜上。沿着蓝色翼脉聚散的细小光点，来自另一层光丝。' },
+  { id: 'geometry', name: '几何结构', label: '几何', title: '一次振翅的折痕', text: '看翼根到翼尖的明暗变化。每块小平面的亮度取决于朝向，折痕勾出了翅膀弯曲的方向。' },
+  { id: 'wireframe', name: '线框模型', label: '线框', title: '翼脉下面的三角网', text: '顺着金边往里看，每个小格都被对角线分成两片。630 个锚点撑起了整张翼膜。' },
+  { id: 'trajectories', name: '粒子运动轨迹', label: '轨迹', title: '光点从哪里来？', text: '浅蓝线勾出定格的翼面。金点停在此刻，蓝色尾迹回推光点自身 3 秒的漂移。' },
+  { id: 'coordinates', name: '数学曲线与原始坐标', label: '坐标', title: '回到第一条曲线', text: '金线决定双翼轮廓，蓝点是振翅前的锚点。打开技术实现，看看白圈里那枚鳞片的坐标。' }
+] as const satisfies readonly {id: InspectionLayer; name:string; label:string; title:string; text:string}[]
 
 export function explain(layer: InspectionLayer, data: WingEvidence) {
   const d = data
@@ -21,8 +21,8 @@ export function explain(layer: InspectionLayer, data: WingEvidence) {
     }
     case 'geometry': return {
       source:'Filaments.ts · 翼膜顶点 GLSL', code:d.surfaceCode,
-      equation:'θ = 0.34 sin(29φ) − 0.12\nx′ = x cos θ    z′ = z + |x| sin θ',
-      math:'自然振翅时 φ 为 108 秒循环相位；两翼的深度同向变化。当前折角 ' + (d.fold*180/Math.PI).toFixed(1) + '°。减少动态时折角为零。收拢时还会叠加旋转和缩放。',
+      equation:'θ = 0.34 sin(29φ − 0.52u²) − 0.12\nx′ = x cos θ    z′ = z + |x| sin θ',
+      math:'自然振翅时，φ 为 108 秒循环相位，|u| 从翼根的 0 增至翼尖的 1。翼尖比翼根晚约 0.31 秒。当前翼根折角 ' + (d.fold*180/Math.PI).toFixed(1) + '°。减少动态时折角为零。收拢时还会叠加旋转和缩放。',
       tradeoff:'CPU 只更新锚点和照片姿态。GPU 使用同一批坐标铺出翼面；这里用屏幕空间导数计算面法线，直接显出折痕。'
     }
     case 'wireframe': return {
@@ -39,7 +39,7 @@ export function explain(layer: InspectionLayer, data: WingEvidence) {
     }
     case 'coordinates': return {
       source:'Filaments.ts · 翼面采样 GLSL', code:d.surfaceCode,
-      equation:'r = |u|^0.83    w = 1 + 0.05 cos(18πv)\nx = sign(u) (0.04 + Cₓ(v) r w)',
+      equation:'r = |u|^0.83    w = 1 + 0.022 cos(18πv)\nx = sign(u) (0.04 + Cₓ(v) r w)',
       math:'每侧以 ' + d.controls + ' 个控制点生成 Catmull–Rom 样条 C。v 沿轮廓取样，u 表示带方向的展翼位置。白点 ' + d.sample + ' 的局部坐标：\n原始 (' + d.original + ')\n此帧 (' + d.deformed + ')',
       tradeoff:'原始形状只在构造时计算一次；变形后按网格写入一张浮点纹理。纹理坐标加半个像素，正好读到每个锚点的中心。'
     }

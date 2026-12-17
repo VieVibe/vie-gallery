@@ -97,9 +97,28 @@ h2 { font-size:30px }
   .cue { margin-top:4px }
 }
 
-.dissolve { pointer-events:none; opacity:0 }
+.inspecting {
+  --start:35vw; --span:60vw;
+  --cut:calc(var(--start) + var(--ratio, .5) * var(--span));
+}
+.dissolve { pointer-events:none; opacity:0; mask-image:linear-gradient(90deg,transparent 35%,#000 65%); mask-size:300% 100% }
+.dissolve.comparing { opacity:1; mask:none; clip-path:inset(0 calc(100% - var(--cut)) 0 0) }
 .inspecting .mast { visibility:hidden }
-@media (max-aspect-ratio: 1/1) { .inspecting .stage { transform:translateY(-17%) } .inspecting .shade { background:none } }
+/* Keep the slider's left stop past the controls, with its midpoint on the thorax. */
+@media(max-width:1040px), (max-height:630px) {
+  .inspecting { --start:max(35vw, min(35vw,314px) + 36px); --span:calc(130vw - 2 * var(--start)) }
+}
+@media(max-height:480px) and (orientation:landscape) {
+  .inspecting { --start:calc(38vw + 30px) }
+}
+@media (max-aspect-ratio: 1/1), (max-width:700px) and (min-height:551px) {
+  .inspecting { --start:5vw; --span:90vw }
+  .inspecting .stage { transform:translateY(-20%) }
+  .inspecting .shade { background:none }
+}
+@media(min-width:650px) and (orientation:portrait) {
+  .inspecting .stage { transform:translateY(-15%) }
+}
 
 /* The opening is deliberately its own letterpress on black, not the work
    shell with a title over an already assembled butterfly. */

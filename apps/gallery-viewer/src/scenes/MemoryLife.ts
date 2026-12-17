@@ -21,7 +21,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   scene.add(root);
   const exposure = createExposure(scene, 'life');
   const print = allowFocalPrint ? createFocalPrint(scene, camera) : undefined;
-  const filaments = createFilaments(root, ROWS + STREAMS, COLS, 'life', ROWS);
+  const filaments = createFilaments(root, ROWS + STREAMS, COLS, wingOnly ? 'wing' : 'life', ROWS);
   let selected = 0, focusTime = 0, immersive = false;
   let frame = stageFrame(1024, 700, immersive);
   let viewportWidth = 1024, viewportHeight = 700;
@@ -30,7 +30,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   camera.fov = 45;
   camera.near = 0.1;
   camera.far = 100;
-  const photos = makePhotos(COUNT, 1, 1);
+  const photos = makePhotos(COUNT, 1, 1, wingOnly ? 'wing' : 'scale');
   photos.group.name = "wing-instances";
   root.add(photos.group);
   const trails = createEffectTrails(root, '#99dfff', getQuality);
@@ -49,10 +49,13 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
 
   // A swallowtail in flight. Each spoke runs from the thorax to the
   // scalloped trailing edge, with a longer tail on each hindwing.
-  const outline = new THREE.SplineCurve([
+  const outline = new THREE.SplineCurve((wingOnly ? [
+    [.74,1.52], [2.72,3.15], [5.56,3.94], [5.1,2.17], [4.28,.86], [2.32,.03],
+    [3.87,-.74], [3.48,-2.05], [2.35,-2.64], [1.85,-3.97], [.98,-2.24], [.29,-1.36]
+  ] : [
     [1.15,2.28], [3.1,3.33], [5.52,3.86], [5.28,2.32], [4.33,.98], [2.64,.04],
     [3.9,-.55], [3.74,-1.86], [2.54,-2.65], [1.98,-3.96], [1.24,-2.41], [.46,-1.73]
-  ].map(([x,y]) => new THREE.Vector2(x,y)));
+  ]).map(([x,y]) => new THREE.Vector2(x,y)));
   for (let i = 0; i < COUNT; i++) {
     const size = 0.73 + hash(i + 41) * 0.52;
     const light = 0.58 + hash(i + 3) * 0.42;
@@ -67,13 +70,15 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       const edge = Math.abs(u);
       const wing = outline.getPoint(gridV);
       const radius = Math.pow(edge,.83), sign = Math.sign(u);
-      const w = 1 + .05 * Math.cos(gridV * TAU * 9);
+      const w = 1 + (wingOnly ? .022 : .05) * Math.cos(gridV * TAU * 9);
       const x = sign * (.04 + wing.x * radius * w);
       const y = wing.y * radius + .55 - .96 * v;
+      // Leave a translucent margin around the outermost row of scales.
+      const taper = wingOnly ? 1 - .78 * smoothStep((edge - .84) / .16) : 1;
       put(shapes[0], i, x, y,
         Math.sin(radius * Math.PI) * .8 - .13 * x * sign + .18 * Math.sin(v * TAU * 3),
         -.2 + v * .44, -.46 * u, Math.atan2(wing.y * sign, wing.x),
-        (.27 + wing.length() * .045) * size, (.08 + .275 * radius) * size);
+        (.27 + wing.length() * .045) * size * taper, (.08 + .275 * radius) * size * taper);
       if (wingOnly) continue;
 
       // A translucent-looking bell built from overlapping photographic scales.
@@ -103,8 +108,8 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       const phase = ribbon * 0.62;
       const antenna = Math.abs(s) === 3;
       put(shapes[0], i,
-        antenna ? Math.sign(s) * (.025 + .97 * p * p) : s * .065 * (1 - p * .72),
-        antenna ? .64 + p * 1.48 : .79 - p * 2.61,
+        antenna ? Math.sign(s) * (.025 + (wingOnly ? .88 : .97) * p * p) : s * .065 * (1 - p * .72),
+        antenna ? .64 + p * (wingOnly ? 1.85 : 1.48) : .79 - p * 2.61,
         1.08 + Math.sin(p * Math.PI) * .34,
         .08, s * .05, 0,
         (antenna ? .045 : .17 - p * .08) * size, (antenna ? .06 : .16) * size);
@@ -323,7 +328,8 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     compose();
     const targetWeight = (manual ? form : chapter.to) === 0 ? 1 : 0;
     wingWeight = THREE.MathUtils.lerp(manual ? initialWeight : form === 0 ? 1 : 0, targetWeight, blend);
-    const rest = Math.sin(phase * 29) * .34 - .12 + gather * Math.sin(time * 4.3) * .095;
+    const rootBeat = Math.sin(phase * 29) * .34;
+    const rest = rootBeat - .12 + gather * Math.sin(time * 4.3) * .095;
     const stroke = .27 - .63 * Math.cos((lift - 1.28) * 12);
     const flap = reduced ? 0 : THREE.MathUtils.lerp(rest + draw * .82, stroke, flight);
 
@@ -343,14 +349,22 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       }
       const u = i < BODY ? (i % COLS) / (COLS - 1) * 2 - 1 : (Math.floor((i - BODY) / STEPS) - 3) / 3;
       const tissue = i < BODY ? 0.11 : 0.24 * v;
-      const wave = reduced ? 0 : Math.sin(phase * 31 + v * 5 + u * 2.2) * tissue
+      let wave = reduced ? 0 : Math.sin(phase * 31 + v * 5 + u * 2.2) * tissue
         + Math.sin(phase * 11 + v * 7 - u * 2) * activity * (.35 + .65 * v);
+      // Keep the abdomen together. Only the tips of the antennae sway
+      // independently, otherwise the five body strands separate in flight.
+      if (wingOnly && i >= BODY && !reduced) {
+        wave = Math.sin(phase * 11 - v * 1.8) * .055 * v;
+        if (Math.abs(u) === 1) wave += .1 * v * v * Math.sin(phase * 23 + u);
+      }
       let x = current[k], y = current[k + 1], z = current[k + 2];
       x *= 1 + Math.sin(phase * 7) * activity * .14;
       if (i < BODY) { y += wave * Math.abs(u); z += wave * 1.45; }
       else { x += wave; z += wave * 0.8; }
       const release = reduced ? 0 : Math.sin(Math.PI * Math.max(0, Math.min(1, (bloomAge - v * .35) / 1.15))) ** 2;
-      const fold = foldAtFrame;
+      // The tip trails the root, then catches up as the stroke reverses.
+      const lag = wingOnly && i < BODY && !reduced ? (.34 * Math.sin(phase * 29 - .52 * u * u) - rootBeat) * (1 - flight) : 0;
+      const fold = foldAtFrame + lag;
       if (i < BODY) {
         z += Math.abs(x) * Math.sin(fold);
         x *= Math.cos(fold);
@@ -371,10 +385,11 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       dummy.updateMatrix();
       photos.setMatrix(i, dummy.matrix);
       const light = lights[i] * (.72 + release * .18);
-      const warmth = smoothStep((Math.abs(u) + .12 * Math.sin(v * 15) - .54) * 3);
+      const warmth = wingOnly ? (i >= BODY ? 1 : smoothStep((Math.abs(u) - .66) * 4))
+        : smoothStep((Math.abs(u) + .12 * Math.sin(v * 15) - .54) * 3);
       tint.setRGB(light * (.24 + warmth * 1.26), light * (.8 - warmth * .23), light * (1.35 - warmth * 1.1));
       photos.setColor(i, tint);
-      const gain = i >= BODY ? .20 : .40 + .78 * Math.abs(u);
+      const gain = wingOnly ? (i >= BODY ? .25 : .30 + .54 * Math.abs(u)) : (i >= BODY ? .20 : .40 + .78 * Math.abs(u));
       filaments.set(i, xx, yy, zz, gain);
     }
     photos.flush();
@@ -408,7 +423,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
         figure.resize(viewportWidth, viewportHeight);
         figure.refreshTextures();
         figure.update(0, 0, input);
-        if (portrait) model.position.y += .7;
+        if (portrait && !wingOnly) model.position.y += .7;
         model.rotation.y += settings.yaw * Math.PI / 180;
         sparks.material.uniforms.intensity.value *= settings.glow / 100;
       }
@@ -449,7 +464,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     inspectionData() {
       return lab?.frame.figure.inspectionData?.() ?? readWingEvidence(filaments, photos.group, ROWS, shapes[0], STRIDE, outline, foldAtFrame);
     },
-    inspectLayer(layer) {
+    inspectLayer(layer, preserveAnatomy = false) {
       activeLayer = layer;
       lab?.frame.figure.inspectLayer?.(layer);
       const combined = layer === 'combined';
@@ -464,7 +479,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
         anatomy ??= createWingAnatomy(root, filaments, shapes[0], STRIDE, outline);
       }
       anatomy?.show(layer);
-      if (combined && anatomy) { anatomy.dispose(); anatomy = undefined; }
+      if (combined && anatomy && !preserveAnatomy) { anatomy.dispose(); anatomy = undefined; }
     },
     update,
     resize,

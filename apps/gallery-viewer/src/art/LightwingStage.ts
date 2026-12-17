@@ -18,6 +18,7 @@ export class LightwingStage implements ViewerStage {
   private playing = false
   private suspended = false
   private layer: InspectionLayer = 'combined'
+  private capture?: () => void
   private pointers = new Map<number, PointerEvent>()
   private span = 0
   private readonly listeners = new AbortController()
@@ -29,6 +30,7 @@ export class LightwingStage implements ViewerStage {
       ['world:action', this.action], ['stage:suspend', this.suspend],
       ['stage:immersive', this.frame], ['stage:intro-pointer', this.steer],
       ['stage:wing-study', this.study], ['stage:inspect-layer', this.inspect],
+      ['stage:reference', this.reference],
       ['config:update', this.motion]
     ] as const
   }
@@ -85,6 +87,7 @@ export class LightwingStage implements ViewerStage {
     if (this.suspended === suspended) return
     this.cancel()
     if (!suspended) {
+      this.capture = undefined
       this.figure.experiment?.(null)
       this.figure.inspectLayer?.('combined')
       this.layer = 'combined'
@@ -104,6 +107,7 @@ export class LightwingStage implements ViewerStage {
     this.figure.experiment?.(settings)
     this.context.emit('stage:inspection-data', this.figure.inspectionData?.())
   }
+  private reference = (capture?: () => void) => { this.capture = capture }
   private key = (event: KeyboardEvent) => {
     if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || ![' ', 'Enter'].includes(event.key)) return
     event.preventDefault()
@@ -166,7 +170,24 @@ export class LightwingStage implements ViewerStage {
   }
   isStill() { return this.suspended || !this.playing || this.context.reducedMotion() }
   update(delta: number) {
-    if (this.suspended) return
+    if (this.suspended) {
+      // Once on comparison entry or resize, before the regular layer draw.
+      // Both passes finish in the same frame without advancing the clock.
+      if (this.capture) {
+        const copy = this.capture
+        this.capture = undefined
+        const { renderer, scene, camera } = this.context
+        this.figure.inspectLayer?.('combined', true)
+        try {
+          renderer.render(scene, camera)
+          copy()
+        } finally {
+          this.figure.inspectLayer?.(this.layer)
+          renderer.info.reset()
+        }
+      }
+      return
+    }
     let changed = false
     this.context.photos.forEach((photo, i) => {
       const texture = (photo.material as THREE.MeshStandardMaterial).map ?? this.placeholder

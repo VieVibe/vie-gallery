@@ -40,7 +40,18 @@ export function makePhotoInstances(textures: THREE.Texture[]) {
             vec2 p=abs(vUv*2.-1.);
             float edge;
             vec3 light;
-            ${finish === 'scale' ? `
+            ${finish === 'wing' ? `
+              // A tapered scale with a narrow glint along one bevel. Keep the
+              // middle clear so the source photograph still reads up close.
+              vec2 q=vUv*2.-1.;
+              edge=1.-q.x*q.x-abs(q.y+.085*(1.-q.x*q.x));
+              if(edge<0.) discard;
+              vec3 image=texture2D(film,vUv).rgb;
+              float luma=dot(image,vec3(.21,.72,.07));
+              light=mix(vec3(.12,.68,1.),vec3(1.,.62,.23),smoothstep(.24,.83,tint.r));
+              vec3 c=mix(image,light*luma,.24)*tint;
+              c+=light*(.005+(.055+.065*max(0.,q.y))*exp(-edge*12.));
+            ` : finish === 'scale' ? `
               edge=1.-length(p*vec2(1.,.88));
               if(edge<0.) discard;
               light=mix(vec3(.07,.6,1.),vec3(1.,.52,.14),smoothstep(.3,.95,tint.r));
