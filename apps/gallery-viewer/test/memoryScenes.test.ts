@@ -12,13 +12,14 @@ function fixture(factory: (context: SceneContext) => MemoryScene, count = 3, get
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1024 / 700, .1, 200)
   const textures = Array.from({ length: count }, () => new THREE.Texture())
   const indices: number[] = []
+  const reports: string[] = []
   let entrances = 0
   const api = factory({ THREE, scene, camera, textures, getQuality, allowFocalPrint, lifeComposition, makePhotos: makePhotoInstances(textures),
-    report: () => {}, onIndex: index => indices.push(index), onIntroComplete: () => entrances++ })
+    report: text => reports.push(text), onIndex: index => indices.push(index), onIntroComplete: () => entrances++ })
   api.resize(1024, 700)
   const controls = input()
   api.update(0, 0, controls)
-  return { scene, camera, textures, indices, api, controls, entrances: () => entrances }
+  return { scene, camera, textures, indices, reports, api, controls, entrances: () => entrances }
 }
 function transforms(scene: THREE.Scene) {
   const matrices: number[] = []
@@ -136,7 +137,94 @@ test('a frozen wing follows a rotated viewport without advancing any anchor or l
   } finally { f.api.dispose() }
 })
 
-test('the public butterfly leaves room for the title and tools throughout a sweep, pulse and release', () => {
+test('three lightwing gestures perform two strokes, a bank and a travelling flash on the same wing', () => {
+  const f = fixture(createMemoryLife, 7, undefined, false, 'wing')
+  const idle = fixture(createMemoryLife, 7, undefined, false, 'wing')
+  const root = f.scene.getObjectByName('memory-life')!
+  const still = idle.scene.getObjectByName('memory-life')!
+  const uniforms = (f.scene.getObjectByName('filaments') as THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms
+  const anchors = uniforms.path.value.image.data as Float32Array
+  const fold = () => f.api.inspectionData!().fold - idle.api.inspectionData!().fold
+  const step = (frames: number) => { tick(f.api, f.controls, frames); tick(idle.api, idle.controls, frames) }
+  try {
+    f.reports.length = 0
+    f.api.action('primary')
+    step(15)
+    assert.ok(fold() < -.9)
+    const nearTip = anchors[119 * 4 + 2]
+    step(7)
+    assert.ok(anchors[119 * 4 + 2] < nearTip - .5, 'the wing tip follows the root')
+    step(13)
+    assert.ok(fold() > .2)
+    step(20)
+    assert.ok(fold() < -.8)
+    step(74)
+    assert.deepEqual(transforms(f.scene), transforms(idle.scene))
+
+    f.api.action('primary')
+    step(36)
+    assert.ok(root.position.y > still.position.y + .2)
+    step(23)
+    assert.ok(root.position.x > still.position.x + .8 && root.rotation.y < -.95)
+    step(23)
+    assert.ok(root.position.y < still.position.y - .2)
+    step(48)
+    assert.ok(root.position.equals(still.position) && root.rotation.equals(still.rotation))
+
+    f.api.action('primary')
+    step(18)
+    const gain = (col: number) => anchors[4 * col + 3]
+    assert.ok(gain(14) > 1.8 && gain(29) < 1)
+    step(30)
+    assert.ok(gain(14) < .5 && gain(22) > 2 && gain(29) < 1)
+    step(34)
+    assert.ok(gain(29) > 2 && uniforms.scatter.value > .4)
+    step(48)
+    assert.ok(gain(29) < 1 && uniforms.scatter.value === 0)
+    assert.deepEqual(transforms(f.scene), transforms(idle.scene))
+    f.api.action('primary')
+    assert.deepEqual(f.reports, ['振翅','回旋','流光','振翅'])
+    assert.equal(f.api.getChapter!(), 0)
+    assert.deepEqual(f.indices, [])
+  } finally { f.api.dispose(); idle.api.dispose() }
+})
+
+test('a new gesture continues from the paused pose and replay and reduced motion clear the action', () => {
+  const f = fixture(createMemoryLife, 7, () => 'low', false, 'wing')
+  const root = f.scene.getObjectByName('memory-life')!
+  const uniforms = (f.scene.getObjectByName('filaments') as THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>).material.uniforms
+  const snapshot = () => [root.position.toArray(), root.rotation.toArray(), uniforms.scatter.value,
+    uniforms.path.value.image.data.slice(), transforms(f.scene)]
+  try {
+    for (const frames of [18,55,78,1,2,1,1,3,2]) {
+      const before = snapshot()
+      f.api.action('primary')
+      f.api.update(90, 0, f.controls)
+      assert.deepEqual(snapshot(), before)
+      tick(f.api, f.controls, frames)
+    }
+    f.api.action('intro-idle')
+    f.api.action('intro-skip')
+    f.api.action('primary')
+    assert.equal(f.reports.at(-1), '振翅')
+    tick(f.api, f.controls, 16)
+    f.controls.reducedMotion = true
+    f.api.update(90, 0, f.controls)
+    const still = snapshot()
+    const count = f.reports.length
+    f.api.action('primary')
+    tick(f.api, f.controls)
+    assert.equal(f.reports.length, count)
+    assert.deepEqual(snapshot(), still)
+    assert.equal(uniforms.scatter.value, 0)
+    f.controls.reducedMotion = false
+    f.api.update(90, 0, f.controls)
+    f.api.action('primary')
+    assert.equal(f.reports.at(-1), '振翅')
+  } finally { f.api.dispose() }
+})
+
+test('the public butterfly leaves room for the title and tools throughout a sweep, all gestures and release', () => {
   const matrix = new THREE.Matrix4(), point = new THREE.Vector3()
   for (const [width, height] of [[320,568], [390,844], [768,1024], [640,320], [844,390], [1440,900]]) {
     const f = fixture(createMemoryLife, 7, undefined, false, 'wing')
@@ -147,7 +235,7 @@ test('the public butterfly leaves room for the title and tools throughout a swee
       for (let t = 0; t < 240; t++) {
         f.controls.x = Math.sin(t / 25)
         f.controls.y = Math.cos(t / 25)
-        if (t === 100) f.api.action('primary')
+        if (t === 30 || t === 80 || t === 130) f.api.action('primary')
         f.controls.down = t >= 200 && t < 220
         f.controls.released = t === 220
         f.api.update(t / 20, .05, f.controls)

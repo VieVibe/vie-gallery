@@ -27,7 +27,7 @@ export function useArtwork() {
   const inspecting = ref(false)
   let pending: InspectionLayer | null = null
   let fade: Animation | undefined
-  type Playback = { playing: boolean; inspectionLayer: InspectionLayer }
+  type Playback = { playing: boolean; inspectionLayer: InspectionLayer; gesture?: '振翅' | '回旋' | '流光' }
   const state = shallowRef<Playback>({ playing: false, inspectionLayer: 'combined' })
   const immersive = ref(false)
   let engine: ViewerEngine | undefined

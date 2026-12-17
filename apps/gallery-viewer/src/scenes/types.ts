@@ -27,7 +27,7 @@ export interface SceneContext {
   getQuality?(): 'low' | 'mid' | 'high'
   hasNextPortalGroup?(): boolean
   crossPortalGroup?(): void
-  makePhotos(count: number, width: number, height: number, finish?: 'scale' | 'film' | 'wing'): PhotoInstances
+  makePhotos(count: number, width: number, height: number, finish?: 'scale' | 'film' | 'wing', grade?: Three.Matrix3): PhotoInstances
   report(text: string): void
   onIndex?(index: number): void
   onIntroComplete?(): void

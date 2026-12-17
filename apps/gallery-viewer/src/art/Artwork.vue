@@ -15,6 +15,7 @@ const inspectButton = ref<HTMLButtonElement>()
 const immerseButton = ref<HTMLButtonElement>()
 const exitButton = ref<HTMLButtonElement>()
 const live = computed(() => phase.value === 'live')
+const nextGesture = { 振翅: '回旋', 回旋: '流光', 流光: '振翅' }
 
 async function setImmersive(enabled: boolean) {
   immersive.value = enabled
@@ -54,7 +55,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <main class="vie-art" :data-phase="phase" :data-world="wing.id" :class="{ immersive, inspecting, entering }"
+  <main class="vie-art" :data-phase="phase" :data-world="wing.id" :data-gesture="state.gesture" :class="{ immersive, inspecting, entering }"
     :style="split === null ? undefined : { '--ratio': split / 100 }" @pointermove="steer">
     <img v-if="!live && !entering" class="plate" :src="wing.still" :alt="wing.title + ' · 光翼静帧'">
     <canvas v-if="phase !== 'fallback'" ref="canvas" class="stage" :inert="!live"
@@ -118,7 +119,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         <template v-if="live">
           <p class="hint">{{ reduced ? '静静欣赏光翼' : wing.hint }}</p>
           <div class="cue">
-            <button v-if="!reduced" class="perform" @click="act('primary')"><Icon name="memory-life" :stroke-width="1.5" />轻振光翼</button>
+            <button v-if="!reduced" class="perform" aria-label="轻振光翼" aria-describedby="gesture-hint" @click="act('primary')">
+              <Icon :name="state.gesture === '回旋' ? 'sparkles' : state.gesture === '振翅' ? 'refresh' : 'memory-life'" :stroke-width="1.5" />轻振光翼
+            </button>
             <button ref="inspectButton" class="inspect-entry" aria-haspopup="dialog" @click="openInspection">
               <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" aria-hidden="true">
                 <path d="M12 3 1.5 8 12 13 22.5 8 12 3ZM2 12.5l10 5 10-5M2 17l10 5 10-5" />
@@ -126,6 +129,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
               解构作品
             </button>
           </div>
+          <p v-if="!reduced" id="gesture-hint" aria-live="polite">
+            <template v-if="state.gesture">{{ state.gesture }} · 再点一次{{ nextGesture[state.gesture] }}</template>
+            <template v-else>每次轻点，依次振翅、回旋、流光</template>
+          </p>
         </template>
         <p v-else-if="phase === 'loading'" class="hint" role="status">正在显影…</p>
         <div v-else class="recovery">

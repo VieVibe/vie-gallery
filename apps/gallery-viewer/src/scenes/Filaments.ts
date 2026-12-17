@@ -12,7 +12,7 @@ function particleDrift(bodyRow: number | null) {
 
 // Each row is a strand of the sculpture. Interpolate between its moving
 // anchors on the GPU so the highlights follow the actual folds during a morph.
-export function createFilaments(parent: THREE.Group, rows: number, columns: number, mode: 'life' | 'wing' | 'symphony', wingRows = 0) {
+export function createFilaments(parent: THREE.Group, rows: number, columns: number, mode: 'life' | 'wing' | 'symphony', wingRows = 0, grade?: THREE.Matrix3) {
   const wing = mode === 'wing'
   const drift = particleDrift(wing ? wingRows : null)
   const count = rows * columns
@@ -28,6 +28,7 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
   }
   geometry.setAttribute('position', new THREE.BufferAttribute(seeds, 3))
   const uniforms = {
+    ...(grade && { grade: { value: grade } }),
     path: { value: path }, clock: { value: 0 }, intensity: { value: 1 }, scale: { value: 1 }, scatter: { value: 0 }
   }
   let pointScale: number | undefined
@@ -37,6 +38,7 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
     vertexShader: `
       uniform sampler2D path;
       uniform float clock, intensity, scale, scatter;
+      ${grade ? 'uniform mat3 grade;' : ''}
       varying vec3 light;
       varying float glare;
       const float steps=${columns - 1}.;
@@ -83,6 +85,7 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
         float gain=(.22+ember*.63+jitter*.17)*(.42+.58*focus);
         gain*=glint;
         light=mix(hue,vec3(1.,.94,.8),ember*.55)*gain*pt.a*intensity*mix(1.,.19,halo);
+        ${grade ? 'light=grade*light;' : ''}
       }`,
     fragmentShader: `
       varying vec3 light;
@@ -97,7 +100,7 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
   object.name = 'filaments'
   object.frustumCulled = false
   object.renderOrder = 1
-  const surface = createSurface(path, columns, rows, wingRows, wing)
+  const surface = createSurface(path, columns, rows, wingRows, wing, grade)
   surface.name = "filament-surface"
   parent.add(object, surface)
   return {
@@ -144,7 +147,7 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
 
 // The wing membrane and the three film strips use the same moving lattice
 // as the light particles. The index buffer skips the gaps between strips.
-function createSurface(path: THREE.DataTexture, columns: number, rows: number, wingRows: number, wing: boolean) {
+function createSurface(path: THREE.DataTexture, columns: number, rows: number, wingRows: number, wing: boolean, grade?: THREE.Matrix3) {
   const life = wingRows > 0
   const geometry = new THREE.PlaneGeometry(1, 1, columns - 1, rows - 1)
   const triangles = []
@@ -155,7 +158,7 @@ function createSurface(path: THREE.DataTexture, columns: number, rows: number, w
   }
   geometry.setIndex(triangles)
   const material = new THREE.ShaderMaterial({
-    uniforms: { path: { value: path }, clock: { value: 0 }, amount: { value: 1 } },
+    uniforms: { path: { value: path }, clock: { value: 0 }, amount: { value: 1 }, ...(grade && { grade: { value: grade } }) },
     transparent: true, depthWrite: false, depthTest: !wing, side: THREE.DoubleSide, forceSinglePass: true,
     blending: THREE.AdditiveBlending,
     vertexShader: `
@@ -172,6 +175,7 @@ function createSurface(path: THREE.DataTexture, columns: number, rows: number, w
       }`,
     fragmentShader: `
       uniform float clock,amount;
+      ${grade ? 'uniform mat3 grade;' : ''}
       varying vec2 coord;
       varying float distanceToLens;
       float ridge(float x,float width){
@@ -229,6 +233,7 @@ function createSurface(path: THREE.DataTexture, columns: number, rows: number, w
           vec3 light=mix(vec3(.29,.35,1.),vec3(1.,.57,.24),.5+.5*sin(x*6.28+y*.84));
           c=light*(.06+edge*.76+sprocket*.67+flow*.28);
         `}
+        ${grade ? 'c=grade*c;' : ''}
         gl_FragColor=vec4(c,depth*amount);
       }`
   })

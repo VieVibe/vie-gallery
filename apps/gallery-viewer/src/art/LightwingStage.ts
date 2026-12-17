@@ -18,6 +18,7 @@ export class LightwingStage implements ViewerStage {
   private playing = false
   private suspended = false
   private layer: InspectionLayer = 'combined'
+  private gesture = ''
   private capture?: () => void
   private pointers = new Map<number, PointerEvent>()
   private span = 0
@@ -48,7 +49,10 @@ export class LightwingStage implements ViewerStage {
       THREE, scene: context.scene, camera: this.camera, textures: this.textures,
       makePhotos: makePhotoInstances(this.textures), getQuality: context.getQuality,
       lifeComposition: 'wing', allowFocalPrint: false,
-      report: () => {}, onIntroComplete: () => context.emit('stage:intro-complete')
+      report: name => {
+        if (name === '振翅' || name === '回旋' || name === '流光') this.gesture = name
+      },
+      onIntroComplete: () => context.emit('stage:intro-complete')
     })
     for (const [event, callback] of this.events) context.on(event, callback)
     const options = { signal: this.listeners.signal }
@@ -65,18 +69,19 @@ export class LightwingStage implements ViewerStage {
   }
   getState() {
     return {
-      playing: this.playing, elapsed: this.elapsed, inspectionLayer: this.layer, chapters: this.figure.chapters,
+      playing: this.playing, elapsed: this.elapsed, gesture: this.gesture, inspectionLayer: this.layer, chapters: this.figure.chapters,
       chapter: 0, index: 0, groupStart: 0, groupCount: this.textures.length, sound: false, status: '', arc: false
     }
   }
   private publish() { this.context.emit('world:state', this.getState()) }
   private motion = () => {
     this.input.reducedMotion = this.context.reducedMotion()
-    if (this.input.reducedMotion) this.playing = false
+    if (this.input.reducedMotion) { this.playing = false; this.gesture = '' }
     this.publish()
   }
   private action = (name: string) => {
     if (this.suspended) return
+    if (name === 'intro-idle') this.gesture = ''
     this.playing = name !== 'pause' && !this.context.reducedMotion()
     if (name !== 'pause' && name !== 'play') this.figure.action(name)
     this.publish()

@@ -4,13 +4,13 @@ import type { PhotoInstances } from './types'
 /** One draw per borrowed image. The small prints catch light on their bevels,
  * while the full-size photograph is shown separately, without a colour grade. */
 export function makePhotoInstances(textures: THREE.Texture[]) {
-  return (count: number, width: number, height: number, finish = 'scale'): PhotoInstances => {
+  return (count: number, width: number, height: number, finish = 'scale', grade?: THREE.Matrix3): PhotoInstances => {
     const group = new THREE.Group()
     const geometry = new THREE.PlaneGeometry(width, height)
     const meshCount = Math.min(count, textures.length)
     const meshes = textures.slice(0, meshCount).map((texture, index) => {
       const material = new THREE.ShaderMaterial({
-        uniforms: { film: { value: texture }, reveal: { value: 1 } },
+        uniforms: { film: { value: texture }, reveal: { value: 1 }, ...(grade && { grade: { value: grade } }) },
         side: THREE.DoubleSide, toneMapped: false,
         vertexShader: `
           varying vec2 vUv;
@@ -31,6 +31,7 @@ export function makePhotoInstances(textures: THREE.Texture[]) {
           }`,
         fragmentShader: `
           uniform sampler2D film;
+          ${grade ? 'uniform mat3 grade;' : ''}
           uniform float reveal;
           varying vec3 tint;
           varying vec2 vUv;
@@ -65,6 +66,7 @@ export function makePhotoInstances(textures: THREE.Texture[]) {
               c+=light*.16*exp(-edge*38.);
             `}
             gl_FragColor=vec4(c+shine,1.);
+            ${grade ? 'gl_FragColor.rgb=grade*gl_FragColor.rgb;' : ''}
             #include <colorspace_fragment>
           }`
       })

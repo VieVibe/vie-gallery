@@ -63,9 +63,15 @@ test('touch, keyboard, pause and immersive actions stay with the same butterfly'
   await page.goto(path)
   await skipIntro(page)
   await expect(stage(page)).toHaveAttribute('data-phase', 'live')
-  await button(page, '轻振光翼').click()
+  for (const gesture of ['振翅', '回旋', '流光', '振翅']) {
+    await button(page, '轻振光翼').click()
+    await expect(stage(page)).toHaveAttribute('data-gesture', gesture)
+  }
   const canvas = stage(page).locator('canvas')
+  await canvas.press('Space')
+  await expect(stage(page)).toHaveAttribute('data-gesture', '回旋')
   await canvas.press('Enter')
+  await expect(stage(page)).toHaveAttribute('data-gesture', '流光')
   await page.mouse.move(570, 230)
   await page.mouse.down()
   await page.mouse.move(635, 200, { steps: 4 })
@@ -312,22 +318,24 @@ test.describe('lightwing touch', () => {
   })
 })
 
+async function visitInspection(page: Page) {
+  await page.goto(path)
+  await skipIntro(page)
+  await expect(stage(page)).toHaveAttribute('data-phase', 'live')
+  await expect.poll(async () => (await snapshot(page))?.renderedPhotos.ready).toBe(7)
+  await button(page, '解构作品').click()
+}
+
+async function paint(page: Page) {
+  await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+  return page.screenshot({ clip: { x: 490, y: 140, width: 675, height: 470 } })
+}
+
 test('wing experiment codes reproduce the fixed frame across tabs without changing the paused work', async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 760 }, reducedMotion: 'reduce' })
   try {
-    async function visit(page: Page) {
-      await page.goto(path)
-      await skipIntro(page)
-      await expect(stage(page)).toHaveAttribute('data-phase', 'live')
-      await expect.poll(async () => (await snapshot(page))?.renderedPhotos.ready).toBe(7)
-      await button(page, '解构作品').click()
-    }
-    async function paint(page: Page) {
-      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
-      return page.screenshot({ clip: { x: 490, y: 140, width: 675, height: 470 } })
-    }
     const page = await ctx.newPage()
-    await visit(page)
+    await visitInspection(page)
     const original = await paint(page)
     await button(page, '打开参数实验').click()
     const base = await paint(page)
@@ -342,7 +350,7 @@ test('wing experiment codes reproduce the fixed frame across tabs without changi
     expect((await paint(page)).equals(custom)).toBe(false)
     await button(page, '最终渲染画面').click()
     const peer = await ctx.newPage()
-    await visit(peer)
+    await visitInspection(peer)
     await button(peer, '打开参数实验').click()
     await peer.getByText('实验码与重置', { exact: true }).click()
     const load = peer.getByRole('textbox', { name: '输入实验码' })
@@ -363,4 +371,75 @@ test('wing experiment codes reproduce the fixed frame across tabs without changi
     await expect(button(page, '解构作品')).toBeFocused()
     expect(await page.evaluate(() => Object.keys(localStorage).some(key => /wing|study/i.test(key)))).toBe(false)
   } finally { await ctx.close() }
+})
+
+test('W2 presets, shape controls and dragging change the study and preserve a reproducible frame', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 760 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await visitInspection(page)
+  await button(page, '打开参数实验').click()
+  const base = await paint(page)
+  for (const preset of ['暮紫', '琥珀', '碧潮']) await expect(button(page, preset)).toBeVisible()
+  await button(page, '暮紫').click()
+  await page.getByText('实验码与重置', { exact: true }).click()
+  const code = page.getByRole('textbox', { name: '当前实验码' })
+  await expect(code).toHaveValue(/^VIE-W2:/)
+  const saved = await code.inputValue()
+  const preset = await paint(page)
+  expect(preset.equals(base)).toBe(false)
+  await button(page, '查看原样').click()
+  expect((await paint(page)).equals(base)).toBe(true)
+  await button(page, '返回调整').click()
+  await expect(code).toHaveValue(saved)
+  expect((await paint(page)).equals(preset)).toBe(true)
+
+  const slider = (name: string) => page.getByRole('slider', { name, exact: true })
+  let previous = preset
+  for (const name of ['转角', '振翅角', '翼尖弯曲', '鳞片大小', '光丝亮度', '粒子密度']) {
+    const input = slider(name)
+    const atMax = (await input.inputValue()) === (await input.getAttribute('max'))
+    await input.press(atMax ? 'Home' : 'End')
+    if (name === '翼尖弯曲') await expect(input).toHaveAccessibleDescription(/固定翼根/)
+    const adjusted = await paint(page)
+    expect(adjusted.equals(previous), name).toBe(false)
+    previous = adjusted
+  }
+  await expect(code).not.toHaveValue(saved)
+  await slider('粒子密度').press('Home')
+  await expect(slider('光丝亮度')).toBeDisabled()
+  await page.getByRole('textbox', { name: '输入实验码' }).fill(saved)
+  await button(page, '载入').click()
+  await expect(code).toHaveValue(saved)
+  expect((await paint(page)).equals(preset)).toBe(true)
+  await expect(slider('光丝亮度')).toBeEnabled()
+
+  const peer = await page.context().newPage()
+  try {
+    await peer.setViewportSize({ width: 1280, height: 760 })
+    await peer.emulateMedia({ reducedMotion: 'reduce' })
+    await visitInspection(peer)
+    await button(peer, '打开参数实验').click()
+    await peer.getByText('实验码与重置', { exact: true }).click()
+    const load = peer.getByRole('textbox', { name: '输入实验码' })
+    await load.fill(saved)
+    await button(peer, '载入').click()
+    expect((await paint(peer)).equals(preset)).toBe(true)
+    await load.fill('VIE-W1:0:100')
+    await button(peer, '载入').click()
+    expect((await paint(peer)).equals(base)).toBe(true)
+  } finally { await peer.close() }
+  await button(page, '重置').click()
+  expect((await paint(page)).equals(base)).toBe(true)
+
+  const yaw = await slider('转角').inputValue()
+  const fold = await slider('振翅角').inputValue()
+  await page.mouse.move(830, 400)
+  await page.mouse.down()
+  await page.mouse.move(945, 315, { steps: 5 })
+  await page.mouse.up()
+  await expect(slider('转角')).not.toHaveValue(yaw)
+  await expect(slider('振翅角')).not.toHaveValue(fold)
+  expect((await paint(page)).equals(base)).toBe(false)
+  await button(page, '返回作品').click()
+  await expect(button(page, '解构作品')).toBeFocused()
 })

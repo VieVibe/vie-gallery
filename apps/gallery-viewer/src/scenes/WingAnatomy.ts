@@ -95,7 +95,8 @@ export function createWingAnatomy(parent: THREE.Group, f: Filaments, rest: Float
   tracks.name = 'wing-particle-tracks'
   group.add(tracks)
   const seeds = f.object.geometry.getAttribute('position')
-  const samples = Math.min(seeds.count, f.object.geometry.drawRange.count, 840)
+  const samples = Math.min(seeds.count, 840)
+  const paths: { geometry: THREE.BufferGeometry; stride: number }[] = []
   const uniforms = { path: { value: path }, clock: f.object.material.uniforms.clock, scale: f.object.material.uniforms.scale }
   const trailVertex = `
     uniform sampler2D path;
@@ -134,6 +135,7 @@ export function createWingAnatomy(parent: THREE.Group, f: Filaments, rest: Float
     const geo = keep(new THREE.BufferGeometry())
     geo.setAttribute('position', new THREE.BufferAttribute(vertices,3))
     geo.setAttribute('age', new THREE.BufferAttribute(ages,1))
+    paths.push({ geometry: geo, stride: n })
     const material = keep(new THREE.ShaderMaterial({
       uniforms, vertexShader: trailVertex, transparent:true, depthWrite:false,
       fragmentShader: heads
@@ -200,6 +202,10 @@ export function createWingAnatomy(parent: THREE.Group, f: Filaments, rest: Float
   return {
     show(layer: InspectionLayer) {
       tracks.visible = layer === 'trajectories'
+      if (tracks.visible) {
+        const count = Math.min(samples, f.object.geometry.drawRange.count)
+        for (const path of paths) path.geometry.setDrawRange(0, count * path.stride)
+      }
       mesh.visible = layer === 'geometry' || layer === 'wireframe' || tracks.visible
       // A faint silhouette registers the tracks to the exact frozen frame.
       // It must never occlude a particle passing behind a folded triangle.

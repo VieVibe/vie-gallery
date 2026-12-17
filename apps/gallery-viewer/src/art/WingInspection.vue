@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, nextTick, onBeforeUnmount, onMounted, watch } from 'vue'
 import type { InspectionLayer } from '../scenes/types'
-import { decodeWingStudy, DEFAULT_WING_STUDY, encodeWingStudy, type WingStudy } from '../scenes/wingStudy'
+import { DEFAULT_WING_STUDY, WING_RANGES, type WingStudy } from '../scenes/wingStudy'
 
 import { layers, explain } from './wingGuide'
 import Icon from '../components/Icon.vue'
 import WingGlyph from './WingGlyph.vue'
+import WingLab from './WingLab.vue'
 import type { FrameStats } from './useArtwork'
 import type { WingEvidence } from '../scenes/WingAnatomy'
 
@@ -14,14 +15,39 @@ const emit = defineEmits<{ layer: [InspectionLayer, boolean]; study: [WingStudy 
 const dialog = ref<HTMLDialogElement>()
 const active = ref(false)
 const settings = ref({ ...DEFAULT_WING_STUDY })
-const importCode = ref('')
-const feedback = ref('')
-const outputCode = ref<HTMLInputElement>()
-const code = computed(() => encodeWingStudy(settings.value))
+const original = ref(false)
 function apply(next: WingStudy) {
-  settings.value = next
-  feedback.value = ''
-  emit('study', next)
+  original.value = false
+  settings.value = { ...DEFAULT_WING_STUDY, ...next }
+  emit('study', settings.value)
+}
+function compareStudy() {
+  original.value = !original.value
+  emit('study', original.value ? DEFAULT_WING_STUDY : settings.value)
+}
+const drag = ref<{ id:number; x:number; y:number; start:Required<WingStudy> }>()
+function grab(event:PointerEvent) {
+  if (!event.isPrimary || event.button !== 0) return
+  const el = event.currentTarget as HTMLElement
+  el.setPointerCapture(event.pointerId)
+  drag.value = { id:event.pointerId, x:event.clientX, y:event.clientY, start:settings.value }
+}
+function pull(event:PointerEvent) {
+  const motion = drag.value
+  if (!motion || motion.id !== event.pointerId) return
+  const el = event.currentTarget as HTMLElement
+  const adjust = (key:'yaw' | 'fold', distance:number) => {
+    const [lo,hi] = WING_RANGES[key]
+    return Math.max(lo,Math.min(hi,Math.round(motion.start[key] + distance * (hi-lo))))
+  }
+  const yaw = adjust('yaw', (event.clientX-motion.x) * 1.5 / el.clientWidth)
+  const fold = props.layer === 'coordinates' ? motion.start.fold : adjust('fold', (motion.y-event.clientY) * 1.5 / el.clientHeight)
+  if (yaw !== settings.value.yaw || fold !== settings.value.fold) apply({ ...motion.start, yaw, fold })
+}
+function drop(event:PointerEvent) {
+  if (drag.value?.id !== event.pointerId) return
+  if (event.type === 'pointercancel') apply(drag.value.start)
+  drag.value = undefined
 }
 let previousLayer: InspectionLayer = 'combined'
 function toggleStudy() {
@@ -32,7 +58,7 @@ function toggleStudy() {
     emit('layer', 'combined', false)
     apply({ ...DEFAULT_WING_STUDY })
   } else {
-    feedback.value = ''
+    drag.value = undefined
     emit('study', null)
     emit('layer', previousLayer, false)
   }
@@ -42,26 +68,10 @@ function toggleCompare() {
   stop()
   emit('compare', comparing.value ? null : 50)
 }
-function restoreCode() {
-  const next = decodeWingStudy(importCode.value)
-  if (!next) { feedback.value = '实验码无效或版本不支持。'; return }
-  apply(next)
-  feedback.value = '已载入实验码。'
-}
-async function copyCode() {
-  try {
-    await navigator.clipboard.writeText(code.value)
-    feedback.value = '已复制实验码。'
-  } catch {
-    outputCode.value?.select()
-    feedback.value = '实验码已选中，可手动复制。'
-  }
-}
 function close() {
   stop()
   active.value = false
-  feedback.value = ''
-  importCode.value = ''
+  drag.value = undefined
   emit('study', null)
   emit('close')
 }
@@ -143,10 +153,23 @@ defineExpose({ open })
         <path d="M8 3 3 8l5 5m8-10 5 5-5 5" stroke="currentColor" fill="none" stroke-width="1.5" />
       </svg></span></div>
     </div>
+    <div v-if="active" class="experiment-art">
+      <div class="gesture-surface" :class="{ dragging: drag }" aria-hidden="true"
+        @pointerdown="grab" @pointermove="pull" @pointerup="drop" @pointercancel="drop" @lostpointercapture="drop"></div>
+      <button class="original" :aria-pressed="original" @click="compareStudy">
+        <Icon name="eye" :size="16" />{{ original ? '返回调整' : '查看原样' }}
+      </button>
+      <p class="drag-hint" aria-hidden="true">
+        <template v-if="original">固定开场帧 · 默认参数</template>
+        <template v-else-if="drag">{{ settings.yaw }}° 转角　{{ settings.fold }}° 振翅角</template>
+        <template v-else>{{ layer === 'coordinates' ? '左右拖动，旋转坐标' : '左右拖动旋转 · 上下拖动振翅' }}</template>
+      </p>
+    </div>
     <section>
       <header>
-        <h2 id="inspector-title">解构作品</h2>
-        <span class="folio">0{{ index + 1 }} / 06</span>
+        <h2 id="inspector-title">{{ active ? '参数实验' : '解构作品' }}</h2>
+        <button v-if="active" class="return-frame" @click="toggleStudy">回到观看帧</button>
+        <span v-else class="folio">0{{ index + 1 }} / 06</span>
         <button autofocus aria-label="返回作品" @click="dialog?.close()"><Icon name="x" :size="17" />返回作品</button>
       </header>
       <div ref="body" class="body">
@@ -197,32 +220,8 @@ defineExpose({ open })
             </template>
           </div>
         </template>
-        <button v-else class="experiment-toggle" aria-expanded="true" aria-controls="wing-study" @click="toggleStudy">回到观看帧</button>
-      <div v-if="active" id="wing-study" class="study">
-        <p class="explanation">实验使用固定开场帧，返回时恢复刚才的{{ layers.find(item => item.id === previousLayer)?.label }}。</p>
-        <p v-if="index > 1" class="hint">这一层没有光丝，切到成片或材质可看亮度变化。</p>
-        <label>转角 <output aria-hidden="true">{{ settings.yaw }}°</output>
-          <input aria-label="转角" type="range" min="-30" max="30" step="1" :value="settings.yaw"
-            @input="apply({ ...settings, yaw: Number(($event.target as HTMLInputElement).value) })">
-        </label>
-        <label>光丝亮度 <output aria-hidden="true">{{ settings.glow }}%</output>
-          <input aria-label="光丝亮度" type="range" min="60" max="140" step="1" :value="settings.glow"
-            @input="apply({ ...settings, glow: Number(($event.target as HTMLInputElement).value) })">
-        </label>
-        <details class="study-code">
-          <summary>实验码与重置</summary>
-          <div class="study-row">
-          <input ref="outputCode" aria-label="当前实验码" readonly :value="code">
-          <button @click="copyCode">复制</button>
-          <button @click="apply({ ...DEFAULT_WING_STUDY })">重置</button>
-        </div>
-        <form class="study-row" @submit.prevent="restoreCode">
-          <input v-model="importCode" aria-label="输入实验码" placeholder="输入其他实验码" maxlength="24">
-          <button type="submit">载入</button>
-        </form>
-          <p v-if="feedback" class="explanation" role="status">{{ feedback }}</p>
-        </details>
-      </div>
+        <WingLab v-else id="wing-study" :settings="settings" :layer="layer" :original="original"
+          @change="apply" @combined="choose(0)" />
       </div>
     </section>
   </dialog>
@@ -275,15 +274,31 @@ pre,.formula { font:12px/1.58 var(--font-mono); white-space:pre-wrap; overflow-w
 dl { display:grid; grid-template-columns:repeat(4,1fr); padding-block:5px 8px; font-size:11px; color:#9eb9cb }
 dd { font:16px var(--font-mono); color:#ffdb96; margin-top:5px }
 dl ~ p { margin-top:6px; color:#a8bac7; font-size:12px }
-.expanded .experiment-toggle { margin:8px 0 }
-.study { display:grid; gap:8px; border-top:1px solid #ffffff26; padding-top:8px }
-.study label { display:grid; grid-template-columns:1fr auto; gap:4px; color:#f7f0df; font-size:13px }
-.study input { min-width:0; color:inherit; }
-.study input[type=range] { grid-column:1/-1; width:100%; accent-color:#efce94 }
-.study-code summary { cursor:pointer; font-size:13px; color:#efce94; padding-block:5px }
-.study-code[open] .study-row { margin-top:6px }
-.study-row { display:flex; gap:4px }
-.study-row input { min-width:0; flex:1; padding:6px; font:12px var(--font-mono); background:#050c13; border:1px solid #ffffff38; border-radius:5px }
+.expanded .layers { grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px }
+.expanded .layers button { padding:4px 0; font-size:12px }
+.expanded .layers svg { height:22px }
+header .return-frame { margin-left:auto; color:var(--gold) }
+header .return-frame + button { margin-left:6px }
+.experiment-art { position:absolute; left:var(--start); width:var(--span); top:0; bottom:0; text-align:center; }
+.gesture-surface { position:absolute; inset:0; cursor:grab; touch-action:none; user-select:none }
+.gesture-surface.dragging { cursor:grabbing }
+.original { position:relative; margin:6vh auto 0; padding:0 16px; background:#07141cab; border:1px solid #c0ddeb54; border-radius:24px }
+.original[aria-pressed=true] { background:var(--gold); color:#131620 }
+.drag-hint { pointer-events:none; position:absolute; bottom:5vh; width:100%; color:#bdd3dd; font-size:13px; letter-spacing:.06em; text-shadow:0 1px 4px #010a16 }
+@media(max-width:1040px), (max-height:530px) {
+  .expanded .layers svg { display:none }
+  .original { margin-top:2vh; min-height:34px }
+  .drag-hint { bottom:2vh; font-size:11px }
+  .expanded header { gap:4px }
+  .expanded header button { font-size:11px; gap:0 }
+}
+@media(max-aspect-ratio:1/1), (max-width:700px) and (min-height:551px) {
+  .experiment-art { bottom:45% }
+  .expanded .layers svg { display:none }
+}
+@media(min-width:650px) and (orientation:portrait) {
+  .experiment-art { bottom:34% }
+}
 .comparison { position:absolute; left:var(--start); top:7%; width:var(--span); bottom:6%; color:var(--gold) }
 .legend { display:grid; grid-template-columns:calc(var(--ratio) * 100%) 1fr; text-align:center; font-size:13px; letter-spacing:.1em; color:#f7eddd }
 .legend span { text-shadow:0 1px 4px #041428 }
@@ -343,7 +358,7 @@ dl ~ p { margin-top:6px; color:#a8bac7; font-size:12px }
   .layers svg { height:26px }
   .technical .layers,.expanded .layers { margin-bottom:5px }
   .technical .layers svg,.expanded .layers svg { display:none }
-  .expanded .experiment-toggle { margin:0 0 4px; min-height:36px }
+
   .caption { margin:12px 0 16px }
   .caption p { min-height:0 }
   h3 { font-size:20px }
@@ -359,9 +374,9 @@ dl ~ p { margin-top:6px; color:#a8bac7; font-size:12px }
   .layers svg { height:21px }
   .caption { margin:4px 0 9px }
   .caption-heading button { min-height:35px }
-  .caption p,.study p { font-size:12px }
+  .caption p { font-size:12px }
   h3 { font-size:16px }
-  .study { gap:4px; padding-top:4px }
+
 }
 @media(min-width:650px) and (orientation:portrait) {
   section { height:34dvh }
