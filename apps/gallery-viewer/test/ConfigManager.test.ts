@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { ConfigManager } from '../src/core/ConfigManager'
+import { PublicApiClient } from '../src/api/client'
 import { normalizeViewerConfig } from '@vie/gallery-contracts'
 
 test('a gallery without server config presents the recommended scene, not a blank default', () => {
@@ -57,7 +58,7 @@ test('config manager validates all entry points and preserves requested intent',
     assert.equal(manager.getConfig().layout.mode, 'helix')
     values.set('vie-gallery-viewer-preference', '{"particles":{"density":3}}')
     globalThis.fetch = async () => new Response(JSON.stringify({ configJson: '{"presetName":"minimal","quality":"high"}', schemaVersion: 1 }), { status: 200 })
-    await manager.loadFromServer('demo')
+    manager.adoptServerResponse(await new PublicApiClient().getViewerConfig('demo'))
     assert.equal(manager.getConfig().layout.mode, 'sphere')
     assert.equal(manager.getConfig().particles.enabled, false)
     assert.equal(manager.autoAdjustForDevice().quality, 'high')

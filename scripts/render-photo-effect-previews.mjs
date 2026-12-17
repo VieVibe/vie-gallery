@@ -29,9 +29,11 @@ try {
   })
   await page.evaluate(async ({ width, height, initial }) => {
     const { ViewerEngine } = await import('/g/src/core/ViewerEngine.ts')
+    const { pluginRegistry } = await import('/g/src/plugins/registry.ts')
     const engine = new ViewerEngine(document.querySelector('canvas'), initial)
+    engine.getPluginManager().setRegistry(pluginRegistry)
     window.previewEngine = engine
-    await engine.init(undefined, initial, { applyLocalPreferences: false })
+    await engine.init(initial, { applyLocalPreferences: false })
     engine.syncPhotos([{ title: '海边来信', thumbnailUrl: '/preview-photograph.png', width, height, sortOrder: 0 }])
     engine.start()
   }, { width: photoWidth, height: photoHeight, initial: {

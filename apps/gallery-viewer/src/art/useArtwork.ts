@@ -1,7 +1,6 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { VIEWER_PRESETS } from '@vie/gallery-contracts'
 import type { ViewerEngine, EngineMetrics } from '../core/ViewerEngine'
-import type { MemoryWorldState } from '../plugins/CollectionStagePlugin'
 import { studies } from './studies'
 
 import type { InspectionLayer } from '../scenes/types'
@@ -24,11 +23,14 @@ export function useArtwork() {
   const curtain = ref<HTMLCanvasElement>()
   const stats = shallowRef<FrameStats>()
   const evidence = shallowRef<WingEvidence>()
+  const inspecting = ref(false)
   let pending: InspectionLayer | null = null
   let fade: Animation | undefined
-  const state = shallowRef<MemoryWorldState>({ index: 0, groupStart: 0, groupCount: 0, playing: false, sound: false, status: '' })
+  type Playback = { playing: boolean; inspectionLayer: InspectionLayer }
+  const state = shallowRef<Playback>({ playing: false, inspectionLayer: 'combined' })
   const immersive = ref(false)
   let engine: ViewerEngine | undefined
+  let generation = 0
   let deadline: number | undefined
   let automatic: number | undefined, limit: number | undefined, pressTimer: number | undefined
   let pointerId: number | undefined
@@ -72,7 +74,7 @@ export function useArtwork() {
     returnFocus = false
     const elapsed = performance.now() - openedAt
     automatic = window.setTimeout(begin, Math.max(0,AUTO_WAKE_MS - elapsed))
-    limit = window.setTimeout(() => ready.value ? skip() : fallback(), Math.max(0,INTRO_LIMIT_MS - elapsed))
+    limit = window.setTimeout(() => skip(), Math.max(0, INTRO_LIMIT_MS - elapsed))
   }
   function replay() {
     if (phase.value !== 'live' || reduced.value) return
@@ -144,6 +146,7 @@ export function useArtwork() {
     if (!open && reduced.value && state.value.playing) act('pause')
   }
   function release() {
+    generation++
     cancelFade()
     stopIntroTimers()
     window.clearTimeout(deadline)
@@ -153,6 +156,9 @@ export function useArtwork() {
   function fallback() {
     release()
     immersive.value = false
+    inspecting.value = false
+    stats.value = undefined
+    evidence.value = undefined
     overlayOpen = false
     ready.value = false
     phase.value = 'fallback'
@@ -163,15 +169,20 @@ export function useArtwork() {
     if (reduced.value && state.value.playing) act('pause')
     if (!reduced.value && phase.value === 'live' && !overlayOpen && !pageFrozen) act('play')
   }
-  async function load() {
+  async function load(firstVisit = false) {
+    const attempt = ++generation
     if (!entering.value) phase.value = 'loading'
+    // Keep the same first-frame budget even if the visitor skips before
+    // the engine chunk arrives. A retry gets its own full time allowance.
+    deadline = window.setTimeout(fallback, Math.max(0, INTRO_LIMIT_MS - (firstVisit ? performance.now() : 0)))
     try {
-      const { ViewerEngine } = await import('../core/ViewerEngine')
-      if (disposed || !canvas.value) return
+      const [{ ViewerEngine }, { LightwingStage }] = await Promise.all([import('../core/ViewerEngine'), import('./LightwingStage')])
+      if (attempt !== generation || disposed || !canvas.value) return
       const current = new ViewerEngine(canvas.value)
       engine = current
+      current.getPluginManager().register(new LightwingStage(), 'CollectionStage')
       const bus = current.getEventBus()
-      bus.on('world:state', (next: MemoryWorldState) => { state.value = next })
+      bus.on('world:state', (next: Playback) => { state.value = next })
       bus.on('quality:fallback', fallback)
       bus.on('webgl:lost', fallback)
       bus.on('stage:intro-complete', didEnter)
@@ -194,13 +205,12 @@ export function useArtwork() {
         if (metrics.failedTextures === studies.length) fallback()
       })
       current.syncPhotos(studies)
-      await current.init(undefined, VIEWER_PRESETS['memory-life'], { applyLocalPreferences: false, allowUrlOverrides: false, presentation: 'artwork' })
+      await current.init(VIEWER_PRESETS['memory-life'], { applyLocalPreferences: false, allowUrlOverrides: false })
       if (engine !== current) return
-      deadline = window.setTimeout(fallback, 15000)
       if (entering.value) act('intro-idle')
       current.start()
     } catch {
-      if (!disposed) fallback()
+      if (!disposed && attempt === generation) fallback()
     }
   }
   function leave(event: PageTransitionEvent) {
@@ -223,7 +233,7 @@ export function useArtwork() {
     window.addEventListener('pageshow', restore)
     motion.addEventListener('change', changeMotion)
     if (entering.value) armIntro(true)
-    void load()
+    void load(true)
   })
   onUnmounted(() => {
     document.removeEventListener('visibilitychange', visibility)
@@ -233,5 +243,5 @@ export function useArtwork() {
     motion.removeEventListener('change', changeMotion)
     release()
   })
-  return { entering, ready, holding, steer, hold, cancelHold, activate, skip, replay, inspect, stats, evidence, curtain, cancelFade, phase, reduced, state, canvas, immersive, send, setOverlayOpen, act, load }
+  return { entering, ready, holding, steer, hold, cancelHold, activate, skip, replay, inspect, inspecting, stats, evidence, curtain, cancelFade, phase, reduced, state, canvas, immersive, send, setOverlayOpen, act, load }
 }

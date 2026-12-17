@@ -13,7 +13,11 @@ npm ci
 npm run dev:viewer
 ```
 
-打开 [VIE 本地作品](http://localhost:5174/g/art/memory)。博客可用封面链接到部署站点的 `/g/art/memory`。
+打开 [VIE 本地作品](http://localhost:5174/g/art/memory)。博客用[实机封面](docs/screenshots/vie-lightwing.jpg)链接到作品站点的 `/g/art/memory`。接入示例与可复现的技术演示见[光翼开发手记](docs/vie-wing-study.md)。
+
+![光之生命，一只由七张图像与光丝构成的蓝金色蝴蝶](docs/screenshots/vie-lightwing.jpg)
+
+离线演示可运行 `node scripts/build-artwork-offline.mjs`。用浏览器打开生成的 `.cache/artwork/VIE-Lightwing.html`，即可在没有网络时操作光翼、查看六层解构和重现实验。文件包含公开样图与渲染代码，独立于发布目录。
 
 ## 私人空间与历史相册归档
 
@@ -63,22 +67,22 @@ POST /api/galleries/{id}/preview-token
 → /g/:slug?preview=<token>     15 分钟内可看草稿馆和当前配置草稿
 ```
 
-未发布相册对无预览令牌的访客仍返回 404。当前 PRIVATE 语义是“仅持有有效分享 Token 的访客可访问”；登录用户直接访问 PRIVATE 属于上线后的后期能力。
+在隔离兼容环境中，未发布相册对无预览令牌的访客返回 404，PRIVATE 相册只向持有有效分享令牌的访客开放。这套历史访问规则和独立私人档案的授权相互分离。
 
 ## 主要目录
 
 ```text
 apps/
 ├── gallery-api/       # Spring Boot 多模块 API
-├── gallery-admin/     # Vue 3 + TypeScript 创作者工作台
-└── gallery-viewer/    # Vue 3 + Three.js 公开展示端
+├── gallery-admin/     # 私人档案入口，保留旧工作台源码
+└── gallery-viewer/    # 公开作品、Three.js 引擎与隔离相册源码
 packages/
 └── gallery-contracts/ # 前后端共享 TypeScript 契约
 infra/                 # Docker Compose、Nginx 和本地依赖
 docs/                  # 当前规划、测试证据和历史归档
 ```
 
-## 当前 API 概览
+## 历史相册 API 索引（仅隔离兼容环境）
 
 分享海报的使用方式、访问规则和接口见 [海报创作说明](docs/share-poster-studio.md)。
 
@@ -163,22 +167,14 @@ bash start-frontend.sh
 
 ## 测试与验收
 
-唯一的当前测试入口是 [`docs/testing-guide.md`](docs/testing-guide.md)。常用命令：
+在仓库根目录按[测试指南](docs/testing-guide.md)验收。触及共享渲染或嵌入预览还需执行隔离环境下的管理端回归。
 
 ```bash
-# 后端测试
-cd apps/gallery-api && mvn test
-
-# 前端构建
-cd ../gallery-admin && npm install && npm run build
-cd ../gallery-viewer && npm install && npm run build
-
-# 服务启动后运行当前 API CLI 流程
-cd ../..
-bash test-mcp-flow.sh
+npm run verify:full
+npm --workspace apps/gallery-viewer run test:e2e
 ```
 
-V1 Ready 与 M7.5 综合回归已完成；M7.3 性能与兼容仍有后续工作，M7.4 CDN 与社交预览尚未完成。阶段证据与剩余事项见 [`docs/v1-ready-signoff.md`](docs/v1-ready-signoff.md) 和 [`docs/personal-album-v1-next-tasks.md`](docs/personal-album-v1-next-tasks.md)。
+应用或基础设施变更推到 `main` 会触发生产部署。Quality 工作流手动运行，发布前核对[路由边界和回滚条件](docs/product-cutover.md)。不要发布隔离兼容构建。
 
 ## 文档入口
 
@@ -187,6 +183,8 @@ V1 Ready 与 M7.5 综合回归已完成；M7.3 性能与兼容仍有后续工作
 ### 当前开发
 - [作品定位与路线图](docs/vie-vision.md)
 - [P0 执行与验收](docs/vie-p0.md)
+- [P1 技术解构与参数实验](docs/vie-p1.md)
+- [博客封面、接入示例与开发手记](docs/vie-wing-study.md)
 - [`docs/testing-guide.md`](docs/testing-guide.md)：测试和验收指南
 - [`docs/operations-recovery.md`](docs/operations-recovery.md)：运维恢复手册
 

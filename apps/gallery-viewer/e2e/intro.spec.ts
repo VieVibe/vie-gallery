@@ -57,6 +57,23 @@ test('reduced motion bypasses the flight and still offers real artwork and decon
   await expect(btn(page,'解构作品')).toBeVisible()
 })
 
+test('skipping during a stalled load keeps the opening deadline and can recover without reloading', async ({page}) => {
+  const images = /\/covers\/[^/]+\.png$/
+  let unblock!: () => void
+  const pending = new Promise<void>(resolve => { unblock = resolve })
+  await page.route(images, async route => { await pending; await route.continue() })
+  try {
+    await page.goto(url, { waitUntil: 'domcontentloaded' })
+    await btn(page, '跳过序幕').click()
+    await expect(art(page)).toHaveAttribute('data-phase', 'loading')
+    await expect(art(page)).toHaveAttribute('data-phase', 'fallback', { timeout: 8000 })
+    await expect(btn(page, '重新尝试')).toBeInViewport()
+  } finally { unblock() }
+  await btn(page, '重新尝试').click()
+  await expect(art(page)).toHaveAttribute('data-phase', 'live')
+  await expect(art(page).locator('canvas')).toHaveCount(1)
+})
+
 test.describe('touch opening', () => {
   test.use({hasTouch:true,viewport:{width:320,height:640}})
   test('touch cancellation does not engage the flight; holding can start it and tapping skip returns', async ({page}) => {

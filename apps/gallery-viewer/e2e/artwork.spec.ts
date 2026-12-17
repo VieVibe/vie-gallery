@@ -43,13 +43,17 @@ test('skipping the opening enters only the butterfly, with no world navigation o
     await expect(button(page, '暂停动效')).toBeVisible()
     await expect(page.getByText(/唤醒记忆|跳过序幕|时间之门|影像交响|切换章节/)).toHaveCount(0)
     await expect(page.getByRole('navigation')).toHaveCount(0)
-    expect((await snapshot(page))?.world?.chapters).toHaveLength(1)
+    const state = await snapshot(page)
+    expect(state?.world?.chapters).toHaveLength(1)
+    expect(state?.plugins).toEqual(['LightwingStage'])
+    expect(state?.focalPrintVisible).toBe(false)
   }
   await button(page, '作品手记').press('Enter')
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(button(page, '作品手记')).toBeFocused()
   expect(assets.some(url => /(?:portal|symphony)(?:-[^/]+)?\.jpg$/.test(url))).toBe(false)
+  expect(assets.filter(url => /\/src\/(?:api\/client|albumEntry|plugins\/|scenes\/(?:PhotoArc|PhotoSymphony|MomentPortal))/.test(url))).toEqual([])
   expect(await page.evaluate(() => localStorage.getItem('vie:view-mode'))).toBe('2d')
   expect(api).toEqual([])
 })
@@ -91,6 +95,26 @@ test('when WebGL is unavailable the static artwork offers a working retry', asyn
   await button(page, '重新尝试').click()
   await expect(stage(page)).toHaveAttribute('data-phase', 'live')
   await expect.poll(async () => (await snapshot(page))?.renderedPhotos.ready).toBeGreaterThan(0)
+})
+
+test('losing WebGL while examining a layer leaves a usable still and restores a clean stage on retry', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto(path)
+  await button(page, '解构作品').click()
+  await button(page, '线框模型').click()
+  await stage(page).locator('canvas.stage').first().evaluate(canvas => {
+    canvas.dispatchEvent(new Event('webglcontextlost', { cancelable: true }))
+  })
+  await expect(stage(page)).toHaveAttribute('data-phase', 'fallback')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(button(page, '重新尝试')).toBeVisible({ timeout: 2500 })
+  await button(page, '重新尝试').click()
+  await expect(stage(page)).toHaveAttribute('data-phase', 'live')
+  await expect(stage(page).locator('canvas')).toHaveCount(1)
+  await button(page, '解构作品').click()
+  await expect(button(page, '最终渲染画面')).toHaveAttribute('aria-pressed', 'true')
+  await button(page, '返回作品').click()
+  await expect(button(page, '解构作品')).toBeFocused()
 })
 
 test('artwork deconstruction compares distinct layers of one frame and returns to the same drawing', async ({ page }) => {
@@ -162,6 +186,23 @@ test('guided deconstruction advances, pauses on manual input and restores a paus
 
 test.describe('lightwing touch', () => {
   test.use({ hasTouch: true, viewport: { width: 320, height: 640 } })
+  test('pinching a still wing magnifies it temporarily and cancellation restores the frame', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.goto(path)
+    await expect(stage(page)).toHaveAttribute('data-phase', 'live')
+    await expect.poll(async () => (await snapshot(page))?.renderedPhotos.ready).toBe(7)
+    const session = await page.context().newCDPSession(page)
+    const points = (spread: number) => [{ x: 160 - spread, y: 316, id: 1 }, { x: 160 + spread, y: 316, id: 2 }]
+    const wing = () => page.screenshot({ clip: { x: 20, y: 200, width: 280, height: 240 } })
+    const original = await wing()
+    await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: points(42) })
+    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: points(78) })
+    await expect.poll(async () => (await wing()).equals(original)).toBe(false)
+    await session.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+    await expect.poll(async () => (await wing()).equals(original)).toBe(true)
+    expect((await snapshot(page))?.world).toMatchObject({ playing: false, elapsed: 0 })
+  })
+
   test('artwork deconstruction is usable on a narrow touch screen with reduced motion', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.goto(path)
@@ -172,6 +213,11 @@ test.describe('lightwing touch', () => {
     await button(page, '光影与材质').tap()
     await expect(button(page, '光影与材质')).toHaveAttribute('aria-pressed', 'true')
     await button(page, '数学曲线与原始坐标').tap()
+    await page.setViewportSize({ width: 844, height: 390 })
+    await expect(button(page, '返回作品')).toBeInViewport({ ratio: 1 })
+    await page.setViewportSize({ width: 320, height: 568 })
+    await expect(button(page, '数学曲线与原始坐标')).toHaveAttribute('aria-pressed', 'true')
+    expect((await snapshot(page))?.world).toMatchObject({ inspectionLayer: 'coordinates', elapsed: 0 })
     await button(page, '技术实现').tap()
     await expect(page.locator('#tech .formula')).toBeInViewport()
     await expect(page.locator('#tech pre')).toContainText('texture2D')
@@ -198,7 +244,7 @@ test('wing experiment codes reproduce the fixed frame across tabs without changi
   try {
     async function visit(page: Page) {
       await page.goto(path)
-  await skipIntro(page)
+      await skipIntro(page)
       await expect(stage(page)).toHaveAttribute('data-phase', 'live')
       await expect.poll(async () => (await snapshot(page))?.renderedPhotos.ready).toBe(7)
       await button(page, '解构作品').click()

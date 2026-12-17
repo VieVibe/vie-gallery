@@ -114,6 +114,69 @@ test('reduced motion bypasses flight both from rest and during a replay', () => 
   } finally { f.api.dispose() }
 })
 
+test('a frozen wing follows a rotated viewport without advancing any anchor or losing the inspection layer', () => {
+  const f = fixture(createMemoryLife, 7, undefined, false, 'wing')
+  try {
+    f.api.resize(1440, 900)
+    tick(f.api, f.controls, 35)
+    f.api.inspectLayer!('wireframe')
+    const pose = transforms(f.scene)
+    const root = f.scene.getObjectByName('memory-life')!
+    const original = root.position.clone()
+    for (const [width, height] of [[375, 812], [768, 1024], [320, 568]]) {
+      // The inspector holds playback, so resize cannot rely on a subsequent update.
+      f.api.resize(width, height)
+      f.camera.updateMatrixWorld()
+      assert.ok(Math.abs(root.position.clone().project(f.camera).x) < .08, 'portrait should have a centered wing')
+      assert.deepEqual(transforms(f.scene), pose)
+    }
+    f.api.resize(1440, 900)
+    assert.ok(root.position.distanceTo(original) < 1e-6)
+    assert.equal(f.scene.getObjectByName('wing-instances')!.visible, false)
+  } finally { f.api.dispose() }
+})
+
+test('the public butterfly leaves room for the title and tools throughout a sweep, pulse and release', () => {
+  const matrix = new THREE.Matrix4(), point = new THREE.Vector3()
+  for (const [width, height] of [[320,568], [390,844], [768,1024], [640,320], [844,390], [1440,900]]) {
+    const f = fixture(createMemoryLife, 7, undefined, false, 'wing')
+    try {
+      f.api.resize(width, height)
+      const instances = f.scene.getObjectByName('wing-instances')!.children as THREE.InstancedMesh[]
+      let minX = width, maxX = 0, minY = height, maxY = 0, toolClearance = height
+      for (let t = 0; t < 240; t++) {
+        f.controls.x = Math.sin(t / 25)
+        f.controls.y = Math.cos(t / 25)
+        if (t === 100) f.api.action('primary')
+        f.controls.down = t >= 200 && t < 220
+        f.controls.released = t === 220
+        f.api.update(t / 20, .05, f.controls)
+        if (t % 4) continue
+        f.scene.updateMatrixWorld()
+        f.camera.updateMatrixWorld()
+        for (const mesh of instances) for (let i = 0; i < mesh.count; i++) {
+          mesh.getMatrixAt(i, matrix)
+          for (const x of [-.5,.5]) for (const y of [-.5,.5]) {
+            point.set(x,y,0).applyMatrix4(matrix).applyMatrix4(mesh.matrixWorld).project(f.camera)
+            const px = (1 + point.x) * width / 2, py = (1 - point.y) * height / 2
+            minX = Math.min(minX, px)
+            maxX = Math.max(maxX, px)
+            minY = Math.min(minY, py)
+            maxY = Math.max(maxY, py)
+            if (px > width - (height <= 520 ? 188 : 255 + width * .04)) toolClearance = Math.min(toolClearance, py)
+          }
+        }
+      }
+      assert.ok(minX >= 6 && maxX <= width - 6, `${width}×${height} wing tips at ${minX} and ${maxX}`)
+      if (width < height) {
+        assert.ok(minY > height * .25 && maxY < height * .80, `${width}×${height} overlaps portrait labels`)
+      } else {
+        assert.ok(toolClearance > (height <= 520 ? 48 : height * .04 + 44), `${width}×${height} under tools at y=${toolClearance}`)
+      }
+    } finally { f.api.dispose() }
+  }
+})
+
 test('idle wing tips stay on screen at both ends of the pointer sweep', () => {
   const f = fixture(createMemoryLife)
   try {

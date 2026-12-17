@@ -124,11 +124,15 @@ export function createExposure(scene: THREE.Scene, mode: 'life' | 'symphony') {
   dust.renderOrder = -50
   sky.frustumCulled = dust.frustumCulled = false
   scene.add(sky, dust)
+  function reframe(frame: ReturnType<typeof stageFrame>) {
+    uniforms.aspect.value = frame.aspect
+    uniforms.centre.value.set(frame.x,frame.y)
+  }
   return {
+    reframe,
     update(time: number, frame: ReturnType<typeof stageFrame>, energy: number, x: number, y: number, low: boolean) {
       uniforms.clock.value = time
-      uniforms.aspect.value = frame.aspect
-      uniforms.centre.value.set(frame.x,frame.y)
+      reframe(frame)
       uniforms.energy.value = energy
       uniforms.hand.value.set(x,y)
       uniforms.economy.value = low

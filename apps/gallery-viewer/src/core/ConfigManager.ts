@@ -1,6 +1,5 @@
 import { createDefaultViewerConfig, createRecommendedViewerConfig, normalizeViewerConfig, parseViewerConfig, mergeViewerConfig, serializeViewerConfig,
   ViewerConfigValidationError, applyViewerPreset, isViewerPreset, type ViewerConfig, type ConfigIssue } from '@vie/gallery-contracts'
-import { PublicApiClient } from '../api/client'
 
 export interface DeviceProfile { isMobile: boolean; memory: number; cores: number; isLowEnd: boolean; pixelRatio: number }
 export function getDeviceProfile(): DeviceProfile {
@@ -15,7 +14,6 @@ export function getDeviceProfile(): DeviceProfile {
 export class ConfigManager {
   private config: ViewerConfig
   private serverConfig: ViewerConfig | null = null
-  private readonly publicApi = new PublicApiClient()
   private readonly STORAGE_KEY = 'vie-gallery-viewer-config'
   private readonly PREFERENCE_KEY = 'vie-gallery-viewer-preference'
   readonly diagnostics: ConfigIssue[] = []
@@ -25,8 +23,7 @@ export class ConfigManager {
     this.diagnostics.push(...result.issues)
     return result.config
   }
-  async loadFromServer(slug: string, applyLocalPreferences = true): Promise<ViewerConfig> {
-    const data = await this.publicApi.getViewerConfig(slug)
+  adoptServerResponse(data: { configJson: string; schemaVersion?: number } | null, applyLocalPreferences = true): ViewerConfig {
     if (data?.configJson) {
       const result = parseViewerConfig(data.configJson, data.schemaVersion ?? 1, 'legacy')
       this.diagnostics.push(...result.issues)

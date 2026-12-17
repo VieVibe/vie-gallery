@@ -15,7 +15,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   const COLS = 30, ROWS = 21, BODY = COLS * ROWS, STREAMS = 7, STEPS = 30;
   const COUNT = BODY + STREAMS * STEPS, STRIDE = 8;
   const wingOnly = lifeComposition === 'wing';
-  const names = ['光翼', '深海之心', '旋生', '花冠绽放', '双螺旋', '星群聚合'];
+  const names = wingOnly ? ['光翼'] : ['光翼', '深海之心', '旋生', '花冠绽放', '双螺旋', '星群聚合'];
   const root = new THREE.Group();
   root.name = 'memory-life';
   scene.add(root);
@@ -55,6 +55,10 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   ].map(([x,y]) => new THREE.Vector2(x,y)));
   for (let i = 0; i < COUNT; i++) {
     const size = 0.73 + hash(i + 41) * 0.52;
+    const light = 0.58 + hash(i + 3) * 0.42;
+    lights[i] = light;
+    tint.setRGB(light * 0.96, light * 0.985, light);
+    photos.setColor(i, tint);
     if (i < BODY) {
       const gridU = (i % COLS) / (COLS - 1) * 2 - 1;
       const gridV = Math.floor(i / COLS) / (ROWS - 1);
@@ -70,6 +74,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
         Math.sin(radius * Math.PI) * .8 - .13 * x * sign + .18 * Math.sin(v * TAU * 3),
         -.2 + v * .44, -.46 * u, Math.atan2(wing.y * sign, wing.x),
         (.27 + wing.length() * .045) * size, (.08 + .275 * radius) * size);
+      if (wingOnly) continue;
 
       // A translucent-looking bell built from overlapping photographic scales.
       const bell = Math.sqrt(Math.max(0.009, 1 - (1 - v) * (1 - v)));
@@ -103,6 +108,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
         1.08 + Math.sin(p * Math.PI) * .34,
         .08, s * .05, 0,
         (antenna ? .045 : .17 - p * .08) * size, (antenna ? .06 : .16) * size);
+      if (wingOnly) continue;
       const ripple = Math.sin(p * 5.8 + phase) - Math.sin(phase);
       put(shapes[1], i,
         s * 0.55 * (1 + p * 0.22) + ripple * p * 0.55,
@@ -147,11 +153,6 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       Math.cos(orbit) * orbitRadius + speckle, Math.sin(orbit) * orbitRadius * .69 + speckle,
       Math.sin(orbit * 2 + strand) * 1.25 + lane * .72,
       Math.sin(orbit) * .4, Math.cos(orbit) * .4, orbit + 1.57, .27 * size, .2 * size);
-
-    const light = 0.58 + hash(i + 3) * 0.42;
-    lights[i] = light;
-    tint.setRGB(light * 0.96, light * 0.985, light);
-    photos.setColor(i, tint);
   }
 
   const current = new Float32Array(shapes[0]);
@@ -207,6 +208,12 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     announce();
   }
 
+  // Changing a lens while inspecting a frozen frame must not step the simulation.
+  let distance = 15, alignment = 1, rise = 0;
+  function compose() {
+    const half = distance * Math.tan(camera.fov * Math.PI / 360);
+    root.position.set(frame.x * alignment * half * frame.aspect + steerX * .13, frame.y * half + rise, 0);
+  }
   function resize(width: number, height: number) {
     viewportWidth = width;
     viewportHeight = height;
@@ -215,9 +222,27 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     camera.aspect = frame.aspect;
     camera.updateProjectionMatrix();
     const half = 15 * Math.tan(camera.fov * Math.PI / 360);
-    const sx = Math.min(immersive ? .96 : .82, half * frame.aspect * (portrait ? .137 : immersive ? .13 : .087));
-    const sy = portrait ? Math.min(immersive ? .78 : height <= 714 ? .395 : .55, sx * 1.19) : sx;
+    let limit = immersive ? .96 : .82;
+    let widthFactor = portrait ? .137 : immersive ? .13 : .087;
+    if (wingOnly && portrait) widthFactor = .124; // Leave space for the outward pulse.
+    if (wingOnly && !portrait && !immersive) {
+      // The upper wing reaches higher than the tail. Keep a clear strip for the toolbar.
+      frame.y = -.066;
+      limit = THREE.MathUtils.clamp(1 - 94 / Math.max(1, height), .60, limit);
+    }
+    const available = Math.min(limit, half * frame.aspect * widthFactor);
+    const portraitLimit = height > 714 ? .55 : wingOnly ? .47 : .395;
+    const sy = portrait ? Math.min(immersive ? .78 : portraitLimit, available * 1.19) : available;
+    const sx = wingOnly && portrait ? Math.min(available, sy * 1.17) : available;
     root.scale.set(sx, sy, sx);
+    if (wingOnly) {
+      // Point sprites are measured in pixels. Reduce overlap as the projected
+      // wing shrinks, including when the inspector holds the simulation still.
+      const projected = height * Math.sqrt(sx * sy);
+      filaments.setPointScale(THREE.MathUtils.clamp(projected / 560, .48, 1));
+    }
+    compose();
+    exposure.reframe(frame);
     if (lab) lab.frame.render(lab.settings);
   }
 
@@ -238,7 +263,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     const down = !intro && input.down;
     if (!intro && (input.pressed || (down && !wasDown))) {
       focusTime = 0;
-      report('正在收拢 · 松开，唤醒下一种生命形态');
+      report(wingOnly ? '正在收拢，松开舒展双翼' : '正在收拢 · 松开，唤醒下一种生命形态');
     }
     if (!intro && input.released && (wasDown || input.pressed)) transform();
     wasDown = down;
@@ -262,7 +287,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     }
     const manual = !wingOnly && !reduced && bloomAge < 1.6;
     const from = manual ? manualStart : shapes[form];
-    const to = shapes[reduced || manual ? form : chapter.to];
+    const to = shapes[wingOnly || reduced || manual ? form : chapter.to];
     const blend = reduced ? 0 : manual ? smoothStep(bloomAge / 1.6) : chapter.mix;
     const phase = reduced ? 0 : chapterAt(time).phase;
     const activity = motion[form] + (motion[chapter.to] - motion[form]) * chapter.mix;
@@ -292,8 +317,10 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     root.rotation.y = (portrait ? 0.12 : -0.18) + steerX * (portrait ? 0.18 : 0.28) + Math.sin(phase * 4) * .12;
     root.rotation.x = 0.06 - steerY * 0.12;
     root.rotation.z = (portrait ? -0.055 : 0.12) - steerX * 0.06 + Math.sin(phase * 5) * activity * .23 - flight * .26;
-    const half = zCamera * Math.tan(camera.fov * Math.PI / 360);
-    root.position.set(frame.x * (prologue ? smoothStep((age - 2.62)/.82) : (1 - .84 * flight)) * half * frame.aspect + steerX * .13, frame.y * half + .35 * flight, 0);
+    distance = zCamera;
+    alignment = prologue ? smoothStep((age - 2.62)/.82) : 1 - .84 * flight;
+    rise = .35 * flight;
+    compose();
     const targetWeight = (manual ? form : chapter.to) === 0 ? 1 : 0;
     wingWeight = THREE.MathUtils.lerp(manual ? initialWeight : form === 0 ? 1 : 0, targetWeight, blend);
     const rest = Math.sin(phase * 29) * .34 - .12 + gather * Math.sin(time * 4.3) * .095;
@@ -304,13 +331,15 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     for (let i = 0; i < COUNT; i++) {
       const k = i * STRIDE;
       const v = i < BODY ? Math.floor(i / COLS) / (ROWS - 1) : ((i - BODY) % STEPS) / (STEPS - 1);
-      // Stagger inside the common transition window, so every layer still meets the loop seam.
-      const layeredBlend = smoothStep((blend - v * .16) / (1 - v * .16));
-      for (let j = 0; j < STRIDE; j++) {
-        const start = from[k + j];
-        let delta = to[k + j] - start;
-        if (j >= 3 && j <= 5) delta -= TAU * Math.round(delta / TAU);
-        current[k + j] = start + delta * layeredBlend;
+      if (!wingOnly) {
+        // Only the cycling composition interpolates between different shapes.
+        const layeredBlend = smoothStep((blend - v * .16) / (1 - v * .16));
+        for (let j = 0; j < STRIDE; j++) {
+          const start = from[k + j];
+          let delta = to[k + j] - start;
+          if (j >= 3 && j <= 5) delta -= TAU * Math.round(delta / TAU);
+          current[k + j] = start + delta * layeredBlend;
+        }
       }
       const u = i < BODY ? (i % COLS) / (COLS - 1) * 2 - 1 : (Math.floor((i - BODY) / STEPS) - 3) / 3;
       const tissue = i < BODY ? 0.11 : 0.24 * v;
@@ -369,7 +398,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   let activeLayer: InspectionLayer = 'combined';
   function buildStudy(sampleScene: Three.Scene, sampleCamera: Three.PerspectiveCamera) {
     const figure = createMemoryLife({ THREE, scene: sampleScene, camera: sampleCamera, textures, makePhotos,
-      report: () => {}, getQuality: () => 'low', allowFocalPrint: false });
+      report: () => {}, getQuality: () => 'low', allowFocalPrint: false, lifeComposition: 'wing' });
     const input = emptySceneInput();
     input.reducedMotion = true;
     const model = sampleScene.getObjectByName('memory-life')!;
@@ -439,7 +468,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     },
     update,
     resize,
-    chapters: wingOnly ? names.slice(0, 1) : names,
+    chapters: names,
     getChapter: () => form,
     setIntroPointer(x, y) {
       if (!intro || !Number.isFinite(x) || !Number.isFinite(y)) return;

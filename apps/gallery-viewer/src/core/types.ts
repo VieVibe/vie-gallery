@@ -1,4 +1,4 @@
-import type { MemoryWorldState } from '../plugins/CollectionStagePlugin'
+import type { InspectionLayer } from '../scenes/types'
 import type * as THREE from 'three'
 import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import type { PostProcessingState } from './PostProcessing'
@@ -37,7 +37,6 @@ import type { ViewerConfig } from '@vie/gallery-contracts'
  * 插件上下文
  */
 export interface ViewerContext {
-  presentation?: 'album' | 'artwork'
   // Three.js 核心对象
   scene: THREE.Scene
   camera: THREE.Camera
@@ -91,6 +90,25 @@ export interface ViewerPlugin {
 
   // 可选：窗口调整
   onResize?(width: number, height: number): void
+}
+
+/** Shared telemetry. Each entry owns its input, composition and controls. */
+export interface MemoryWorldState {
+  chapters?: readonly string[]
+  chapter?: number
+  inspectionLayer?: InspectionLayer
+  arc?: boolean
+  index: number
+  groupStart: number
+  groupCount: number
+  playing: boolean
+  sound: boolean
+  status: string
+}
+
+export interface ViewerStage extends ViewerPlugin {
+  getState(): MemoryWorldState & { elapsed: number }
+  isStill(): boolean
 }
 
 /**

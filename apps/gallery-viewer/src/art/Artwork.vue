@@ -6,14 +6,14 @@ import { useArtwork } from './useArtwork'
 import WingInspection from './WingInspection.vue'
 import type { WingStudy } from '../scenes/wingStudy'
 
-const { entering, ready, holding, steer, hold, cancelHold, activate, skip, replay, inspect, stats, evidence, curtain, cancelFade, phase, reduced, state, canvas, immersive, send, setOverlayOpen, act, load } = useArtwork()
+const { entering, ready, holding, steer, hold, cancelHold, activate, skip, replay, inspect, inspecting, stats, evidence,
+  curtain, cancelFade, phase, reduced, state, canvas, immersive, send, setOverlayOpen, act, load } = useArtwork()
 const notes = ref<HTMLDialogElement>()
 const inspection = ref<InstanceType<typeof WingInspection>>()
 const awaken = ref<HTMLButtonElement>()
 const inspectButton = ref<HTMLButtonElement>()
 const immerseButton = ref<HTMLButtonElement>()
 const exitButton = ref<HTMLButtonElement>()
-const inspecting = ref(false)
 const live = computed(() => phase.value === 'live')
 
 async function setImmersive(enabled: boolean) {
@@ -80,7 +80,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
     </div>
     <template v-else-if="!immersive">
       <header class="mast">
-        <div class="signature" aria-label="VIE">
+        <div class="signature">
           <svg viewBox="0 0 52 40" width="44" height="35" fill="none" stroke="currentColor" aria-hidden="true">
             <g v-for="n in [1, -1]" :key="n" :transform="n === 1 ? '' : 'translate(52 0) scale(-1 1)'">
               <path d="M26 31C24 16 13 6 2 3c3 14 10 21 24 24M26 30C19 19 9 24 8 36c7-1 14-3 18-9" />
@@ -88,7 +88,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
             </g>
             <path d="M26 13v23m0-17L21 8m5 11 5-11" />
           </svg>
-          <span>VIE</span>
+          <span lang="en">VIE</span>
+          <span class="series">记忆的形状</span>
         </div>
         <div class="tools">
           <template v-if="live">
@@ -117,13 +118,18 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           <p class="hint">{{ reduced ? '静静欣赏光翼' : wing.hint }}</p>
           <div class="cue">
             <button v-if="!reduced" class="perform" @click="act('primary')"><Icon name="memory-life" :stroke-width="1.5" />轻振光翼</button>
-            <button ref="inspectButton" class="inspect-entry" aria-haspopup="dialog" @click="openInspection">解构作品</button>
+            <button ref="inspectButton" class="inspect-entry" aria-haspopup="dialog" @click="openInspection">
+              <svg width="18" height="18" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5" fill="none" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3 1.5 8 12 13 22.5 8 12 3ZM2 12.5l10 5 10-5M2 17l10 5 10-5" />
+              </svg>
+              解构作品
+            </button>
           </div>
         </template>
         <p v-else-if="phase === 'loading'" class="hint" role="status">正在显影…</p>
         <div v-else class="recovery">
           <p role="status">实时渲染暂不可用，正在展示光翼静帧。</p>
-          <button class="perform" @click="load"><Icon name="refresh"/>重新尝试</button>
+          <button class="perform" @click="load()"><Icon name="refresh"/>重新尝试</button>
         </div>
       </section>
     </template>

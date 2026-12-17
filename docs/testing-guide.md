@@ -4,7 +4,7 @@
 
 ## VIE 作品与共享渲染引擎
 
-默认构建仅含公开作品和其独立私人空间。发布前按[旧相册下线验收](product-cutover.md)验证入口、权限和回滚；本页的旧相册用例只在隔离兼容模式执行。
+默认构建仅含公开作品和独立私人档案。发布前按[旧相册下线验收](product-cutover.md)验证入口、权限和回滚。下面的旧相册用例只在隔离兼容模式执行。
 
 首次在仓库根目录运行 `npm ci`。仅预览作品用 `npm run dev:viewer`，打开 [本地作品](http://localhost:5174/g/art/memory)。无需相册服务。检查刷新和直接深链，博客采用普通链接。
 
@@ -14,15 +14,38 @@ npm run verify:full
 npm --workspace apps/gallery-viewer run test:e2e
 ```
 
-Playwright 自行启动 15174 端口的 Viewer。涉及共享场景或嵌入预览时也执行下文管理端回归。分别记录自动化、本地实机与线上结果，跳过的检查要说明原因。
+Viewer Playwright 自动在 15174 端口启动兼容测试服务。涉及共享场景或嵌入预览时还需执行[管理端兼容回归](#管理端兼容回归)。分别记录自动化、本地实机与线上结果，跳过的检查要说明原因。
 
 | 路径 | 复验重点 |
 | --- | --- |
-| 作品入口 | 无账号、无 API、无历史偏好也能打开，刷新可重入。断开 WebGL 后保留可读画面和恢复操作 |
-| 光翼入口与动作 | 黑场可长按、键盘唤醒或随时跳过；不操作也在 8 秒内交接。减少动态直接进入同一只蝴蝶 |
-| 蝴蝶与解构 | 320 像素宽、横屏和桌面检查主体、手势、暂停、沉浸退出、分层与参数实验；无其他世界或章节入口 |
+| 作品入口 | 直接打开并刷新。网络无 API、相册壳、相册客户端或历史场景模块。解构时中断 WebGL，检查静帧和重试，恢复后应回到最终画面 |
+| 光翼入口与动作 | 长按、键盘唤醒或随时跳过。不操作时前台 8 秒内交接。阻塞样图后提前跳过仍要按时显示静帧，恢复请求后可重试。减少动态直接进入作品 |
+| 蝴蝶与解构 | 320 像素宽、平板、横屏和桌面检查构图、暂停、沉浸退出、分层与参数实验。定格转屏保持同一帧，双指缩放取消后恢复构图 |
+| 离线演示 | 运行 `node scripts/build-artwork-offline.mjs`，断网打开 `.cache/artwork/VIE-Lightwing.html`。确认无外部请求、序幕和解构可用，并能复现实验码 `VIE-W1:30:60` |
 | 原有相册 | 检查 2D 首屏路由和网络请求，分享、密码、草稿预览、200/500 张分页和重试保持原行为 |
 | 资源 | 检查纹理上限、反复切换的几何数量、静止休眠、后台恢复和性能回退。标明设备及画质，区分模拟视口和真实手机 |
+
+### 管理端兼容回归
+
+在仓库根目录执行。下列 Bash 子进程只为本轮测试开启兼容入口和诊断。PowerShell 下可在独立的子进程中设置相同的环境变量。测试使用同源静态服务器和合成数据。不要把临时的 `dist` 交给发布脚本。
+
+```bash
+npx playwright install chromium
+(
+  export VITE_LEGACY_GALLERY_TEST_BUILD=true
+  npm --workspace apps/gallery-admin run build &&
+  VITE_VIEWER_DIAGNOSTICS=true npm --workspace apps/gallery-viewer run build &&
+  CI=true ADMIN_URL=http://127.0.0.1:4173 npm --workspace apps/gallery-admin run test:e2e
+)
+```
+
+无论兼容测试结果如何，退出临时环境后重新执行默认构建。私人档案用例中的 `@legacy-test-build` 需要旧工作台，只在上面的兼容套件运行。默认包只测直接进入档案的流程。发布前在可运行 Docker 的 Linux 环境验证 [Nginx 路由](../scripts/test-product-edge.sh)。确认旧页面返回 410，私人空间的权限与原图校验另按[发布边界](product-cutover.md)验收。
+
+```bash
+npm run build
+CI=true npm --workspace apps/gallery-admin run test:e2e -- private-space.spec.ts --grep-invert '@legacy-test-build'
+bash scripts/test-product-edge.sh
+```
 
 ## 相册 V1 验收快照
 
@@ -114,7 +137,7 @@ npm run verify:full
 # 本地快速前端与文档验证
 npm run verify
 
-# 本地完整验证（含后端 23 个测试套件）
+# 本地完整验证（检查 Maven 报告中的跳过项）
 npm run verify:full
 
 # 运行后端单元测试与集成测试
@@ -155,11 +178,11 @@ npm run build
 # 统一验证（文档链接 + 类型检查 + 构建）
 npm run verify
 
-# 运行 Playwright smoke 测试（需启动本地前端环境）
-npm --workspace apps/gallery-admin run test:e2e
+# Viewer 自行启动隔离测试服务，管理端按本页上方的兼容回归单独执行
+npm --workspace apps/gallery-viewer run test:e2e
 ```
 
-### CLI 主流程
+### 历史相册 CLI 流程（仅隔离兼容环境）
 
 服务健康后，从仓库根目录运行：
 
@@ -232,7 +255,7 @@ bash test-mcp-flow.sh
 - 390px 移动端无横向溢出，单指旋转、双指缩放和触屏标签可用。
 - 采集首屏、首张照片、100 张照片、FPS、峰值内存和 2D fallback 指标。
 
-## 发布验收门槛
+## 历史相册 V1 发布验收门槛
 
 个人相册 V1 只有在以下条件全部满足后才可上线：
 
@@ -245,7 +268,7 @@ bash test-mcp-flow.sh
 7. 生产环境没有默认账号、弱口令、非 Secure Session Cookie 或 demo 内容。
 8. 上传失败、队列积压、存储异常和公开访问异常可被发现和定位。
 
-## 浏览器手工流程
+## 历史相册浏览器手工流程（仅隔离兼容环境）
 
 1. 打开 <http://localhost:5173>，注册并登录。
 2. 创建相册，确认跳转到 `/app/galleries/{id}`。草稿状态下点「预览展厅」，应打开带 `?preview=` 的访客页而不是「相册空间未找到」。
@@ -259,7 +282,7 @@ bash test-mcp-flow.sh
 10. 验证 PRIVATE Token、PASSWORD 错误限流、过期 Session、空相册和不存在 slug。
 11. 禁用/模拟不可用 WebGL，确认自动切换 2D；在 390px 宽度检查交互和错误恢复入口。
 
-## M7 当前证据
+## M7 历史证据
 
 详细证据见 [`m7-testing-results.md`](m7-testing-results.md)：
 
@@ -279,6 +302,6 @@ curl -i http://localhost:9000/minio/health/live
 
 如果 API 无法访问，先检查 `infra/.env` 的宿主映射，再检查容器内 8080 监听；如果图片地址不可达，检查 `STORAGE_PUBLIC_ENDPOINT`、反向代理和对象存储签名策略。
 
-## 历史补证与当前阻断项
+## 历史相册补证
 
-M3.5、M4、M5 的少量历史浏览器、并发和升级报告可以在上线后补充，不得替代本期核心安全、数据一致性、2D 保底、密码恢复和集成测试门槛。所有未完成项以 [`docs/personal-album-v1-plan.md`](personal-album-v1-plan.md) 的里程碑为准。
+历史相册的浏览器、并发和升级证据见 [V1 里程碑](personal-album-v1-plan.md)。当前开发按[作品阶段验收](vie-p0.md)和[发布边界](product-cutover.md)执行。

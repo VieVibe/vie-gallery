@@ -1,4 +1,3 @@
-import type { CollectionStagePlugin } from '../plugins/CollectionStagePlugin'
 import * as THREE from 'three'
 import { applySpatialTheme, mergeViewerConfig, normalizeViewerConfig, ViewerConfigValidationError, type PublicPhoto } from '@vie/gallery-contracts'
 import { PhotoScene } from './PhotoScene'
@@ -8,7 +7,7 @@ import { QualityController, QUALITY_BUDGETS, initialQuality, renderPixelRatio, t
 import type { PostProcessing } from './PostProcessing'
 import type { ViewerDiagnosticApi } from './types'
 import type { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
-import type { ViewerContext, ViewerConfig, PhotoMesh } from './types'
+import type { ViewerContext, ViewerConfig, PhotoMesh, ViewerStage } from './types'
 import { EventBus } from './EventBus'
 import { PluginManager } from './PluginManager'
 import { ConfigManager, getDeviceProfile } from './ConfigManager'
@@ -147,29 +146,13 @@ export class ViewerEngine {
     for (const event of this.inputEvents) this.canvas.addEventListener(event, this.handleUserActivity, { passive: true })
   }
 
-  /**
-   * 初始化
-   * @param slug 相册标识（可选），如果提供则从服务端加载配置
-   */
-  private presentation: 'album' | 'artwork' = 'album'
-
-  async init(slug?: string, serverConfigSnapshot?: ViewerConfig | null, options: { applyLocalPreferences?: boolean; allowUrlOverrides?: boolean; presentation?: 'album' | 'artwork' } = {}): Promise<void> {
+  /** The active entry supplies the scene and any configuration it has loaded. */
+  async init(serverConfigSnapshot?: ViewerConfig | null, options: { applyLocalPreferences?: boolean; allowUrlOverrides?: boolean } = {}): Promise<void> {
     if (this.disposed) return
-    this.presentation = options.presentation ?? 'album'
     this.eventBus.emit('init')
 
-    // 1. 设置插件注册表
-    const { pluginRegistry } = await import('../plugins/registry')
-    if (this.disposed) return
-    this.pluginManager.setRegistry(pluginRegistry)
-    if (this.disposed) return
-
-    // 2. 如果提供了 slug，从服务端加载配置
     if (serverConfigSnapshot !== undefined) {
       this.configManager.adoptServerSnapshot(serverConfigSnapshot, options.applyLocalPreferences ?? true)
-    } else if (slug) {
-      await this.configManager.loadFromServer(slug, options.applyLocalPreferences ?? true)
-      if (this.disposed) return
     }
 
     // 3. URL 参数覆盖（优先级最高）
@@ -581,7 +564,6 @@ export class ViewerEngine {
     }
 
     this.pluginContext = {
-      presentation: this.presentation,
       scene: this.scene,
       camera: this.camera,
       renderer: this.renderer,
@@ -637,7 +619,7 @@ export class ViewerEngine {
 
     this.frameCount++
     this.currentFrameTime = frameDuration
-    const stage = this.pluginManager.get('CollectionStage') as CollectionStagePlugin | undefined
+    const stage = this.pluginManager.get('CollectionStage') as ViewerStage | undefined
     const metricsDue = now - this.lastFpsUpdateTime >= 1000
     if (metricsDue) {
       this.currentFps = this.frameCount * 1000 / (now - this.lastFpsUpdateTime)
@@ -721,7 +703,7 @@ export class ViewerEngine {
     const direction = new THREE.Vector3()
     this.camera.getWorldDirection(direction)
     const visiblePhotos = this.photos.filter(photo => photo.userData.worldUsage && photo.userData.inView)
-    return { focalPrintVisible: this.scene.getObjectsByProperty('name', 'focal-print').some(object => (object as THREE.Mesh).geometry.drawRange.count > 0), world: (this.pluginManager.get('CollectionStage') as CollectionStagePlugin | undefined)?.getState() ?? null, plugins: this.pluginManager.getInstalled().map(plugin => plugin.name), postProcessing, requestedConfig: requested, requested,
+    return { focalPrintVisible: this.scene.getObjectsByProperty('name', 'focal-print').some(object => (object as THREE.Mesh).geometry.drawRange.count > 0), world: (this.pluginManager.get('CollectionStage') as ViewerStage | undefined)?.getState() ?? null, plugins: this.pluginManager.getInstalled().map(plugin => plugin.name), postProcessing, requestedConfig: requested, requested,
       renderedPhotos: { visible: visiblePhotos.length, ready: visiblePhotos.filter(photo => photo.userData.textureState === 'ready').length },
       effectiveConfig: structuredClone(this.pluginContext!.config), effectiveQuality: this.effectiveQuality, reason: this.qualityReason,
       elapsed: this.frozenTime ?? this.clock.elapsed, meshCount: this.photos.length,

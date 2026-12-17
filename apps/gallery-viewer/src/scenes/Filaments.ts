@@ -26,6 +26,8 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
   const uniforms = {
     path: { value: path }, clock: { value: 0 }, intensity: { value: 1 }, scale: { value: 1 }, scatter: { value: 0 }
   }
+  let pointScale: number | undefined
+  let budgetScale = 1
   const material = new THREE.ShaderMaterial({
     uniforms, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
     vertexShader: `
@@ -93,6 +95,10 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
   parent.add(object, surface)
   return {
     object, surface, path, driftGLSL,
+    setPointScale(size: number) {
+      pointScale = size
+      uniforms.scale.value = size * budgetScale
+    },
     setLayers(lightVisible: boolean, surfaceVisible: boolean, wireframe = false) {
       surface.material.wireframe = wireframe
       object.visible = lightVisible
@@ -113,7 +119,8 @@ export function createFilaments(parent: THREE.Group, rows: number, columns: numb
       uniforms.clock.value = seconds
       uniforms.scatter.value = scatter
       uniforms.intensity.value = strength * (low ? 1.45 : 1)
-      uniforms.scale.value = (portrait ? .78 : 1) * (low ? .85 : 1)
+      budgetScale = low ? .85 : 1
+      uniforms.scale.value = (pointScale ?? (portrait ? .78 : 1)) * budgetScale
       geometry.setDrawRange(0, low ? count * 8 : particles)
     },
     dispose() {

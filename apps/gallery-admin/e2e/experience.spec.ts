@@ -291,17 +291,26 @@ test('Space activates card menu buttons without opening the workspace', async ({
   await expect(trigger).toBeFocused()
 })
 
-test('brand icon loads from both deployed application prefixes', async ({ page, request }) => {
+test('both entries render their own embedded icons without legacy asset routes', async ({ page }) => {
   await mockApi(page, false)
   await page.goto('/app/')
   await expect(page).toHaveTitle('登录 · 阳光明媚')
   await expect(page.locator('.auth-brand-mark')).toContainText('阳光明媚')
-  const icon = page.locator('link[rel="icon"]')
-  await expect(icon).toHaveAttribute('href', '/app/favicon.svg')
-  for (const prefix of ['/app/', '/g/']) {
-    const response = await request.get(`${prefix}favicon.svg`)
-    expect(response.ok()).toBe(true)
-    expect(response.headers()['content-type']).toContain('image/svg+xml')
-    expect(await response.text()).toContain('<svg')
+  async function readIcon() {
+    const icon = page.locator('link[rel="icon"]')
+    await expect(icon).toHaveAttribute('href', /^data:image\/svg\+xml[;,]/)
+    const result = await icon.evaluate(async link => {
+      const image = new Image()
+      image.src = (link as HTMLLinkElement).href
+      await image.decode()
+      return { url: image.src, width: image.naturalWidth, height: image.naturalHeight }
+    })
+    expect(result.width).toBeGreaterThan(0)
+    expect(result.height).toBeGreaterThan(0)
+    return result.url
   }
+  const archiveIcon = await readIcon()
+  await page.goto('/g/art/memory')
+  await expect(page.locator('.vie-art')).toBeVisible()
+  expect(await readIcon()).not.toBe(archiveIcon)
 })

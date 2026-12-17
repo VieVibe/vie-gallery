@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, watch, nex
 import { SPATIAL_PRESETS, applySpatialPreset, resolveSpatialPreset, type SpatialPreset, type ViewerConfig } from '@vie/gallery-contracts'
 import { isTrustedPreviewMessage, normalizeViewerConfig, serializeViewerConfig, ViewerConfigValidationError } from '@vie/gallery-contracts'
 import { useViewerState } from './composables/useViewerState'
-import { readShareToken } from './api/client'
+import { PublicApiClient, readShareToken } from './api/client'
 import { applyViewerSeo, clearViewerSeo } from './lib/seo'
 import { photoLabel } from './lib/photoTitle'
 import type { EngineMetrics, ViewerEngine } from './core/ViewerEngine'
@@ -14,6 +14,7 @@ import AlbumPresentation from './components/AlbumPresentation.vue'
 import PhotoWall from './components/PhotoWall.vue'
 import Icon from './components/Icon.vue'
 import type { MemoryWorldState } from './plugins/CollectionStagePlugin'
+import { pluginRegistry } from './plugins/registry'
 const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
 const reducedMotion = ref(motionQuery.matches)
 const motionChanged = () => { reducedMotion.value = motionQuery.matches }
@@ -401,6 +402,7 @@ async function init3DEngine() {
     }
 
     const activeEngine = new engineModule.ViewerEngine(canvas, viewer.viewerConfig.value ?? undefined)
+    activeEngine.getPluginManager().setRegistry(pluginRegistry)
     initializingEngine = activeEngine
     engine = activeEngine
     activeEngine.getEventBus().on('effects:fallback', (data: { message: string }) => {
@@ -416,7 +418,12 @@ async function init3DEngine() {
       const initialConfig = isEmbedPreview()
         ? viewer.viewerConfig.value
         : viewer.state.value === 'ready' || viewer.state.value === 'empty' ? viewer.viewerConfig.value : undefined
-      await activeEngine.init(slug, initialConfig, { applyLocalPreferences: !creatorPreview, allowUrlOverrides: !hasShareToken && !creatorPreview })
+      if (initialConfig === undefined && slug) {
+        const data = await new PublicApiClient().getViewerConfig(slug)
+        if (initVersion !== engineInitVersion) return
+        activeEngine.getConfigManager().adoptServerResponse(data, !creatorPreview)
+      }
+      await activeEngine.init(initialConfig, { applyLocalPreferences: !creatorPreview, allowUrlOverrides: !hasShareToken && !creatorPreview })
     } catch (err) {
       if (!isEmbedPreview() || viewer.viewerConfig.value) throw err
       await activeEngine.init()
