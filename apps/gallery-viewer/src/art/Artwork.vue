@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import Icon from '../components/Icon.vue'
 import { wing } from './wing'
 import { useArtwork } from './useArtwork'
@@ -15,6 +15,50 @@ const inspectButton = ref<HTMLButtonElement>()
 const immerseButton = ref<HTMLButtonElement>()
 const exitButton = ref<HTMLButtonElement>()
 const live = computed(() => phase.value === 'live')
+const prototype = import.meta.env.DEV || import.meta.env.MODE === 'wing-prototype'
+const editor = shallowRef<typeof import('./WingEditor.vue')['default']>()
+const editButton = ref<HTMLButtonElement>()
+const draftLost = ref(false)
+const editorError = ref(false)
+let previousSplit: number | null = null
+let directEdit = import.meta.env.MODE === 'wing-prototype' || (prototype && new URLSearchParams(location.search).get('wing') === 'edit')
+if (directEdit) skip()
+async function edit(fromCoordinates: boolean) {
+  if (!prototype || editor.value) return
+  editorError.value = false
+  try {
+    const component = (await import('./WingEditor.vue')).default
+    if (!live.value || editor.value || inspecting.value !== fromCoordinates || notes.value?.open || immersive.value) return
+    if (fromCoordinates && state.value.inspectionLayer !== 'coordinates') return
+    previousSplit = split.value
+    cancelFade()
+    compare(null)
+    setOverlayOpen(true)
+    editor.value = component
+  } catch { editorError.value = true }
+}
+async function finishEdit() {
+  editor.value = undefined
+  wingStudy(null)
+  if (inspecting.value) compare(previousSplit)
+  else setOverlayOpen(false)
+  await nextTick()
+  if (inspecting.value) inspection.value?.focusEditorEntry()
+  else editButton.value?.focus({ preventScroll: true })
+}
+watch(phase, next => {
+  if (next === 'live' && directEdit) {
+    directEdit = false
+    void edit(false)
+  }
+  draftLost.value = next === 'fallback' && !!editor.value
+  if (next !== 'live') editor.value = undefined
+})
+const hint = computed(() => {
+  if (state.value.playing && !reduced.value) return wing.hint
+  if (navigator.maxTouchPoints > 1) return '双指放大，松手回到这一帧'
+  return reduced.value ? '静静欣赏光翼' : '已暂停，可解构这一帧'
+})
 const nextGesture = { 振翅: '回旋', 回旋: '流光', 流光: '振翅' }
 
 async function setImmersive(enabled: boolean) {
@@ -55,11 +99,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <main class="vie-art" :data-phase="phase" :data-world="wing.id" :data-gesture="state.gesture" :class="{ immersive, inspecting, entering }"
+  <main class="vie-art" :data-phase="phase" :data-world="wing.id" :data-gesture="state.gesture" :class="{ immersive, inspecting, entering, editing: !!editor }"
     :style="split === null ? undefined : { '--ratio': split / 100 }" @pointermove="steer">
     <img v-if="!live && !entering" class="plate" :src="wing.still" :alt="wing.title + ' · 光翼静帧'">
     <canvas v-if="phase !== 'fallback'" ref="canvas" class="stage" :inert="!live"
-      :aria-label="wing.title + '。' + wing.hint" :tabindex="live ? 0 : -1" />
+      :aria-label="wing.title + '。' + hint" :tabindex="live ? 0 : -1" />
     <canvas v-if="inspecting" ref="curtain" class="stage dissolve" :class="{ comparing: split !== null }" aria-hidden="true" />
     <div v-if="!entering" class="shade" aria-hidden="true"></div>
     <div v-if="entering" class="intro" aria-label="序幕">
@@ -95,6 +139,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         </div>
         <div class="tools">
           <template v-if="live">
+            <button v-if="prototype" ref="editButton" class="edit-entry" aria-haspopup="dialog" @click="edit(false)">
+              <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M3 18Q4 4 20 5M3 18h18" /><circle cx="4" cy="18" r="2"/><circle cx="20" cy="5" r="2"/>
+              </svg>改一道翼缘
+            </button>
             <button v-if="!reduced" aria-label="重播序幕" title="重播序幕" @click="replayIntro"><Icon name="refresh" :stroke-width="1.5" /></button>
             <button v-if="!reduced" :aria-label="state.playing ? '暂停动效' : '播放动效'"
               :title="state.playing ? '暂停动效' : '播放动效'" @click="act(state.playing ? 'pause' : 'play')">
@@ -117,7 +166,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         <h1>{{ wing.title }}</h1>
         <p class="english" lang="en">{{ wing.english }}</p>
         <template v-if="live">
-          <p class="hint">{{ reduced ? '静静欣赏光翼' : wing.hint }}</p>
+          <p class="hint">{{ hint }}</p>
           <div class="cue">
             <button v-if="!reduced" class="perform" aria-label="轻振光翼" aria-describedby="gesture-hint" @click="act('primary')">
               <Icon :name="state.gesture === '回旋' ? 'sparkles' : state.gesture === '振翅' ? 'refresh' : 'memory-life'" :stroke-width="1.5" />轻振光翼
@@ -136,7 +185,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         </template>
         <p v-else-if="phase === 'loading'" class="hint" role="status">正在显影…</p>
         <div v-else class="recovery">
-          <p role="status">实时渲染暂不可用，正在展示光翼静帧。</p>
+          <p role="status">{{ draftLost ? '草稿已结束。' : '' }}实时渲染暂不可用，正在展示光翼静帧。</p>
           <button class="perform" @click="load()"><Icon name="refresh"/>重新尝试</button>
         </div>
       </section>
@@ -144,9 +193,13 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
     <button v-else ref="exitButton" class="exit" aria-label="退出沉浸" @click="setImmersive(false)">
       <Icon name="x" :size="20" :stroke-width="1.5" />
     </button>
-    <WingInspection v-if="live" ref="inspection" :layer="state.inspectionLayer ?? 'combined'"
+    <WingInspection v-if="live" ref="inspection" :layer="state.inspectionLayer ?? 'combined'" :prototype="prototype"
+      :editing="!!editor" :editor-error="editorError" @edit="edit(true)"
       :evidence="evidence" :stats="stats" :reduced="reduced" :split="split" @compare="compare"
       @layer="inspect" @study="wingStudy" @close="closeInspection" />
+    <p v-if="editorError && !inspecting" class="editor-error" role="alert">编辑器加载失败，请重试。</p>
+    <component :is="editor" v-if="editor && live && canvas" :canvas="canvas" :reduced="reduced"
+      :from-coordinates="inspecting" @render="send('stage:wing-contour', $event)" @exit="finishEdit" />
     <dialog ref="notes" aria-labelledby="note-title" @close="setOverlayOpen(false)" @click.self="notes?.close()">
       <article>
         <img :src="wing.still" alt="" loading="lazy">

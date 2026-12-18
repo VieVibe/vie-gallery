@@ -5,6 +5,9 @@ import { createMemoryLife } from '../src/scenes/MemoryLife'
 import { createMomentPortal } from '../src/scenes/MomentPortal'
 import { createPhotoSymphony } from '../src/scenes/PhotoSymphony'
 import { makePhotoInstances } from '../src/scenes/PhotoInstances'
+import { makeWingScales } from '../src/scenes/WingScales'
+import { blank, edgeIndex, handles, inks, rows, sculpt, stroke, type Drawing } from '../src/art/wingSculpt'
+import { DEFAULT_WING_STUDY as referencePose } from '../src/scenes/wingStudy'
 import type { MemoryScene, SceneContext, SceneInput } from '../src/scenes/types'
 
 const input = (): SceneInput => ({ x: 0, y: 0, down: false, pressed: false, released: false, dx: 0, dy: 0, speed: 0, active: true, reducedMotion: false })
@@ -21,7 +24,7 @@ function fixture(factory: (context: SceneContext) => MemoryScene, count = 3, get
   api.update(0, 0, controls)
   return { scene, camera, textures, indices, reports, api, controls, entrances: () => entrances }
 }
-function transforms(scene: THREE.Scene) {
+function transforms(scene: THREE.Object3D) {
   const matrices: number[] = []
   scene.traverse(object => { if (object instanceof THREE.InstancedMesh) matrices.push(...object.instanceMatrix.array) })
   return matrices
@@ -29,6 +32,95 @@ function transforms(scene: THREE.Scene) {
 function tick(api: MemoryScene, controls: SceneInput, frames = 120) {
   for (let n = 1; n <= frames; n++) { api.update(n / 60, 1 / 60, controls); controls.pressed = controls.released = false }
 }
+
+test('contour editor resamples the real wing, keeps the body and original intact, and folds the same draft', () => {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera()
+  const api = createMemoryLife({ THREE, scene, camera, textures: [], makePhotos: makeWingScales,
+    allowFocalPrint: false, lifeComposition: 'wing', report() {} })
+  api.resize(320,568)
+  api.update(0,0,input())
+  const original = transforms(scene)
+  const vertices = (root: THREE.Object3D) => {
+    const surface = root.getObjectByName('filament-surface') as THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+    assert.equal(surface.geometry.index!.count, 3480)
+    return surface.material.uniforms.path.value.image.data as Float32Array
+  }
+  const before = vertices(scene).slice()
+  const edit = (shape:Drawing, fold = 0, wireframe = false) => {
+    api.experiment!({ ...referencePose, fold }, { ...shape, wireframe })
+    return vertices(scene.getObjectByName('wing-experiment')!).slice()
+  }
+  try {
+    const base = edit(blank)
+    const points = Array.from({length:rows},(_,row)=>{
+      const i = edgeIndex(row)*4
+      return {x:base[i],y:base[i+1]}
+    })
+    // Repeated extreme drags toward the thorax and past neighbouring grips.
+    let seed = 7
+    const random = () => (seed = (Math.imul(seed,1664525)+1013904223)>>>0) / 4294967296
+    let offsets = blank.offsets
+    for (let n=0;n<1200;n++) {
+      const index = n%handles.length
+      offsets = sculpt(points,index ? offsets : blank.offsets,index,{x:12*random(),y:18*random()-9})
+      const grips = handles.map(({row})=>({x:points[row].x+offsets[row].x,y:points[row].y+offsets[row].y}))
+      for (let i=1;i<grips.length;i++) {
+        const p = grips[i-1], q = grips[i]
+        assert.ok(Math.atan2(p.y,p.x)>Math.atan2(q.y,q.x))
+        assert.ok(Math.hypot(p.x-q.x,p.y-q.y)>.7)
+      }
+    }
+    const draft = scene.getObjectByName('wing-experiment')!
+    const colors = () => (draft.getObjectByName('wing-instances')!.children[0] as THREE.InstancedMesh).instanceColor!.array.slice()
+    const untouched = colors()
+    let drawing = blank
+    for (const [index,{row}] of handles.entries()) {
+      const target = {x:points[row].x+.537, y:points[row].y-.316}
+      drawing = { ...drawing, offsets:sculpt(points,drawing.offsets,index,target) }
+      const data = edit(drawing)
+      const i = edgeIndex(row)*4
+      assert.ok(Math.abs(data[i]-target.x)<1e-5 && Math.abs(data[i+1]-target.y)<1e-5)
+      assert.equal(data[edgeIndex(row,true)*4],-data[i])
+      assert.deepEqual(data.slice(630*4),base.slice(630*4))
+      assert.deepEqual(edit(drawing,0,true),data)
+      assert.notDeepEqual(edit(drawing,-44),data)
+      assert.deepEqual(edit(drawing),data)
+      const m = transforms(draft)
+      for (let j=0;j<840;j++) {
+        assert.equal(m[j*16+12],data[j*4])
+        assert.equal(m[j*16+13],data[j*4+1])
+      }
+    }
+    const longTail = sculpt(points,blank.offsets,5,{x:2.8,y:-6.5})
+    const tail = edit({...blank,offsets:longTail})
+    assert.ok(tail[509*4+1] < base[509*4+1]-2.3)
+    assert.deepEqual(tail.slice(0,10*30*4),base.slice(0,10*30*4))
+    const paint = blank.paint.slice()
+    paint[509] = inks[0].rgb
+    assert.deepEqual(edit({offsets:longTail,paint}),tail)
+    assert.notDeepEqual(colors(),untouched)
+    assert.deepEqual(edit(blank),base)
+    assert.deepEqual(colors(),untouched)
+    api.experiment!(null)
+    assert.deepEqual(vertices(scene),before)
+    assert.deepEqual(transforms(scene),original)
+    assert.equal(scene.getObjectByName('wing-experiment'),undefined)
+  } finally { api.dispose() }
+})
+
+test('a fast stroke crosses intermediate scales, mirrors its paint and leaves the old drawing undoable', () => {
+  const dots = Array.from({length:630},(_,i)=>({x:i%30,y:Math.floor(i/30)}))
+  const a = {x:2,y:5}, b = {x:2,y:19}
+  const paint = stroke(blank.paint,dots,a,b,.75,inks[1].rgb)
+  assert.equal(paint.filter(Boolean).length,30)
+  for (let row=5;row<=19;row++) {
+    assert.equal(paint[row*30+2],inks[1].rgb)
+    assert.equal(paint[row*30+27],inks[1].rgb)
+  }
+  assert.deepEqual(stroke(paint,dots,b,a,.75,undefined),blank.paint)
+  assert.equal(blank.paint.some(Boolean),false)
+  assert.equal(paint.filter(Boolean).length,30)
+})
 
 test('holding living memory contracts the artwork and release changes its form', () => {
   const f = fixture(createMemoryLife)
@@ -580,6 +672,7 @@ test('the six views expose the active shaders, topology and motion seeds without
     const data = f.api.inspectionData!()
     assert.deepEqual([data.instances, data.batches, data.vertices, data.triangles, data.controls], [840,7,630,1160,12])
     assert.match(data.instanceCode, /instanceMatrix/)
+    assert.match(data.cropCode, /edge=.*\.085.*\nif\(edge<0\.\) discard;/)
     assert.match(data.materialCode, /smoothstep/)
     assert.match(data.surfaceCode, /texture2D/)
     assert.match(data.motionCode, /mix\(anchor/)
@@ -630,14 +723,14 @@ test('the six views expose the active shaders, topology and motion seeds without
   } finally { f.api.dispose() }
 })
 
-test('standalone opening keeps the wing hidden until 2520 GPU photograph shards reach its live lattice', () => {
+test('standalone opening keeps the wing hidden until 2520 procedural GPU light shards reach its live lattice', () => {
   const f = fixture(createMemoryLife, 7, undefined, false, 'wing')
   try {
     const background = f.scene.background
     const wing = f.scene.getObjectByName('wing-instances')!
     f.api.action('intro-idle')
     f.api.update(0,0,f.controls)
-    const tiles = f.scene.getObjectByName('intro-photo-fragments')!
+    const tiles = f.scene.getObjectByName('intro-light-shards')!
     const dust = f.scene.getObjectByName('intro-dust') as THREE.Points<THREE.BufferGeometry,THREE.ShaderMaterial>
     assert.equal(wing.visible,false)
     assert.equal(tiles.visible,false)
@@ -653,7 +746,9 @@ test('standalone opening keeps the wing hidden until 2520 GPU photograph shards 
     assert.equal(wing.visible,false)
     const shards = tiles.children as THREE.Mesh<THREE.InstancedBufferGeometry,THREE.ShaderMaterial>[]
     assert.equal(shards.reduce((sum,t) => sum+t.geometry.instanceCount,0),2520)
-    assert.equal(shards[0].material.uniforms.picture.value,f.textures[0])
+    assert.equal(shards.length,1)
+    assert.deepEqual(Object.keys(shards[0].material.uniforms).sort(), ['attraction','clock','path','stage'])
+    assert.doesNotMatch(shards[0].material.fragmentShader, /sampler2D|texture2D/)
     assert.equal(shards[0].material.uniforms.path.value,
       (f.scene.getObjectByName('filament-surface') as THREE.Mesh<THREE.BufferGeometry,THREE.ShaderMaterial>).material.uniforms.path.value)
     tick(f.api,f.controls,105)
@@ -663,11 +758,28 @@ test('standalone opening keeps the wing hidden until 2520 GPU photograph shards 
     assert.equal(tiles.visible,false)
     tick(f.api,f.controls,77)
     assert.equal(f.entrances(),1)
-    assert.equal(f.scene.getObjectByName('intro-photo-fragments'),undefined)
+    assert.equal(f.scene.getObjectByName('intro-light-shards'),undefined)
     assert.equal(f.scene.background,background)
     f.api.action('intro-idle')
     f.api.action('intro-skip')
     assert.equal(f.entrances(),2)
     assert.equal(f.scene.getObjectByName('intro-dust'),undefined)
+  } finally { f.api.dispose() }
+})
+
+test('procedural wing scales use one bitmap-free mesh and the same material in a W2 study', () => {
+  const f = fixture(context => createMemoryLife({ ...context, textures: [], makePhotos: makeWingScales }), 0, undefined, false, 'wing')
+  try {
+    const mesh = f.scene.getObjectByName('wing-instances')!.children[0] as THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>
+    assert.equal(mesh.parent!.children.length, 1)
+    assert.equal(mesh.count, 840)
+    assert.doesNotMatch(mesh.material.fragmentShader, /sampler2D|texture2D/)
+    assert.match(mesh.material.fragmentShader, /float ribs=/)
+    assert.match(f.api.inspectionData!()!.cropCode, /float ribs=/)
+    const matrix = mesh.instanceMatrix.array.slice()
+    f.api.experiment!({ yaw: -15, glow: 126, flap: 28, tip: 32, scale: 110, density: 75, palette: 1 })
+    assert.deepEqual([f.api.inspectionData!()!.batches, f.api.inspectionData!()!.instances], [1, 840])
+    assert.deepEqual(mesh.instanceMatrix.array, matrix)
+    f.api.experiment!(null)
   } finally { f.api.dispose() }
 })

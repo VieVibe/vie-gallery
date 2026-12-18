@@ -3,9 +3,8 @@ import * as THREE from 'three'
 export const INTRO_SHARDS_PER_ANCHOR = 3
 const DUST_COUNT = 420
 
-// A separate opening pass in the same renderer. Samples only the public
-// photographs already in the texture pool and lands on the wing's live lattice.
-export function createLightwingPrologue(root: THREE.Group, scene: THREE.Scene, path: THREE.DataTexture, textures: THREE.Texture[]) {
+// Procedural shards land on the wing’s live lattice in the same renderer.
+export function createLightwingPrologue(root: THREE.Group, scene: THREE.Scene, path: THREE.DataTexture) {
   const bg = scene.background
   scene.background = new THREE.Color(0x000000)
   let energy = 0
@@ -70,18 +69,18 @@ export function createLightwingPrologue(root: THREE.Group, scene: THREE.Scene, p
   rays.name = 'intro-distant-rays'
   scene.add(rays)
   const tiles = new THREE.Group()
-  tiles.name = 'intro-photo-fragments'
+  tiles.name = 'intro-light-shards'
   tiles.visible = false
   root.add(tiles)
   const card = new THREE.PlaneGeometry(1,1)
   const { width, height } = path.image
   const count = width*height*INTRO_SHARDS_PER_ANCHOR
-  const meshes = textures.map((texture,slot) => {
+  const shards = (() => {
     const geo = new THREE.InstancedBufferGeometry()
     geo.setIndex(card.getIndex()!.clone())
     for (const name of ['position','uv']) geo.setAttribute(name, card.getAttribute(name).clone())
-    const seeds = new Float32Array(Math.ceil((count-slot)/textures.length)*4)
-    for (let i=slot,j=0;i<count;i+=textures.length) {
+    const seeds = new Float32Array(count*4)
+    for (let i=0,j=0;i<count;i++) {
       seeds[j++] = Math.floor(i / INTRO_SHARDS_PER_ANCHOR)
       seeds[j++] = i % INTRO_SHARDS_PER_ANCHOR
       seeds[j++] = noise(i+1000)
@@ -90,14 +89,14 @@ export function createLightwingPrologue(root: THREE.Group, scene: THREE.Scene, p
     geo.setAttribute('shard',new THREE.InstancedBufferAttribute(seeds,4))
     geo.instanceCount = seeds.length/4
     const material = new THREE.ShaderMaterial({
-      uniforms: { picture: { value: texture }, path:{ value: path }, stage, clock, attraction },
+      uniforms: { path: { value: path }, stage, clock, attraction },
       side:THREE.DoubleSide, forceSinglePass:true, transparent:true, depthWrite:false,
       blending:THREE.AdditiveBlending, toneMapped:false,
       vertexShader:`
         attribute vec4 shard;
         uniform sampler2D path;
         uniform float stage,clock; uniform vec3 attraction;
-        varying vec2 crop, cardUv; varying float alpha, warmth;
+        varying vec2 cardUv; varying float alpha, warmth, phaseSeed;
         void main(){
           float k=shard.z,g=shard.w;
           float col=mod(shard.x,${width}.), row=floor(shard.x/${width}.);
@@ -117,18 +116,19 @@ export function createLightwingPrologue(root: THREE.Group, scene: THREE.Scene, p
           p.xy+=xy*mix(.075+.13*g,.065,t);
           gl_Position=projectionMatrix*vec4(p,1.);
           alpha=smoothstep(0.,.22,stage)*(1.-smoothstep(1.45,1.82,stage))*(.36+.49*k);
-          crop=vec2(.13+.52*g,.16+.49*k)+uv*.22;
+          phaseSeed=g;
           cardUv=uv;
           warmth=abs((col/(${width}.-1.))-.5)*2.;
         }`,
       fragmentShader:`
-        uniform sampler2D picture;
-        varying vec2 crop, cardUv; varying float alpha,warmth;
+        varying vec2 cardUv; varying float alpha,warmth,phaseSeed;
         void main(){
-          vec3 image=texture2D(picture,crop).rgb;
-          float edge=min(min(cardUv.x,1.-cardUv.x),min(cardUv.y,1.-cardUv.y));
+          vec2 q=cardUv*2.-1.;
+          float edge=1.-q.x*q.x-abs(q.y);
+          if(edge<0.) discard;
+          float brilliance=.53+.37*pow(.5+.5*cos(7.*q.x+11.*q.y+phaseSeed*6.283185),3.);
           vec3 glow=mix(vec3(.20,.60,1.),vec3(1.,.54,.22),smoothstep(.48,.99,warmth));
-          gl_FragColor=vec4((.25+image*.84)*glow*(1.+.78*exp(-18.*edge)),alpha);
+          gl_FragColor=vec4(brilliance*glow*(1.+.56*exp(-8.*edge)),alpha);
         }`
     })
     const mesh = new THREE.Mesh(geo,material)
@@ -136,7 +136,7 @@ export function createLightwingPrologue(root: THREE.Group, scene: THREE.Scene, p
     mesh.renderOrder=8
     tiles.add(mesh)
     return mesh
-  })
+  })()
   card.dispose()
   return {
     update(time: number, age: number, x: number, y: number, step: number, pull: number) {
@@ -149,13 +149,12 @@ export function createLightwingPrologue(root: THREE.Group, scene: THREE.Scene, p
       tiles.visible = age >= 0 && age < 1.82
       dust.visible = rays.visible = age < 1.85
     },
-    refresh() { meshes.forEach((mesh,i)=>{mesh.material.uniforms.picture.value=textures[i]}) },
     dispose() {
       scene.background=bg
       dust.removeFromParent(); dustGeometry.dispose(); dustMaterial.dispose()
       rays.removeFromParent(); raysGeo.dispose(); raysMaterial.dispose()
       tiles.removeFromParent()
-      for (const mesh of meshes) {mesh.geometry.dispose();mesh.material.dispose()}
+      shards.geometry.dispose(); shards.material.dispose()
     }
   }
 }

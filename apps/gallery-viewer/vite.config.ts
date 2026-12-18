@@ -8,7 +8,19 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: '/g/',
-    plugins: [vue()],
+    plugins: [vue(), {
+      name: 'artwork-asset-boundary',
+      apply: 'build',
+      generateBundle(_options, bundle) {
+        if (env.VITE_LEGACY_GALLERY_TEST_BUILD === 'true') return
+        const albumModule = /(?:\/gallery-admin\/public\/covers\/|\/src\/(?:albumEntry|api\/|plugins\/|core\/(?:AlbumResources|PhotoScene|TexturePool)\.|scenes\/PhotoInstances\.))/
+        for (const file of Object.values(bundle)) {
+          if (file.type === 'chunk' && Object.keys(file.modules).some(id => albumModule.test(id.replaceAll('\\', '/')))) {
+            this.error('Album resources leaked into the public lightwing build')
+          }
+        }
+      }
+    }],
     server: {
       port: 5174,
       proxy: {

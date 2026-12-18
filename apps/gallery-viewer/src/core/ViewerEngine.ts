@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { applySpatialTheme, mergeViewerConfig, normalizeViewerConfig, ViewerConfigValidationError, type PublicPhoto } from '@vie/gallery-contracts'
-import { PhotoScene } from './PhotoScene'
-import { TexturePool, loadPhotoTexture } from './TexturePool'
+import type { PhotoScene } from './PhotoScene'
+import type { TextureBudget, TexturePool } from './TexturePool'
 import { FrameClock } from './FrameClock'
 import { QualityController, QUALITY_BUDGETS, initialQuality, renderPixelRatio, type Quality, type QualitySample, type QualityDecision } from './QualityController'
 import type { PostProcessing } from './PostProcessing'
@@ -11,6 +11,8 @@ import type { ViewerContext, ViewerConfig, PhotoMesh, ViewerStage } from './type
 import { EventBus } from './EventBus'
 import { PluginManager } from './PluginManager'
 import { ConfigManager, getDeviceProfile } from './ConfigManager'
+
+export type CreateAlbumResources = (scene: THREE.Scene, budget: TextureBudget, ready: (photo: PhotoMesh) => void, wake: () => void) => { pool: TexturePool; photos: PhotoScene }
 
 export class WebGLUnavailableError extends Error {
   constructor(message = 'WebGL is unavailable') {
@@ -59,6 +61,7 @@ export class ViewerEngine {
   private isRunning = false
   private isContextLost = false
   private firstPhotoRendered = false
+  private firstArtworkRendered = false
   private effectsStarted = false
   private effectsReadyEmitted = false
   private effectsDeadlineTimer: number | null = null
@@ -74,8 +77,8 @@ export class ViewerEngine {
   private pendingConfig: ViewerConfig | null = null
   private inFlightConfig: ViewerConfig | null = null
   private configDrain: Promise<void> | null = null
-  private texturePool: TexturePool
-  private photoScene: PhotoScene
+  private texturePool?: TexturePool
+  private photoScene?: PhotoScene
   private postProcessing: PostProcessing | null = null
   private frozenTime: number | null = null
   private diagnostics: ViewerDiagnosticApi | undefined
@@ -103,7 +106,8 @@ export class ViewerEngine {
 
   constructor(
     canvas: HTMLCanvasElement,
-    initialConfig?: Partial<ViewerConfig>
+    initialConfig?: Partial<ViewerConfig>,
+    createAlbumResources?: CreateAlbumResources
   ) {
     this.canvas = canvas
 
@@ -120,10 +124,12 @@ export class ViewerEngine {
     this.camera = this.createCamera()
     this.renderer = this.createRenderer()
     this.clock = new FrameClock()
-    this.texturePool = new TexturePool(this.sceneBudget(), loadPhotoTexture)
-    this.photoScene = new PhotoScene(this.scene, this.texturePool,
-      mesh => this.eventBus.emit('photo:texture-ready', mesh), () => this.wakeUp())
-    this.photoScene.setFlatCards(true)
+    if (createAlbumResources) {
+      const resources = createAlbumResources(this.scene, this.sceneBudget(),
+        mesh => this.eventBus.emit('photo:texture-ready', mesh), () => this.wakeUp())
+      this.texturePool = resources.pool
+      this.photoScene = resources.photos
+    }
 
     // 绑定系统事件与 WebGL 上下文监听
     window.addEventListener('resize', this.handleResize)
@@ -174,7 +180,7 @@ export class ViewerEngine {
 
     if (this.disposed) return
     this.resetView()
-    this.photoScene.updateVisibility(this.camera, this.renderer.domElement.height)
+    this.photoScene?.updateVisibility(this.camera, this.renderer.domElement.height)
     if (import.meta.env.DEV || import.meta.env.VITE_VIEWER_DIAGNOSTICS === 'true') {
       this.diagnostics = {
         snapshot: () => this.getDiagnostics(),
@@ -271,9 +277,9 @@ export class ViewerEngine {
     effective.quality = this.effectiveQuality
     const budget = this.sceneBudget()
     this.sizeBuffer(this.renderer, this.viewport.x, this.viewport.y)
-    const current = this.texturePool.getBudget()
-    if (current.maxEdge !== budget.maxEdge || current.previewEdge !== budget.previewEdge || current.bytes !== budget.bytes ||
-      current.concurrent !== budget.concurrent || current.resident !== budget.resident) this.texturePool.setBudget(budget)
+    const current = this.texturePool?.getBudget()
+    if (current && (current.maxEdge !== budget.maxEdge || current.previewEdge !== budget.previewEdge || current.bytes !== budget.bytes ||
+      current.concurrent !== budget.concurrent || current.resident !== budget.resident)) this.texturePool?.setBudget(budget)
     context.config = effective
     this.pluginManager.setContext(context)
     if (!this.pluginManager.isInstalled('CollectionStage')) await this.pluginManager.install('CollectionStage')
@@ -356,7 +362,7 @@ export class ViewerEngine {
    * 追加照片时 App 会整表重建 Mesh，因此这里负责回收被替换照片的几何与纹理
    */
   syncPhotos(photos: PublicPhoto[]): void {
-    if (this.disposed) return
+    if (this.disposed || !this.photoScene) return
     const diff = this.photoScene.sync(photos)
     this.photos = diff.all
     if (this.pluginContext) this.pluginContext.photos = this.photos
@@ -366,7 +372,7 @@ export class ViewerEngine {
   }
   retryPhotoTextures(): void {
     // PhotoScene stores public identities; retry only failed entries.
-    this.photoScene.retryFailed()
+    this.photoScene?.retryFailed()
     this.wakeUp()
   }
 
@@ -487,8 +493,8 @@ export class ViewerEngine {
     // 卸载所有插件
     this.pluginManager.dispose()
 
-    this.photoScene.dispose()
-    this.texturePool.dispose()
+    this.photoScene?.dispose()
+    this.texturePool?.dispose()
     this.photos = []
 
     this.postProcessing?.dispose()
@@ -624,19 +630,24 @@ export class ViewerEngine {
     if (metricsDue) {
       this.currentFps = this.frameCount * 1000 / (now - this.lastFpsUpdateTime)
       this.frameCount = 0; this.lastFpsUpdateTime = now
-      const textures = this.texturePool.getMetrics()
+      const textures = this.texturePool?.getMetrics()
       // Pausing for a closer look must not count as a run of slow animation frames.
       this.sampleQuality({ nowMs: now, fps: this.currentFps, idle: this.isIdle || !!stage?.isStill(), hidden: document.hidden,
-        loading: textures.active > 0 || textures.pending > 0, transitioning: this.activeTransitionsCount > 0, contextLost: this.isContextLost })
+        loading: !!textures && (textures.active > 0 || textures.pending > 0), transitioning: this.activeTransitionsCount > 0, contextLost: this.isContextLost })
       if (this.disposed) return
     }
     const cpuStart = performance.now()
     this.renderer.info.reset()
 
     this.pluginManager.update(delta, elapsed)
-    this.photoScene.updateVisibility(this.camera, this.renderer.domElement.height)
+    this.photoScene?.updateVisibility(this.camera, this.renderer.domElement.height)
 
     this.renderer.render(this.scene, this.camera)
+    if (!this.photoScene && !this.firstArtworkRendered && stage && this.renderer.info.render.calls > 0) {
+      this.firstArtworkRendered = true
+      performance.mark('viewer:first-artwork-rendered')
+      this.eventBus.emit('startup:first-artwork-rendered')
+    }
     const visiblePhotoRendered = !this.firstPhotoRendered && this.photos.some(photo =>
       !!photo.userData.worldUsage && photo.userData.inView && photo.userData.textureState === 'ready'
       && (Array.isArray(photo.material) ? photo.material : [photo.material])
@@ -708,7 +719,7 @@ export class ViewerEngine {
       effectiveConfig: structuredClone(this.pluginContext!.config), effectiveQuality: this.effectiveQuality, reason: this.qualityReason,
       elapsed: this.frozenTime ?? this.clock.elapsed, meshCount: this.photos.length,
       particleCounts: { stars: 0, hearts: 0, sakura: 0, snow: 0, fireflies: 0, meteors: 0 },
-      textures: { ...this.texturePool.getMetrics(), failed: metrics.failedTextures ?? 0, budget: this.texturePool.getBudget() },
+      textures: { ...(this.texturePool?.getMetrics() ?? { active: 0, pending: 0, resident: 0, bytes: 0 }), failed: metrics.failedTextures ?? 0, budget: this.texturePool?.getBudget() ?? this.sceneBudget() },
       background: { url: null, width: 0, height: 0, bytes: 0, projection: 'none' as const },
       cameraDirection: [direction.x, direction.y, direction.z] as [number, number, number],
       geometryCount: metrics.geometries, drawCalls: metrics.drawCalls, fps: metrics.fps, frameIntervalMs: this.currentFrameTime, cpuRenderMs: this.cpuRenderMs }

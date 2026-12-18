@@ -4,13 +4,50 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#04090f" />
-    <style>html { background: #04090f; color: #fffaf1 }</style>
+    <style>
+      html { background: #04090f; color: #fffaf1 }
+      #wing-retry { position: fixed; inset: 0; overflow: hidden auto; display: grid; align-content: center;
+        justify-items: start; padding: 5vw; font: 14px/1.6 system-ui, sans-serif; isolation: isolate }
+      #wing-retry img { position: absolute; z-index: -1; width: min(90vw, 160vh); left: 65%; top: 50%;
+        transform: translate(-50%, -50%); mask-image: radial-gradient(ellipse, black 42%, transparent 72%) }
+      #wing-retry h1 { font: 400 clamp(24px, 4.65vw, 72px)/1.4 Georgia, 'Songti SC', serif; letter-spacing: .12em; margin: 0 }
+      #wing-retry button { padding: 0 24px; min-height: 44px; border: none; border-radius: 24px;
+        background: #efce94; color: #191612; font: inherit; cursor: pointer }
+      @media (orientation: portrait) {
+        #wing-retry { justify-items: center; grid-template-rows: auto 1fr auto; font-size: 13px; padding: 10vh 0 }
+        #wing-retry h1 { font-size: clamp(28px, 6vh, 54px) }
+        #wing-retry img { left: 50%; top: 45%; width: min(170vw, 102vh) }
+        #wing-retry p { align-self: end }
+      }
+    </style>
     <title>VIE · 记忆的形状</title>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTMiIGZpbGw9IiMwYTE3MjEiLz48cGF0aCBkPSJNMzIgNDVDMjIgNDQgMTIgMzUgOCAxN2MxMiAxIDIxIDkgMjQgMjEgMy0xMiAxMi0yMCAyNC0yMS00IDE4LTE0IDI3LTI0IDI4Wm0wLTRjNiAwIDE0IDIgMTcgMTAtNyAwLTEzLTItMTctNy00IDUtMTAgNy0xNyA3IDMtOCAxMS0xMCAxNy0xMFoiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI2Y0ZDQ5NiIgc3Ryb2tlLXdpZHRoPSIyIi8+PC9zdmc+" />
     <meta name="robots" content="noindex,nofollow" />
   </head>
   <body>
     <div id="app"></div>
+    <template id="wing-still">
+      <main id="wing-retry">
+        <img src="/src/art/stills/life.jpg" alt="光之生命 · 光翼静帧">
+        <h1>光之生命</h1>
+        <p role="status">互动作品暂时无法载入。</p>
+        <button type="button">重新尝试</button>
+      </main>
+    </template>
+    <script>
+      // A stalled entry script cannot start the artwork's own loading timer.
+      // Keep the image inert until needed, including on isolated album routes.
+      if (/^\/g\/art\/memory\/?$/.test(location.pathname)) {
+        const app = document.getElementById('app')
+        const showStill = () => {
+          if (app.hasChildNodes()) return
+          app.append(document.getElementById('wing-still').content)
+          app.querySelector('button').addEventListener('click', () => location.reload())
+        }
+        app.addEventListener('artwork-unavailable', showStill, { once: true })
+        setTimeout(showStill, Math.max(0, 6500 - performance.now()))
+      }
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

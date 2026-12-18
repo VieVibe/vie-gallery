@@ -8,8 +8,10 @@ import { build } from 'vite'
 
 const repo = fileURLToPath(new URL('../', import.meta.url))
 const root = join(repo, 'apps/gallery-viewer')
-const target = join(repo, '.cache/artwork/VIE-Lightwing.html')
+const prototype = process.argv.includes('--wing-prototype')
+const target = join(repo, '.cache/artwork', prototype ? 'VIE-WingEditor.html' : 'VIE-Lightwing-Procedural.html')
 const { output } = await build({
+  mode: prototype ? 'wing-prototype' : 'production',
   root, base: './', configFile: false, envFile: false, publicDir: false,
   plugins: [vue()],
   define: { 'import.meta.env.VITE_VIEWER_DIAGNOSTICS': 'false' },
@@ -21,7 +23,7 @@ const { output } = await build({
 const script = output.find(file => file.type === 'chunk' && file.isEntry)
 const styles = output.find(file => file.type === 'asset' && file.fileName.endsWith('.css'))
 if (!script || !styles || output.length !== 2) throw new Error('The offline artwork must contain only inline JS and CSS')
-if (Object.keys(script.modules).some(path => /\/src\/(albumEntry|api\/|plugins\/)/.test(path))) {
+if (Object.keys(script.modules).some(path => /(?:\/gallery-admin\/public\/covers\/|\/src\/(?:albumEntry|api\/|plugins\/|core\/(?:AlbumResources|PhotoScene|TexturePool)\.|scenes\/PhotoInstances\.))/.test(path))) {
   throw new Error('Unexpected album dependency in the public artwork')
 }
 const shell = await readFile(join(root, 'index.html'), 'utf8')

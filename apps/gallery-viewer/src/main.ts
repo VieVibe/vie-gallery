@@ -1,5 +1,7 @@
 if (/^\/g\/art\/memory\/?$/.test(location.pathname)) {
-  void import('./art/entry')
+  void import('./art/entry').catch(() => {
+    document.getElementById('app')?.dispatchEvent(new Event('artwork-unavailable'))
+  })
 } else if (import.meta.env.VITE_LEGACY_GALLERY_TEST_BUILD === 'true') {
   void import('./albumEntry')
 } else {

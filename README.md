@@ -6,6 +6,8 @@
 
 先读[作品方向与取舍](docs/vie-vision.md)，再按 [P0 清单](docs/vie-p0.md)开发和验收。当前先打磨一只蝴蝶。时间之门、影像交响和光之生命的其他形态暂不展出，源码及素材保留。
 
+[产品定位与创意实验室](docs/vie-product-direction-and-lab-spec.md)说明观众、技术读者与作者各自能从作品中得到什么。开发环境可体验[《改一道翼缘》本地原型](docs/vie-p1.md#改一道翼缘本地原型)，默认发布构建不显示编辑入口。
+
 在仓库根目录运行以下命令即可单独体验作品。无需启动 API、管理端或数据库。
 
 ```bash
@@ -15,9 +17,11 @@ npm run dev:viewer
 
 打开 [VIE 本地作品](http://localhost:5174/g/art/memory)。博客用[实机封面](docs/screenshots/vie-lightwing.jpg)链接到作品站点的 `/g/art/memory`。接入示例与可复现的技术演示见[光翼开发手记](docs/vie-wing-study.md)。
 
-![光之生命，一只由七张图像与光丝构成的蓝金色蝴蝶](docs/screenshots/vie-lightwing.jpg)
+[直接打开本地《改一道翼缘》](http://127.0.0.1:5174/g/art/memory?wing=edit)，也可以跳过序幕后点右上角入口。拖动任一侧的圆点，拉出长尾。切到「染色」在翅膀上画几笔，点「放飞」后移动指尖引路。若要离线体验原型，运行 `node scripts/build-artwork-offline.mjs --wing-prototype`，打开 `.cache/artwork/VIE-WingEditor.html`。
 
-离线演示可运行 `node scripts/build-artwork-offline.mjs`。用浏览器打开生成的 `.cache/artwork/VIE-Lightwing.html`，即可在没有网络时操作光翼、查看六层解构和重现实验。文件包含公开样图与渲染代码，独立于发布目录。
+![光之生命，一只由程序鳞片与光丝生成的蓝金色蝴蝶](docs/screenshots/vie-lightwing.jpg)
+
+离线演示可运行 `node scripts/build-artwork-offline.mjs`。用浏览器打开生成的 `.cache/artwork/VIE-Lightwing-Procedural.html`，即可在没有网络时操作光翼、查看六层解构和重现实验。文件包含程序渲染代码和作品静帧，不含相册素材，独立于发布目录。
 
 ## 私人空间与历史相册归档
 
@@ -182,6 +186,8 @@ npm --workspace apps/gallery-viewer run test:e2e
 
 ### 当前开发
 - [作品定位与路线图](docs/vie-vision.md)
+- [产品定位、功能取舍与案例研究](docs/vie-product-direction-and-lab-spec.md)
+- [《改一道翼缘》候选规格、研究脚本与数值依据](docs/superpowers/specs/2026-12-18-vie-lightwing-experiment-design.md)
 - [P0 执行与验收](docs/vie-p0.md)
 - [P1 技术解构与参数实验](docs/vie-p1.md)
 - [博客封面、接入示例与开发手记](docs/vie-wing-study.md)

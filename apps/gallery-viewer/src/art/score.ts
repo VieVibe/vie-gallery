@@ -2,14 +2,12 @@ import life from './stills/life.jpg'
 import portal from './stills/portal.jpg'
 import symphony from './stills/symphony.jpg'
 
-export { studies } from './studies'
-
 export const worlds = [
   {
     id: 'memory-life', title: '光之生命', english: 'Life in Light', still: life,
     hint: '拖动牵引，按住聚拢，松开蜕变', action: '蜕变', accent: '#efce94',
-    note: '我想让一张照片像生物一样呼吸。先用曲线勾出四片翅膀，再让影像沿着翼脉排列。试着按住画面，看光点收拢到你指尖的位置。',
-    detail: '840 枚影像碎片共享几何体。每一枚都有独立的位置、转角和颜色。振翅时，两侧碎片沿翼根转动，翼尖在深度方向上划出的弧线更长。',
+    note: '先用曲线勾出四片翅膀，再让程序鳞片沿着翼脉排列。试着按住画面，看光点收拢到你指尖的位置。',
+    detail: '840 枚程序鳞片共享几何体。每一枚都有独立的位置、转角和颜色。振翅时，两侧鳞片沿翼根转动，翼尖在深度方向上划出的弧线更长。',
     source: 'MemoryLife.ts'
   },
   {

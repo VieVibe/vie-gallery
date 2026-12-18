@@ -1,7 +1,6 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { VIEWER_PRESETS } from '@vie/gallery-contracts'
 import type { ViewerEngine, EngineMetrics } from '../core/ViewerEngine'
-import { studies } from './studies'
 
 import type { InspectionLayer } from '../scenes/types'
 import type { WingEvidence } from '../scenes/WingAnatomy'
@@ -32,6 +31,7 @@ export function useArtwork() {
   const immersive = ref(false)
   let engine: ViewerEngine | undefined
   let generation = 0
+  let awaitingModules = false
   let deadline: number | undefined
   let automatic: number | undefined, limit: number | undefined, pressTimer: number | undefined
   let pointerId: number | undefined
@@ -202,14 +202,18 @@ export function useArtwork() {
     if (!reduced.value && phase.value === 'live' && !overlayOpen && !pageFrozen) act('play')
   }
   async function load(firstVisit = false) {
+    // A failed dynamic import needs a fresh document; WebGL can be retried with the current modules.
+    if (awaitingModules) { window.location.reload(); return }
     const attempt = ++generation
     if (!entering.value) phase.value = 'loading'
     // Keep the same first-frame budget even if the visitor skips before
     // the engine chunk arrives. A retry gets its own full time allowance.
     deadline = window.setTimeout(fallback, Math.max(0, INTRO_LIMIT_MS - (firstVisit ? performance.now() : 0)))
     try {
+      awaitingModules = true
       const [{ ViewerEngine }, { LightwingStage }] = await Promise.all([import('../core/ViewerEngine'), import('./LightwingStage')])
       if (attempt !== generation || disposed || !canvas.value) return
+      awaitingModules = false
       const current = new ViewerEngine(canvas.value)
       engine = current
       current.getPluginManager().register(new LightwingStage(), 'CollectionStage')
@@ -218,7 +222,7 @@ export function useArtwork() {
       bus.on('quality:fallback', fallback)
       bus.on('webgl:lost', fallback)
       bus.on('stage:intro-complete', didEnter)
-      bus.on('startup:first-photo-rendered', () => {
+      bus.on('startup:first-artwork-rendered', () => {
         window.clearTimeout(deadline)
         ready.value = true
         if (!entering.value) {
@@ -238,9 +242,7 @@ export function useArtwork() {
           stats.value = { ...metrics, width: canvas.value.clientWidth, height: canvas.value.clientHeight,
             quality: current.getEffectiveQuality(), platform: navigator.platform || '本机' }
         }
-        if (metrics.failedTextures === studies.length) fallback()
       })
-      current.syncPhotos(studies)
       await current.init(VIEWER_PRESETS['memory-life'], { applyLocalPreferences: false, allowUrlOverrides: false })
       if (engine !== current) return
       if (entering.value) act('intro-idle')

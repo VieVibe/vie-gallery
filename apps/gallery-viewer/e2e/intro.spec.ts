@@ -57,11 +57,11 @@ test('reduced motion bypasses the flight and still offers real artwork and decon
   await expect(btn(page,'解构作品')).toBeVisible()
 })
 
-test('skipping during a stalled load keeps the opening deadline and can recover without reloading', async ({page}) => {
-  const images = /\/covers\/[^/]+\.png$/
+test('skipping during a stalled module request shows a still before the opening deadline and retry reloads', async ({page}) => {
+  const engineChunk = /\/src\/art\/LightwingStage\.ts(?:\?|$)/
   let unblock!: () => void
   const pending = new Promise<void>(resolve => { unblock = resolve })
-  await page.route(images, async route => { await pending; await route.continue() })
+  await page.route(engineChunk, async route => { await pending; await route.continue() }, { times: 1 })
   try {
     await page.goto(url, { waitUntil: 'domcontentloaded' })
     await btn(page, '跳过序幕').click()
@@ -69,7 +69,8 @@ test('skipping during a stalled load keeps the opening deadline and can recover 
     await expect(art(page)).toHaveAttribute('data-phase', 'fallback', { timeout: 8000 })
     await expect(btn(page, '重新尝试')).toBeInViewport()
   } finally { unblock() }
-  await btn(page, '重新尝试').click()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await Promise.all([page.waitForEvent('load'), btn(page, '重新尝试').click()])
   await expect(art(page)).toHaveAttribute('data-phase', 'live')
   await expect(art(page).locator('canvas')).toHaveCount(1)
 })

@@ -1,18 +1,16 @@
 import * as THREE from 'three'
 import type { ViewerContext, ViewerStage } from '../core/types'
 import { createMemoryLife } from '../scenes/MemoryLife'
-import { makePhotoInstances } from '../scenes/PhotoInstances'
-import { emptySceneInput, isInspectionLayer, type InspectionLayer, type MemoryScene } from '../scenes/types'
-import { isWingStudy } from '../scenes/wingStudy'
+import { makeWingScales } from '../scenes/WingScales'
+import { emptySceneInput, isInspectionLayer, type InspectionLayer, type MemoryScene, type WingContour } from '../scenes/types'
+import { DEFAULT_WING_STUDY, isWingStudy } from '../scenes/wingStudy'
 
-/** One artwork, one set of public image textures and one simulation clock. */
+/** One artwork, one procedural scale material and one simulation clock. */
 export class LightwingStage implements ViewerStage {
   name = 'LightwingStage'
   version = '1'
   private context!: ViewerContext
   private figure!: MemoryScene
-  private readonly placeholder = new THREE.DataTexture(new Uint8Array([93, 111, 118, 255]), 1, 1)
-  private textures: THREE.Texture[] = []
   private input = emptySceneInput()
   private elapsed = 0
   private playing = false
@@ -31,23 +29,16 @@ export class LightwingStage implements ViewerStage {
       ['world:action', this.action], ['stage:suspend', this.suspend],
       ['stage:immersive', this.frame], ['stage:intro-pointer', this.steer],
       ['stage:wing-study', this.study], ['stage:inspect-layer', this.inspect],
-      ['stage:reference', this.reference],
+      ['stage:reference', this.reference], ['stage:wing-contour', this.contour],
       ['config:update', this.motion]
     ] as const
   }
 
   install(context: ViewerContext) {
     this.context = context
-    this.placeholder.colorSpace = THREE.SRGBColorSpace
-    this.placeholder.needsUpdate = true
-    this.textures = context.photos.map<THREE.Texture>(photo => {
-      photo.visible = false
-      photo.userData.worldUsage = 'fragment'
-      return this.placeholder
-    })
     this.figure = createMemoryLife({
-      THREE, scene: context.scene, camera: this.camera, textures: this.textures,
-      makePhotos: makePhotoInstances(this.textures), getQuality: context.getQuality,
+      THREE, scene: context.scene, camera: this.camera, textures: [],
+      makePhotos: makeWingScales, getQuality: context.getQuality,
       lifeComposition: 'wing', allowFocalPrint: false,
       report: name => {
         if (name === '振翅' || name === '回旋' || name === '流光') this.gesture = name
@@ -70,7 +61,7 @@ export class LightwingStage implements ViewerStage {
   getState() {
     return {
       playing: this.playing, elapsed: this.elapsed, gesture: this.gesture, inspectionLayer: this.layer, chapters: this.figure.chapters,
-      chapter: 0, index: 0, groupStart: 0, groupCount: this.textures.length, sound: false, status: '', arc: false
+      chapter: 0, index: 0, groupStart: 0, groupCount: 0, sound: false, status: '', arc: false
     }
   }
   private publish() { this.context.emit('world:state', this.getState()) }
@@ -84,6 +75,8 @@ export class LightwingStage implements ViewerStage {
     if (name === 'intro-idle') this.gesture = ''
     this.playing = name !== 'pause' && !this.context.reducedMotion()
     if (name !== 'pause' && name !== 'play') this.figure.action(name)
+    // A skip can be followed by inspection before the next animation frame.
+    if (name === 'intro-skip') this.update(0)
     this.publish()
   }
   private frame = (enabled: boolean) => this.figure.setImmersive?.(enabled)
@@ -112,6 +105,12 @@ export class LightwingStage implements ViewerStage {
     this.figure.experiment?.(settings)
     this.context.emit('stage:inspection-data', this.figure.inspectionData?.())
   }
+  private contour = (draft: WingContour & { fold: number; curl: number }) => {
+    if (!this.suspended || draft.offsets.length !== 21
+      || !draft.offsets.every(p => Math.abs(p.x) <= 9 && Math.abs(p.y) <= 12)
+      || !(Math.abs(draft.fold) <= 60 && Math.abs(draft.curl) <= 40)) return
+    this.figure.experiment?.({ ...DEFAULT_WING_STUDY, fold: draft.fold, curl: draft.curl }, draft)
+  }
   private reference = (capture?: () => void) => { this.capture = capture }
   private key = (event: KeyboardEvent) => {
     if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || ![' ', 'Enter'].includes(event.key)) return
@@ -133,9 +132,8 @@ export class LightwingStage implements ViewerStage {
     }
     this.canvas.focus({ preventScroll: true })
     this.move(event)
-    if (!this.context.reducedMotion()) {
+    if (this.playing && !this.context.reducedMotion()) {
       this.input.down = this.input.pressed = true
-      this.action('play')
     }
   }
   private move = (event: PointerEvent) => {
@@ -145,7 +143,7 @@ export class LightwingStage implements ViewerStage {
       this.camera.zoom = THREE.MathUtils.clamp(this.distance() / this.span, .75, 1.85)
       this.camera.updateProjectionMatrix()
       this.context.emit('stage:interaction')
-    } else {
+    } else if (this.playing) {
       const rect = this.canvas.getBoundingClientRect()
       this.input.x = THREE.MathUtils.clamp((event.clientX - rect.left) * 2 / rect.width - 1, -1, 1)
       this.input.y = THREE.MathUtils.clamp(1 - (event.clientY - rect.top) * 2 / rect.height, -1, 1)
@@ -156,7 +154,7 @@ export class LightwingStage implements ViewerStage {
     if (this.span) { this.cancel(); return }
     this.pointers.clear()
     this.input.down = false
-    this.input.released = !this.context.reducedMotion()
+    this.input.released = this.playing && !this.context.reducedMotion()
     this.context.emit('stage:interaction')
   }
   private cancel = (event?: Event) => {
@@ -193,24 +191,18 @@ export class LightwingStage implements ViewerStage {
       }
       return
     }
-    let changed = false
-    this.context.photos.forEach((photo, i) => {
-      const texture = (photo.material as THREE.MeshStandardMaterial).map ?? this.placeholder
-      if (texture !== this.textures[i]) { this.textures[i] = texture; changed = true }
-    })
-    if (changed) this.figure.refreshTextures()
     const dt = this.isStill() ? 0 : Math.min(delta, .05)
     this.elapsed += dt
     this.figure.update(this.elapsed, dt, this.input)
     this.input.pressed = this.input.released = false
   }
-  onResize(width: number, height: number) { this.figure.resize(width, height) }
+  onResize(width: number, height: number) {
+    this.figure.resize(width, height)
+  }
   uninstall() {
     this.listeners.abort()
     this.cancel()
     for (const [event, callback] of this.events) this.context.off(event, callback)
     this.figure?.dispose()
-    this.placeholder.dispose()
-    for (const photo of this.context.photos) delete photo.userData.worldUsage
   }
 }

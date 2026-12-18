@@ -39,10 +39,20 @@ export function isInspectionLayer(value: unknown): value is InspectionLayer {
   return INSPECTION_LAYERS.some(layer => layer === value)
 }
 
+// A transient shape belongs only to the disposable lightwing study, never to a W1/W2 code.
+export interface WingContour {
+  offsets: readonly { x: number; y: number }[]
+  paint?: readonly (readonly [number, number, number] | undefined)[]
+  time?: number
+  wireframe: boolean
+  pose?(root: Three.Object3D, camera: Three.PerspectiveCamera, width: number, height: number): void
+  project?(root: Three.Object3D, camera: Three.Camera, anchors: ArrayLike<number>): void
+}
+
 export interface MemoryScene {
   inspectionData?(): import('./WingAnatomy').WingEvidence | undefined
   inspectLayer?(layer: InspectionLayer, preserveAnatomy?: boolean): void
-  experiment?(settings: WingStudy | null): void
+  experiment?(settings: WingStudy | null, contour?: WingContour): void
   update(time: number, delta: number, input: SceneInput): void
   resize(width: number, height: number): void
   action(name: string): void

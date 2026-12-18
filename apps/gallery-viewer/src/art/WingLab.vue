@@ -21,7 +21,7 @@ const controls = [
   { key:'yaw', name:'转角', unit:'°', hint:'绕身体的竖轴转动，侧看前后翼的距离。' },
   { key:'fold', name:'振翅角', unit:'°', hint:'向上折起双翼。侧过身看，翼尖会向镜头靠近。' },
   { key:'curl', name:'翼尖弯曲', unit:'°', hint:'固定翼根，沿翼展弯曲。切到线框能看清弧度。' },
-  { key:'scale', name:'鳞片大小', unit:'%', hint:'缩到零，翅膀上的照片退去，金边和眼斑依然可见。' },
+  { key:'scale', name:'鳞片大小', unit:'%', hint:'缩到零，翅膀上的鳞片退去，金边和眼斑依然可见。' },
   { key:'density', name:'粒子密度', unit:'%', hint:'逐渐减少光点，翼膜和鳞片仍然留在原处。' },
   { key:'glow', name:'光丝亮度', unit:'%', hint:'只改变光点的亮度，留意翼脉上的高光。' }
 ] as const

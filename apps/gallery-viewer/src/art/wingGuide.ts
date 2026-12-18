@@ -2,8 +2,8 @@ import type { InspectionLayer } from '../scenes/types'
 import type { WingEvidence } from '../scenes/WingAnatomy'
 
 export const layers = [
-  { id: 'combined', name: '最终渲染画面', label: '成片', title: '七张照片长成的翅膀', text: '沿着翼脉看，每枚鳞片里都藏着一张照片。如果拿走照片，翼尖那道金边还在吗？' },
-  { id: 'material', name: '光影与材质', label: '材质', title: '照片退去，金边还在', text: '金边和眼斑都画在半透明的翼膜上。沿着蓝色翼脉聚散的细小光点，来自另一层光丝。' },
+  { id: 'combined', name: '最终渲染画面', label: '成片', title: '用曲线和光生成的翅膀', text: '沿着翼脉看鳞片的轮廓与微纹路。如果只留下翼膜，翼尖那道金边还在吗？' },
+  { id: 'material', name: '光影与材质', label: '材质', title: '鳞片退去，金边还在', text: '金边和眼斑都画在半透明的翼膜上。沿着蓝色翼脉聚散的细小光点，来自另一层光丝。' },
   { id: 'geometry', name: '几何结构', label: '几何', title: '一次振翅的折痕', text: '看翼根到翼尖的明暗变化。每块小平面的亮度取决于朝向，折痕勾出了翅膀弯曲的方向。' },
   { id: 'wireframe', name: '线框模型', label: '线框', title: '翼脉下面的三角网', text: '顺着金边往里看，每个小格都被对角线分成两片。630 个锚点撑起了整张翼膜。' },
   { id: 'trajectories', name: '粒子运动轨迹', label: '轨迹', title: '光点从哪里来？', text: '浅蓝线勾出定格的翼面。金点停在此刻，蓝色尾迹回推光点自身 3 秒的漂移。' },
@@ -23,7 +23,7 @@ export function explain(layer: InspectionLayer, data: WingEvidence) {
       source:'Filaments.ts · 翼膜顶点 GLSL', code:d.surfaceCode,
       equation:'θ = 0.34 sin(29φ − 0.52u²) − 0.12\nx′ = x cos θ    z′ = z + |x| sin θ',
       math:'自然振翅时，φ 为 108 秒循环相位，|u| 从翼根的 0 增至翼尖的 1。翼尖比翼根晚约 0.31 秒。当前翼根折角 ' + (d.fold*180/Math.PI).toFixed(1) + '°。减少动态时折角为零。收拢时还会叠加旋转和缩放。',
-      tradeoff:'CPU 只更新锚点和照片姿态。GPU 使用同一批坐标铺出翼面；这里用屏幕空间导数计算面法线，直接显出折痕。'
+      tradeoff:'CPU 只更新锚点和鳞片姿态。GPU 使用同一批坐标铺出翼面；这里用屏幕空间导数计算面法线，直接显出折痕。'
     }
     case 'wireframe': return {
       source:'Filaments.ts · 共用顶点 GLSL', code:d.surfaceCode,
@@ -44,10 +44,10 @@ export function explain(layer: InspectionLayer, data: WingEvidence) {
       tradeoff:'原始形状只在构造时计算一次；变形后按网格写入一张浮点纹理。纹理坐标加半个像素，正好读到每个锚点的中心。'
     }
     default: return {
-      source:'PhotoInstances.ts · 照片顶点 GLSL', code:d.instanceCode,
+      source:'WingScales.ts · 顶点与片元 GLSL', code:d.instanceCode + '\n\n' + d.cropCode,
       equation:'裁剪坐标 = P × MV × Mᵢ × 顶点',
-      math:'每张照片都有独立的平移、旋转和缩放矩阵 Mᵢ。GPU 对同一份平面顶点应用不同矩阵，照片随翼面一起振动。',
-      tradeoff:d.instances + ' 枚照片按纹理分成 ' + d.batches + ' 个实例批次，不是每枚照片发起一次绘制。下方总计还包含翼膜、光丝和背景。'
+      math:'每枚鳞片都有独立的姿态矩阵 Mᵢ。顶点着色器把鳞片放到翼面上；片元着色器用两条抛物线画出轮廓，用余弦生成细纹。',
+      tradeoff:d.instances + ' 枚鳞片由 ' + d.batches + ' 批实例绘制。它们共享几何和材质，不需要解码外部图像。下方总计还包含翼膜、光丝和背景。'
     }
   }
 }

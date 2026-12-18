@@ -107,6 +107,17 @@ h2 { font-size:30px }
 .dissolve { pointer-events:none; opacity:0; mask-image:linear-gradient(90deg,transparent 35%,#000 65%); mask-size:300% 100% }
 .dissolve.comparing { opacity:1; mask:none; clip-path:inset(0 calc(100% - var(--cut)) 0 0) }
 .inspecting .mast { visibility:hidden }
+.editing :is(.mast,.title-block,.shade) { visibility:hidden }
+.tools .edit-entry { width:auto; color:var(--ink); padding-inline:12px; gap:7px; margin-right:8px }
+.editor-error { position:absolute; z-index:4; top:13%; right:var(--pad) }
+@media(max-width:560px) {
+  .tools .edit-entry { padding:0 4px; font-size:12px; margin-right:0 }
+  .edit-entry svg { display:none }
+  .tools button:not(.edit-entry) { width:38px }
+}
+@media(max-aspect-ratio:1/1), (max-width:700px) and (min-height:551px) {
+  .vie-art.editing .stage { transform:none }
+}
 /* Keep the slider's left stop past the controls, with its midpoint on the thorax. */
 @media(max-width:1040px), (max-height:630px) {
   .inspecting { --start:max(35vw, min(35vw,314px) + 36px); --span:calc(130vw - 2 * var(--start)) }

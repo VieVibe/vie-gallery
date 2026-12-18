@@ -120,10 +120,10 @@ const engineReady = ref(false)
 let engine: ViewerEngine | null = null
 let engineInitVersion = 0
 let viewerEngineModule: typeof import('./core/ViewerEngine') | null = null
-let viewer3dModules: Promise<[typeof import('three'), typeof import('./core/ViewerEngine')]> | null = null
+let viewer3dModules: Promise<[typeof import('three'), typeof import('./core/ViewerEngine'), typeof import('./core/AlbumResources')]> | null = null
 function loadViewer3dModules() {
   if (!viewer3dModules) {
-    viewer3dModules = Promise.all([import('three'), import('./core/ViewerEngine')]).then(modules => {
+    viewer3dModules = Promise.all([import('three'), import('./core/ViewerEngine'), import('./core/AlbumResources')]).then(modules => {
       viewerEngineModule = modules[1]
       performance.mark('viewer:engine-module-ready')
       return modules
@@ -391,7 +391,7 @@ async function init3DEngine() {
   let initializingEngine: ViewerEngine | null = null
 
   try {
-    const [, engineModule] = await loadViewer3dModules()
+    const [, engineModule, { createAlbumResources }] = await loadViewer3dModules()
     if (initVersion !== engineInitVersion || viewMode.value !== '3d' || !canvasRef.value) return
     const canvas = canvasRef.value
     if (!canvas) return
@@ -401,7 +401,7 @@ async function init3DEngine() {
       if (!isDevDemo() && !isEmbedPreview()) return
     }
 
-    const activeEngine = new engineModule.ViewerEngine(canvas, viewer.viewerConfig.value ?? undefined)
+    const activeEngine = new engineModule.ViewerEngine(canvas, viewer.viewerConfig.value ?? undefined, createAlbumResources)
     activeEngine.getPluginManager().setRegistry(pluginRegistry)
     initializingEngine = activeEngine
     engine = activeEngine

@@ -9,8 +9,13 @@ const sampleIndex = (columns: number) => 3 * columns - 1
 export interface WingEvidence {
   batches: number; instances: number; vertices: number; triangles: number; particles: number
   fold: number; controls: number; sample: string; original: string; deformed: string
-  instanceCode: string; materialCode: string; surfaceCode: string; motionCode: string; driftCode: string
+  instanceCode: string; cropCode: string; materialCode: string; surfaceCode: string; motionCode: string; driftCode: string
 }
+
+const photoMeshes = (group: THREE.Group) =>
+  group.children.filter((m): m is THREE.InstancedMesh => m instanceof THREE.InstancedMesh)
+const triple = (array: ArrayLike<number>, i: number) =>
+  `${array[i].toFixed(2)}, ${array[i+1].toFixed(2)}, ${array[i+2].toFixed(2)}`
 
 // Use the shader strings actually assigned to the displayed meshes, including
 // values interpolated into GLSL at construction. Do not maintain example shaders.
@@ -22,18 +27,17 @@ function excerpt(source: string, first: string, length: number) {
 
 export function readWingEvidence(f: Filaments, group: THREE.Group, rows: number, rest: Float32Array,
   stride: number, outline: THREE.SplineCurve, fold: number): WingEvidence {
-  const meshes = group.children.filter((m): m is THREE.InstancedMesh => m instanceof THREE.InstancedMesh)
+  const meshes = photoMeshes(group)
   const film = meshes[0]?.material as THREE.ShaderMaterial | undefined
   const columns = f.path.image.width
   const sample = sampleIndex(columns)
-  const triple = (array: ArrayLike<number>, index: number) =>
-    [0,1,2].map(offset => array[index+offset].toFixed(2)).join(', ')
   return {
     batches: meshes.length, instances: meshes.reduce((s,m) => s + m.count, 0),
     vertices: rows * columns, triangles: (f.surface.geometry.index?.count ?? 0) / 3,
     particles: f.object.geometry.drawRange.count, fold, controls: outline.points.length,
     sample: '#' + sample, original: triple(rest, sample * stride), deformed: triple(f.path.image.data!, sample * 4),
     instanceCode: excerpt(film?.vertexShader ?? '', 'mat4 mv=', 3),
+    cropCode: excerpt(film?.fragmentShader ?? '', 'vec2 q=vUv', 5),
     materialCode: excerpt(f.surface.material.fragmentShader, 'vec3 blue=', 4),
     surfaceCode: excerpt(f.surface.material.vertexShader, 'vec2 grid=', 6),
     motionCode: excerpt(f.object.material.vertexShader, 'float a=floor', 2),

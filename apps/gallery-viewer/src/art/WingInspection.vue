@@ -10,8 +10,10 @@ import WingLab from './WingLab.vue'
 import type { FrameStats } from './useArtwork'
 import type { WingEvidence } from '../scenes/WingAnatomy'
 
-const props = defineProps<{ layer: InspectionLayer; reduced:boolean; evidence?:WingEvidence; stats?:FrameStats; split:number | null }>()
-const emit = defineEmits<{ layer: [InspectionLayer, boolean]; study: [WingStudy | null]; compare: [number | null]; close: [] }>()
+const props = defineProps<{ layer: InspectionLayer; reduced:boolean; evidence?:WingEvidence; stats?:FrameStats; split:number | null;
+  prototype: boolean; editing: boolean; editorError: boolean }>()
+const emit = defineEmits<{ layer: [InspectionLayer, boolean]; study: [WingStudy | null]; compare: [number | null]; close: []; edit: [] }>()
+const editorEntry = ref<HTMLButtonElement>()
 const dialog = ref<HTMLDialogElement>()
 const active = ref(false)
 const settings = ref({ ...DEFAULT_WING_STUDY })
@@ -135,12 +137,12 @@ function open() {
 watch(() => props.reduced, value => { if (value) stop() })
 onMounted(() => document.addEventListener('visibilitychange', advance))
 onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange', advance) })
-defineExpose({ open })
+defineExpose({ open, focusEditorEntry: () => editorEntry.value?.focus() })
 </script>
 
 <template>
   <dialog ref="dialog" class="inspector" aria-labelledby="inspector-title"
-    :class="{ expanded: active, technical }" @close="close" @keydown="key" @click.self="dialog?.close()">
+    :class="{ expanded: active, technical, editing }" @close="close" @keydown="key" @click.self="dialog?.close()">
     <div v-if="split !== null" class="comparison">
       <div class="legend" aria-hidden="true">
         <span :class="{ hidden: split < 22 }">最终画面</span>
@@ -199,6 +201,9 @@ defineExpose({ open })
             <button :aria-expanded="technical" aria-controls="tech" @click="showDetails(!technical)">{{ technical ? '收起实现' : '技术实现' }}</button>
             <button class="experiment-toggle" aria-label="打开参数实验" :aria-expanded="active" aria-controls="wing-study" @click="toggleStudy">参数实验</button>
           </div>
+          <button v-if="prototype && layer === 'coordinates'" class="edit" ref="editorEntry" aria-haspopup="dialog"
+            @click="stop(); emit('edit')">试着改这条曲线 <Icon name="arrow-right" :size="15" /></button>
+          <p v-if="editorError" role="alert">编辑器加载失败，请重试。</p>
           <div v-if="technical && details" id="tech">
             <h4>{{ current.name }} · 数学原理</h4>
             <p class="formula">{{ details.equation }}</p>
@@ -234,6 +239,8 @@ defineExpose({ open })
   margin:0; padding:0; border:0; border-radius:0; overflow:hidden; color:#f9f6ee; background:transparent;
 }
 .inspector::backdrop { background:linear-gradient(90deg,#030911f2, #04101aca 22%, transparent 45%) }
+.inspector.editing,.inspector.editing::backdrop { visibility:hidden }
+.inspector .edit { color:var(--gold); margin:4px auto 0; min-height:44px }
 section { position:absolute; top:50%; left:5vw; transform:translateY(-50%);
   width:min(380px,28vw); display:flex; flex-direction:column; max-height:90dvh }
 header,.caption-heading { display:flex; align-items:center; gap:10px }
