@@ -11,7 +11,7 @@ import type { FrameStats } from './useArtwork'
 import type { WingEvidence } from '../scenes/WingAnatomy'
 
 const props = defineProps<{ layer: InspectionLayer; reduced:boolean; evidence?:WingEvidence; stats?:FrameStats; split:number | null;
-  prototype: boolean; editing: boolean; editorError: boolean }>()
+  editorAvailable: boolean; editing: boolean; editorError: boolean }>()
 const emit = defineEmits<{ layer: [InspectionLayer, boolean]; study: [WingStudy | null]; compare: [number | null]; close: []; edit: [] }>()
 const editorEntry = ref<HTMLButtonElement>()
 const dialog = ref<HTMLDialogElement>()
@@ -201,7 +201,7 @@ defineExpose({ open, focusEditorEntry: () => editorEntry.value?.focus() })
             <button :aria-expanded="technical" aria-controls="tech" @click="showDetails(!technical)">{{ technical ? '收起实现' : '技术实现' }}</button>
             <button class="experiment-toggle" aria-label="打开参数实验" :aria-expanded="active" aria-controls="wing-study" @click="toggleStudy">参数实验</button>
           </div>
-          <button v-if="prototype && layer === 'coordinates'" class="edit" ref="editorEntry" aria-haspopup="dialog"
+          <button v-if="editorAvailable && layer === 'coordinates'" class="edit" ref="editorEntry" aria-haspopup="dialog"
             @click="stop(); emit('edit')">试着改这条曲线 <Icon name="arrow-right" :size="15" /></button>
           <p v-if="editorError" role="alert">编辑器加载失败，请重试。</p>
           <div v-if="technical && details" id="tech">

@@ -19,6 +19,10 @@ for app in gallery-admin gallery-viewer; do
     exit 1
   fi
 done
+if [[ -z "$(find "$repo/apps/gallery-viewer/dist/assets" -maxdepth 1 -type f -name 'WingEditor-*.js' -print -quit)" ]]; then
+  echo "Missing lazy wing editor in the public build" >&2
+  exit 1
+fi
 openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj '/CN=gallery.vie-vibe.cn' \
   -keyout "$tmp/privkey.pem" -out "$tmp/fullchain.pem" >/dev/null 2>&1
 cp "$tmp/fullchain.pem" "$tmp/chain.pem"

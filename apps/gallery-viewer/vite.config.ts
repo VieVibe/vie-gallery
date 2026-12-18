@@ -8,6 +8,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: '/g/',
+    define: { 'import.meta.env.VITE_PUBLIC_WING_EDITOR': JSON.stringify('true') },
     plugins: [vue(), {
       name: 'artwork-asset-boundary',
       apply: 'build',

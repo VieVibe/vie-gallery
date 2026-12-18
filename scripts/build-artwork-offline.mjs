@@ -14,7 +14,7 @@ const { output } = await build({
   mode: prototype ? 'wing-prototype' : 'production',
   root, base: './', configFile: false, envFile: false, publicDir: false,
   plugins: [vue()],
-  define: { 'import.meta.env.VITE_VIEWER_DIAGNOSTICS': 'false' },
+  define: { 'import.meta.env.VITE_VIEWER_DIAGNOSTICS': 'false', 'import.meta.env.VITE_PUBLIC_WING_EDITOR': JSON.stringify('false') },
   build: {
     write: false, modulePreload: false, cssCodeSplit: false, assetsInlineLimit: () => true,
     rollupOptions: { input: join(root, 'src/art/entry.ts'), output: { inlineDynamicImports: true } }

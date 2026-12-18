@@ -14,7 +14,7 @@ npm run verify:full
 npm --workspace apps/gallery-viewer run test:e2e
 ```
 
-Viewer Playwright 自动在 15174 端口启动兼容测试服务。涉及共享场景或嵌入预览时还需执行[管理端兼容回归](#管理端兼容回归)。分别记录自动化、本地实机与线上结果，跳过的检查要说明原因。
+Viewer Playwright 自动在 15174 端口启动兼容测试服务。公开实验需另跑 `npm --workspace apps/gallery-viewer run test:e2e:production`，在 15176 使用默认生产构建验证访客入口、延迟加载与 W2 回归。涉及共享场景或嵌入预览时还需执行[管理端兼容回归](#管理端兼容回归)。分别记录自动化、本地实机与线上结果，跳过的检查要说明原因。
 
 | 路径 | 复验重点 |
 | --- | --- |

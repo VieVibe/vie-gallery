@@ -15,16 +15,18 @@ const inspectButton = ref<HTMLButtonElement>()
 const immerseButton = ref<HTMLButtonElement>()
 const exitButton = ref<HTMLButtonElement>()
 const live = computed(() => phase.value === 'live')
-const prototype = import.meta.env.DEV || import.meta.env.MODE === 'wing-prototype'
+const prototype = import.meta.env.MODE === 'wing-prototype'
+const editorAvailable = import.meta.env.DEV || prototype || import.meta.env.VITE_PUBLIC_WING_EDITOR === 'true'
 const editor = shallowRef<typeof import('./WingEditor.vue')['default']>()
 const editButton = ref<HTMLButtonElement>()
 const draftLost = ref(false)
 const editorError = ref(false)
 let previousSplit: number | null = null
-let directEdit = import.meta.env.MODE === 'wing-prototype' || (prototype && new URLSearchParams(location.search).get('wing') === 'edit')
+// The public entry is opt-in after the normal opening. Only the local prototypes start in the lab.
+let directEdit = prototype || (import.meta.env.DEV && new URLSearchParams(location.search).get('wing') === 'edit')
 if (directEdit) skip()
 async function edit(fromCoordinates: boolean) {
-  if (!prototype || editor.value) return
+  if (!editorAvailable || editor.value) return
   editorError.value = false
   try {
     const component = (await import('./WingEditor.vue')).default
@@ -139,7 +141,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
         </div>
         <div class="tools">
           <template v-if="live">
-            <button v-if="prototype" ref="editButton" class="edit-entry" aria-haspopup="dialog" @click="edit(false)">
+            <button v-if="editorAvailable" ref="editButton" class="edit-entry" aria-haspopup="dialog" @click="edit(false)">
               <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M3 18Q4 4 20 5M3 18h18" /><circle cx="4" cy="18" r="2"/><circle cx="20" cy="5" r="2"/>
               </svg>改一道翼缘
@@ -193,7 +195,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
     <button v-else ref="exitButton" class="exit" aria-label="退出沉浸" @click="setImmersive(false)">
       <Icon name="x" :size="20" :stroke-width="1.5" />
     </button>
-    <WingInspection v-if="live" ref="inspection" :layer="state.inspectionLayer ?? 'combined'" :prototype="prototype"
+    <WingInspection v-if="live" ref="inspection" :layer="state.inspectionLayer ?? 'combined'" :editor-available="editorAvailable"
       :editing="!!editor" :editor-error="editorError" @edit="edit(true)"
       :evidence="evidence" :stats="stats" :reduced="reduced" :split="split" @compare="compare"
       @layer="inspect" @study="wingStudy" @close="closeInspection" />
