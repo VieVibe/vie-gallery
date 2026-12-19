@@ -117,7 +117,8 @@ h2 { font-size:30px }
 .tools .edit-entry { width:auto; color:var(--ink); padding-inline:12px; gap:7px; margin-right:8px }
 .editor-error { position:absolute; z-index:4; top:13%; right:var(--pad) }
 @media(max-width:560px) {
-  .tools .edit-entry { padding:0 4px; font-size:12px; margin-right:0 }
+  .tools .edit-entry { padding:0 4px; font-size:12px; margin-right:0; white-space:nowrap }
+  .tools { flex-shrink:0 }
   .edit-entry svg { display:none }
   .tools button:not(.edit-entry) { width:38px }
 }

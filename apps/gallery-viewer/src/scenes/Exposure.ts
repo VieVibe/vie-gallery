@@ -26,6 +26,7 @@ function noiseTile() {
 export function createExposure(scene: THREE.Scene, mode: 'life' | 'symphony') {
   const noise = noiseTile()
   const uniforms = {
+    beacon: { value: new THREE.Vector4(0,0,0,0) },
     clock: { value: 0 }, energy: { value: 0 }, aspect: { value: 1 },
     centre: { value: new THREE.Vector2() }, hand: { value: new THREE.Vector2() },
     reveal: { value: 1 }, tile: { value: noise }, economy: { value: false }
@@ -48,6 +49,7 @@ export function createExposure(scene: THREE.Scene, mode: 'life' | 'symphony') {
       }`,
     fragmentShader: header + `
       uniform sampler2D tile;
+      uniform vec4 beacon;
       varying vec2 coord;
       float noise(vec2 p) { return texture2D(tile,p/128.).r; }
       float mist(vec2 p){
@@ -81,6 +83,14 @@ export function createExposure(scene: THREE.Scene, mode: 'life' | 'symphony') {
         c+=gold*bank*(.04+.25*cloud*cloud*warp);
         c+=blue*.058*exp(-abs(h+.24)*4.-abs(p.x+.53)*2.4)*fog;
         c*=1.-.89*smoothstep(.55,1.85,radius);
+        if(beacon.z>0.){
+          vec2 d=coord-(beacon.xy-centre)*vec2(aspect,1.);
+          float r=length(d);
+          float spark=exp(-r*210.)*8.+exp(-r*32.)*.48;
+          float ray=exp(-abs(d.x*d.y)*21000.-r*48.);
+          float ripple=exp(-abs(r-.12*beacon.w)*620.)*(1.-beacon.w);
+          c+=vec3(1.,.62,.26)*beacon.z*(spark+ray+.54*ripple);
+        }
         c=1.-exp(-c);
         gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
@@ -138,6 +148,7 @@ export function createExposure(scene: THREE.Scene, mode: 'life' | 'symphony') {
       uniforms.economy.value = low
       field.setDrawRange(0, low ? 700 : count)
     },
+    setBeacon(value: THREE.Vector4) { uniforms.beacon.value.copy(value) },
     setReveal(value: number) { uniforms.reveal.value = value },
     setVisible(visible: boolean) { sky.visible = dust.visible = visible },
     dispose() {

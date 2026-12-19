@@ -2,6 +2,7 @@ import type * as Three from 'three'
 import type { WingStudy } from './wingStudy'
 
 export interface SceneInput {
+  dragging?: boolean
   x: number; y: number; down: boolean; pressed: boolean; released: boolean
   dx: number; dy: number; speed: number; active: boolean; reducedMotion: boolean
 }

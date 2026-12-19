@@ -7,6 +7,7 @@ import type * as Three from 'three'
 import type { InspectionLayer, SceneContext, SceneInput, MemoryScene, WingContour } from './types'
 import { CHAPTER_SECONDS, CYCLE_SECONDS, chapterAt, smoothStep } from './chapterTiming'
 import { createEffectTrails } from './EffectTrails'
+import { createWingTouch } from './wingTouch'
 import { createWingActions } from './wingActions'
 import { DEFAULT_WING_STUDY, type WingStudy } from './wingStudy'
 import { emptySceneInput } from './types'
@@ -29,6 +30,8 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   // and seven photo batches share this uniform, leaving the sky untouched.
   const grade = study ? new THREE.Matrix3() : undefined;
   const filaments = createFilaments(root, ROWS + STREAMS, COLS, wingOnly ? 'wing' : 'life', ROWS, grade);
+  const touch = actions ? createWingTouch(root, camera, filaments.path.image.data!,
+    filaments.surface.geometry.getIndex()!, BODY, COLS) : undefined;
   let selected = 0, focusTime = 0, immersive = false;
   let frame = stageFrame(1024, 700, immersive);
   let viewportWidth = 1024, viewportHeight = 700;
@@ -179,6 +182,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   let wingFit = 1;
   function reshape(contour?: WingContour) {
     if (offsets === contour?.offsets) return;
+    touch?.reset();
     offsets = contour?.offsets;
     for (let i = 0; i < BODY; i++) seedAnchor(i);
     current.set(shapes[0]);
@@ -197,7 +201,6 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   const manualStart = new Float32Array(current.length);
   let form = 0, charge = 0, wasDown = false, reduced = false, time = 0, playhead = 0;
   let bloomAge = 100, steerX = 0, steerY = 0, portrait = false;
-  let releaseInterruptedAt = Infinity;
   let disposed = false;
   let lab: { group: Three.Group; frame: ReturnType<typeof buildStudy>; previousCamera: Three.PerspectiveCamera; settings: WingStudy } | undefined;
   let buttonPulse = false;
@@ -209,7 +212,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   let prologue: ReturnType<typeof createLightwingPrologue> | undefined;
   function reset() {
     actions?.reset();
-    releaseInterruptedAt = Infinity;
+    touch?.reset();
     focusTime = 0; form = 0; charge = 0; wasDown = false; time = 0; playhead = 0; bloomAge = 100; buttonPulse = false;
     steerX = 0; steerY = 0; wingWeight = initialWeight = 1; current.set(shapes[0]);
   }
@@ -232,14 +235,9 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   let foldAtFrame = 0;
   let anatomy: ReturnType<typeof createWingAnatomy> | undefined;
   const motion = [.23, .42, .32, .55, .34, .70];
-  const announce = () => report(wingOnly ? '轻触或牵引，光翼仍是同一只蝴蝶。' : `${String(form + 1).padStart(2, '0')} / ${names[form]} · 长按收拢，松手蜕变`);
+  const announce = () => report(wingOnly ? '点蝶翼泛光，点空白引它飞近。' : `${String(form + 1).padStart(2, '0')} / ${names[form]} · 长按收拢，松手蜕变`);
   function transform(fromButton = false, target = (form + 1) % shapes.length) {
-    if (wingOnly) {
-      releaseInterruptedAt = Infinity;
-      bloomAge = reduced ? 100 : 0;
-      buttonPulse = fromButton && !reduced;
-      return;
-    }
+    if (wingOnly) return;
     focusTime = 0;
     form = target;
     playhead = form * CHAPTER_SECONDS;
@@ -273,7 +271,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     const half = 15 * Math.tan(camera.fov * Math.PI / 360);
     let limit = immersive ? .96 : .82;
     let widthFactor = portrait ? .137 : immersive ? .13 : .087;
-    if (wingOnly && portrait) widthFactor = .124; // Leave space for the outward pulse.
+    if (wingOnly && portrait) widthFactor = .124; // Leave space to follow the pointer.
     if (wingOnly && !portrait && !immersive) {
       // The upper wing reaches higher than the tail. Keep a clear strip for the toolbar.
       frame.y = -.066;
@@ -291,6 +289,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       filaments.setPointScale(THREE.MathUtils.clamp(projected / 560, .48, 1));
     }
     compose();
+    touch?.place(frame, width, height, immersive);
     exposure.reframe(frame);
     if (lab) lab.frame.render(lab.settings);
   }
@@ -311,13 +310,17 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     const draw = smoothStep(lift / .4) * (1 - smoothStep((lift - .4) / .56));
     const flight = wingOnly ? smoothStep((lift - .35) / .82) * (1 - smoothStep((lift - 1.17) / 1.0))
       : smoothStep((age - .4) / .88) * (1 - smoothStep((age - 1.28) / (flightDuration - 1.28)));
-    const down = !intro && input.down;
-    if (!intro && (input.pressed || (down && !wasDown))) {
-      actions?.cancel();
-      focusTime = 0;
-      report(wingOnly ? '正在收拢，松开舒展双翼' : '正在收拢 · 松开，唤醒下一种生命形态');
+    if (touch) {
+      if (reduced) touch.reset();
+      else if (!intro) touch.advance(input, step, frame, viewportWidth, viewportHeight);
+      exposure.setBeacon(touch.beacon);
     }
-    if (!intro && input.released && (wasDown || input.pressed)) transform();
+    const down = !wingOnly && !intro && input.down;
+    if (!wingOnly && !intro && (input.pressed || (down && !wasDown))) {
+      focusTime = 0;
+      report('正在收拢 · 松开，唤醒下一种生命形态');
+    }
+    if (!wingOnly && !intro && input.released && (wasDown || input.pressed)) transform();
     wasDown = down;
     if (!reduced) { time += step; bloomAge += step; }
     if (reduced) actions?.reset();
@@ -346,10 +349,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     const phase = reduced ? 0 : chapterAt(time).phase;
     const activity = motion[form] + (motion[chapter.to] - motion[form]) * chapter.mix;
     const breathing = reduced ? 1 : 1 + Math.sin(phase * 23) * 0.018;
-    // Fade a pointer release out as the button takes over, so its outward
-    // expansion cannot enlarge a banking wing beyond the viewport.
-    const releaseWeight = 1 - smoothStep((bloomAge - releaseInterruptedAt) / .18);
-    const burst = reduced ? 0 : releaseWeight * Math.sin(Math.min(bloomAge / 1.6, 1) * Math.PI) ** 2;
+    const burst = reduced || wingOnly ? 0 : Math.sin(Math.min(bloomAge / 1.6, 1) * Math.PI) ** 2;
     const beat = playhead % CHAPTER_SECONDS;
     focusTime = Math.max(0, focusTime - step);
     const automatic = reduced || manual || down ? 0 : smoothStep((beat - 2.8) / 2) * smoothStep((9 - beat) / 2);
@@ -374,6 +374,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     root.rotation.y = (portrait ? 0.12 : -0.18) + steerX * (portrait ? 0.18 : 0.28) + Math.sin(phase * 4) * .12;
     root.rotation.x = 0.06 - steerY * 0.12;
     root.rotation.z = (portrait ? -0.055 : 0.12) - steerX * 0.06 + Math.sin(phase * 5) * activity * .23 - flight * .26;
+    if (touch) root.rotation.z += touch.motion.bank;
     if (pose?.bank) {
       root.rotation.y = THREE.MathUtils.lerp(root.rotation.y, -1.06, pose.bank);
       root.rotation.z = THREE.MathUtils.lerp(root.rotation.z, -.23, pose.bank) - .08 * pose.arc;
@@ -389,7 +390,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     const rest = rootBeat - .12 + gather * Math.sin(time * 4.3) * .095;
     const stroke = .27 - .63 * Math.cos((lift - 1.28) * 12);
     const rootStroke = pose?.fold[COLS] ?? 0;
-    const flap = reduced ? 0 : THREE.MathUtils.lerp(rest + draw * .82, stroke, flight) + rootStroke;
+    const flap = reduced ? 0 : THREE.MathUtils.lerp(rest + draw * .82, stroke, flight) + rootStroke + (touch?.motion.beat ?? 0);
 
     foldAtFrame = study ? THREE.MathUtils.degToRad(study.fold) : wingWeight * flap;
     const bend = study ? THREE.MathUtils.degToRad(study.curl) : 0;
@@ -421,11 +422,12 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       x *= 1 + Math.sin(phase * 7) * activity * .14;
       if (i < BODY) { y += wave * Math.abs(u); z += wave * 1.45; }
       else { x += wave; z += wave * 0.8; }
-      const release = reduced ? 0 : releaseWeight * Math.sin(Math.PI * Math.max(0, Math.min(1, (bloomAge - v * .35) / 1.15))) ** 2;
+      const release = reduced || wingOnly ? 0 : Math.sin(Math.PI * Math.max(0, Math.min(1, (bloomAge - v * .35) / 1.15))) ** 2;
       // The tip trails the root, then catches up as the stroke reverses.
       const lag = wingOnly && i < BODY && !reduced ? (.34 * Math.sin(phase * 29 - .52 * u * u) - rootBeat) * (1 - flight) : 0;
       const column = i < BODY ? i % COLS : COLS;
-      const fold = foldAtFrame + lag + (pose ? pose.fold[column] - rootStroke : 0);
+      const ripple = touch?.glow[i] ?? 0;
+      const fold = foldAtFrame + lag + .14 * ripple + (pose ? pose.fold[column] - rootStroke : 0);
       // Integrate the tangent along a circular arc. This bends the wing
       // without stretching its span, with each scale tangent to its anchor.
       const halfBend = i < BODY ? .5 * bend * Math.abs(u) : 0;
@@ -455,7 +457,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       tint.setRGB(light * (.24 + warmth * 1.26), light * (.8 - warmth * .23), light * (1.35 - warmth * 1.1));
       const ink = contour?.paint?.[i];
       if (ink && i < BODY) tint.setRGB(light * ink[0], light * ink[1], light * ink[2]);
-      const glow = pose?.glow[column] ?? 0;
+      const glow = (pose?.glow[column] ?? 0) + ripple * 1.4;
       if (glow) {
         tint.r += 1.6 * glow;
         tint.g += .78 * glow;
@@ -465,6 +467,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       const gain = wingOnly ? (i >= BODY ? .25 : .30 + .54 * Math.abs(u)) : (i >= BODY ? .20 : .40 + .78 * Math.abs(u));
       filaments.set(i, xx, yy, zz, gain + glow * (i >= BODY ? .21 : 1.85));
     }
+    touch?.place(frame, viewportWidth, viewportHeight, immersive);
     photos.flush();
     contour?.project?.(root, camera, filaments.path.image.data!);
     const scatter = prologue ? 0 : pose?.scatter ?? gather;
@@ -604,7 +607,6 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
       }
       if (name === 'primary' && actions) {
         if (!reduced) {
-          releaseInterruptedAt = Math.min(releaseInterruptedAt, bloomAge);
           report(actions.trigger());
         }
         return;

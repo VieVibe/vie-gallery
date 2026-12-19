@@ -55,7 +55,7 @@ const hint = computed(() => {
   if (saved.value===draft.value) return savedName.value+' 已保存在此浏览器。'
   if (view.value==='染色') return '在翅膀上涂画，两侧会长出一样的花纹。'
   if (view.value==='线框') return '沿着网格，看看翼缘如何牵动每一根翼脉。'
-  if (view.value==='成片') return '放飞后回到作品里，试试按住它再松手。'
+  if (view.value==='成片') return '放飞后，试试轻点刚画过的翅膀。'
   if (shaped.value) return '虚线是原来的翼缘。再试试给鳞片染色。'
   return '拖动任意圆点，试试抬高翼尖，拉长尾翼。'
 })

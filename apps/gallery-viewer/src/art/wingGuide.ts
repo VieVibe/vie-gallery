@@ -22,7 +22,7 @@ export function explain(layer: InspectionLayer, data: WingEvidence) {
     case 'geometry': return {
       source:'Filaments.ts · 翼膜顶点 GLSL', code:d.surfaceCode,
       equation:'θ = 0.34 sin(29φ − 0.52u²) − 0.12\nx′ = x cos θ    z′ = z + |x| sin θ',
-      math:'自然振翅时，φ 为 108 秒循环相位，|u| 从翼根的 0 增至翼尖的 1。翼尖比翼根晚约 0.31 秒。当前翼根折角 ' + (d.fold*180/Math.PI).toFixed(1) + '°。减少动态时折角为零。收拢时还会叠加旋转和缩放。',
+      math:'自然振翅时，φ 为 108 秒循环相位，|u| 从翼根的 0 增至翼尖的 1。翼尖比翼根晚约 0.31 秒。当前翼根折角 ' + (d.fold*180/Math.PI).toFixed(1) + '°。减少动态时折角为零。轻点翼面时，光波经过的鳞片还会局部抬起。',
       tradeoff:'CPU 只更新锚点和鳞片姿态。GPU 使用同一批坐标铺出翼面；这里用屏幕空间导数计算面法线，直接显出折痕。'
     }
     case 'wireframe': return {

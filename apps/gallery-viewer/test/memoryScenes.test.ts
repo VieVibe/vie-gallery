@@ -108,7 +108,7 @@ test('contour editor resamples the real wing, keeps the body and original intact
   } finally { api.dispose() }
 })
 
-test('the main butterfly keeps its design through hold, release and gestures and restores the original in place', () => {
+test('the main butterfly keeps its full size and design through hold, release and gestures and restores the original in place', () => {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera()
   const reports:string[] = []
   let design: (Drawing & {wireframe:false}) | undefined
@@ -134,10 +134,17 @@ test('the main butterfly keeps its design through hold, release and gestures and
     assert.notDeepEqual(painted,originalColor)
     const hand = {...input(),pressed:true,down:true,x:.3}
     tick(api,hand,50)
-    assert.ok(position().length() < changed.length()*.5)
+    assert.ok(position().length() > changed.length()*.85)
+    camera.updateMatrixWorld()
+    const tip = root.localToWorld(position()).project(camera)
+    hand.x = tip.x
+    hand.y = tip.y
     hand.down=false
     hand.released=true
-    tick(api,hand,60)
+    tick(api,hand,2)
+    assert.ok(color().r > painted.r + .4, 'the hand-shaped tail catches light at its new location')
+    tick(api,hand,100)
+    assert.deepEqual(color(),painted)
     assert.ok(position().length() > changed.length()*.85)
     for (const name of ['振翅','回旋','流光']) {
       api.action('primary')
@@ -155,6 +162,62 @@ test('the main butterfly keeps its design through hold, release and gestures and
     assert.deepEqual(color(),originalColor)
     assert.equal(root.scale.x,scale)
   } finally { api.dispose() }
+})
+
+test('the touched wing lights locally, the body pulses twice and dragging does not trigger a tap', () => {
+  const f = fixture(ctx => createMemoryLife({...ctx, makePhotos: makeWingScales}), 0, undefined, false, 'wing')
+  const root = f.scene.getObjectByName('memory-life')!
+  const mesh = root.getObjectByName('wing-instances')!.children[0] as THREE.InstancedMesh
+  const red = (index: number) => mesh.instanceColor!.getX(index)
+  const tap = (index: number) => {
+    f.camera.updateMatrixWorld()
+    const point = new THREE.Vector3().fromArray(mesh.instanceMatrix.array, index*16+12)
+    const {x,y} = root.localToWorld(point).project(f.camera)
+    Object.assign(f.controls,{x,y,pressed:true,released:true})
+    tick(f.api, f.controls, 3)
+  }
+  try {
+    const left = 4*30+5, right = 4*30+24, body = 630+3*30+6
+    const initial = [red(left),red(right),red(body)]
+    tap(left)
+    assert.ok(red(left)>initial[0]+1)
+    assert.equal(red(right),initial[1])
+    assert.equal(red(body),initial[2])
+    tick(f.api, f.controls, 100)
+    tap(right)
+    assert.equal(red(left),initial[0])
+    assert.ok(red(right)>initial[1]+1)
+    tick(f.api, f.controls, 100)
+    tap(body)
+    assert.ok(red(body)>initial[2]+1)
+    tick(f.api, f.controls, 14)
+    assert.ok(red(body)<initial[2]+.4)
+    tick(f.api, f.controls, 9)
+    assert.ok(red(body)>initial[2]+1)
+    // Perspective gives the two sides different distances from the thorax.
+    let reachedLeft = false, reachedRight = false
+    for (let i = 0; i < 60; i++) {
+      tick(f.api,f.controls,1)
+      reachedLeft ||= red(left)>initial[0]+.5
+      reachedRight ||= red(right)>initial[1]+.5
+    }
+    assert.ok(reachedLeft && reachedRight)
+    tick(f.api, f.controls, 100)
+    const home = root.position.x
+    Object.assign(f.controls,{x:-.9,y:-.75,pressed:true,released:true})
+    tick(f.api,f.controls,32)
+    assert.ok(root.position.x < home-1)
+    tick(f.api,f.controls,180)
+    assert.ok(Math.abs(root.position.x-home)<.3)
+    Object.assign(f.controls,{down:true,dragging:true,x:.95,y:-.9})
+    tick(f.api,f.controls,40)
+    assert.ok(root.position.x>home+.4)
+    f.controls.down = false
+    tap(body)
+    assert.deepEqual([red(left),red(right),red(body)],initial)
+    f.api.action('primary')
+    assert.equal(f.reports.at(-1),'振翅')
+  } finally { f.api.dispose() }
 })
 
 test('a fast stroke crosses intermediate scales, mirrors its paint and leaves the old drawing undoable', () => {
@@ -373,12 +436,14 @@ test('the public butterfly leaves room for the title and tools throughout a swee
       f.api.resize(width, height)
       const instances = f.scene.getObjectByName('wing-instances')!.children as THREE.InstancedMesh[]
       let minX = width, maxX = 0, minY = height, maxY = 0, toolClearance = height
-      for (let t = 0; t < 240; t++) {
+      for (let t = 0; t < 365; t++) {
         f.controls.x = Math.sin(t / 25)
         f.controls.y = Math.cos(t / 25)
         if (t === 30 || t === 80 || t === 130) f.api.action('primary')
         f.controls.down = t >= 200 && t < 220
-        f.controls.released = t === 220
+        f.controls.released = t === 220 || t === 344
+        f.controls.dragging = t >= 240 && t <= 344
+        if (f.controls.dragging) f.controls.down = t < 344
         f.api.update(t / 20, .05, f.controls)
         if (t % 4) continue
         f.scene.updateMatrixWorld()

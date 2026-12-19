@@ -82,6 +82,58 @@ test('production lets signed-out viewers open the editor only on demand and retu
   expect(errors).toEqual([])
 })
 
+test('blank taps and drags paint a local light only while motion is enabled', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 })
+  const { assets, errors } = requests(page)
+  await page.addInitScript(() => {
+    // Keep the presented pixels readable without requiring app diagnostics.
+    const getContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (...args: Parameters<typeof getContext>) {
+      if (args[0] === 'webgl2') args[1] = { ...args[1], preserveDrawingBuffer: true }
+      return getContext.apply(this, args)
+    } as typeof getContext
+  })
+  await page.goto(path)
+  await button(page, '跳过序幕').click()
+  await expect(stage(page)).toHaveAttribute('data-phase', 'live')
+  const canvas = stage(page).locator('canvas.stage')
+  const lightAt = (x: number, y: number) => canvas.evaluate((node, [x, y]) => {
+    const surface = node as HTMLCanvasElement
+    const gl = surface.getContext('webgl2')!
+    const size = 9
+    const pixels = new Uint8Array(size * size * 4)
+    const col = Math.round(gl.drawingBufferWidth * x / surface.clientWidth) - 4
+    const row = gl.drawingBufferHeight - Math.round(gl.drawingBufferHeight * y / surface.clientHeight) - 5
+    gl.readPixels(col, row, size, size, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+    let red = 0
+    for (let i = 0; i < pixels.length; i += 4) red = Math.max(red, pixels[i])
+    return red
+  }, [x, y])
+  const x = 1140, y = 570
+  await button(page, '暂停动效').click()
+  await beforePaint(page)
+  const paused = await lightAt(x, y)
+  await page.mouse.click(x, y)
+  await beforePaint(page)
+  expect(await lightAt(x, y)).toBe(paused)
+
+  await button(page, '播放动效').click()
+  await beforePaint(page)
+  const blank = await lightAt(x, y)
+  await page.mouse.click(x, y)
+  await expect.poll(() => lightAt(x, y), { intervals: [30, 60, 100] }).toBeGreaterThan(blank + 95)
+
+  const nextX = 1150, nextY = 470
+  const beforeDrag = await lightAt(nextX, nextY)
+  await page.mouse.move(1130, 540)
+  await page.mouse.down()
+  await page.mouse.move(nextX, nextY, { steps: 5 })
+  await expect.poll(() => lightAt(nextX, nextY), { intervals: [30, 60, 100] }).toBeGreaterThan(beforeDrag + 95)
+  await page.mouse.up()
+  expect(assets.filter(url => album.test(url))).toEqual([])
+  expect(errors).toEqual([])
+})
+
 test.describe('production narrow touch', () => {
   test.use({ viewport: { width: 320, height: 568 }, hasTouch: true, reducedMotion: 'reduce' })
   test('coordinates entry restores the comparison and leaves W2 playback intact', async ({ page }) => {

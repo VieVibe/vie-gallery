@@ -21,6 +21,8 @@ export class LightwingStage implements ViewerStage {
   private capture?: () => void
   private pointers = new Map<number, PointerEvent>()
   private span = 0
+  private startX = 0
+  private startY = 0
   private readonly listeners = new AbortController()
 
   private get canvas() { return this.context.renderer.domElement }
@@ -69,11 +71,12 @@ export class LightwingStage implements ViewerStage {
   private publish() { this.context.emit('world:state', this.getState()) }
   private motion = () => {
     this.input.reducedMotion = this.context.reducedMotion()
-    if (this.input.reducedMotion) { this.playing = false; this.gesture = '' }
+    if (this.input.reducedMotion) { this.cancel(); this.playing = false; this.gesture = '' }
     this.publish()
   }
   private action = (name: string) => {
     if (this.suspended) return
+    if (name === 'pause' || name === 'intro-idle') this.cancel()
     if (name === 'intro-idle') this.gesture = ''
     this.playing = name !== 'pause' && !this.context.reducedMotion()
     if (name !== 'pause' && name !== 'play') this.figure.action(name)
@@ -136,6 +139,10 @@ export class LightwingStage implements ViewerStage {
       this.input.down = this.input.pressed = this.input.released = false
       return
     }
+    this.startX = event.clientX
+    this.startY = event.clientY
+    this.input.dragging = false
+    this.input.released = false
     this.canvas.focus({ preventScroll: true })
     this.move(event)
     if (this.playing && !this.context.reducedMotion()) {
@@ -149,7 +156,10 @@ export class LightwingStage implements ViewerStage {
       this.camera.zoom = THREE.MathUtils.clamp(this.distance() / this.span, .75, 1.85)
       this.camera.updateProjectionMatrix()
       this.context.emit('stage:interaction')
-    } else if (this.playing) {
+    } else if (this.playing && !this.input.released) {
+      if (this.input.down && Math.hypot(event.clientX - this.startX, event.clientY - this.startY) > 7) {
+        this.input.dragging = true
+      }
       const rect = this.canvas.getBoundingClientRect()
       this.input.x = THREE.MathUtils.clamp((event.clientX - rect.left) * 2 / rect.width - 1, -1, 1)
       this.input.y = THREE.MathUtils.clamp(1 - (event.clientY - rect.top) * 2 / rect.height, -1, 1)
@@ -158,14 +168,16 @@ export class LightwingStage implements ViewerStage {
   private up = (event: PointerEvent) => {
     if (!this.pointers.has(event.pointerId)) return
     if (this.span) { this.cancel(); return }
+    this.move(event)
     this.pointers.clear()
+    this.input.released = this.input.down && this.playing && !this.context.reducedMotion()
     this.input.down = false
-    this.input.released = this.playing && !this.context.reducedMotion()
     this.context.emit('stage:interaction')
   }
   private cancel = (event?: Event) => {
     if (event && 'pointerId' in event && !this.pointers.has(Number(event.pointerId))) return
     this.input.down = this.input.pressed = this.input.released = false
+    this.input.dragging = false
     for (const id of this.pointers.keys()) {
       if (this.canvas.hasPointerCapture(id)) this.canvas.releasePointerCapture(id)
     }
