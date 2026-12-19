@@ -108,6 +108,55 @@ test('contour editor resamples the real wing, keeps the body and original intact
   } finally { api.dispose() }
 })
 
+test('the main butterfly keeps its design through hold, release and gestures and restores the original in place', () => {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera()
+  const reports:string[] = []
+  let design: (Drawing & {wireframe:false}) | undefined
+  const api = createMemoryLife({ THREE, scene, camera, textures: [], makePhotos: makeWingScales,
+    allowFocalPrint:false, lifeComposition:'wing', report:name=>reports.push(name) },undefined,()=>design)
+  const root = scene.getObjectByName('memory-life')!
+  const mesh = root.getObjectByName('wing-instances')!.children[0] as THREE.InstancedMesh
+  const tail = edgeIndex(16)
+  const position = () => new THREE.Vector3().fromArray(mesh.instanceMatrix.array,tail*16+12)
+  const color = () => new THREE.Color().fromArray(mesh.instanceColor!.array,tail*3)
+  const still = {...input(),reducedMotion:true}
+  try {
+    api.resize(320,568)
+    api.update(0,0,still)
+    const original = position(), originalColor = color(), scale = root.scale.x
+    const offsets = blank.offsets.slice(), paint = blank.paint.slice()
+    offsets[16] = {x:.6,y:-2.2}
+    paint[tail] = inks[0].rgb
+    design = {offsets,paint,wireframe:false}
+    api.update(0,0,still)
+    const changed = position(), painted = color()
+    assert.ok(changed.y < original.y-2 && root.scale.x < scale)
+    assert.notDeepEqual(painted,originalColor)
+    const hand = {...input(),pressed:true,down:true,x:.3}
+    tick(api,hand,50)
+    assert.ok(position().length() < changed.length()*.5)
+    hand.down=false
+    hand.released=true
+    tick(api,hand,60)
+    assert.ok(position().length() > changed.length()*.85)
+    for (const name of ['振翅','回旋','流光']) {
+      api.action('primary')
+      tick(api,hand,24)
+      assert.equal(reports.at(-1),name)
+      assert.notDeepEqual(position(),changed)
+    }
+    api.update(0,0,still)
+    assert.deepEqual(position(),changed)
+    assert.deepEqual(color(),painted)
+    assert.equal(scene.getObjectByName('wing-experiment'),undefined)
+    design = undefined
+    api.update(0,0,still)
+    assert.deepEqual(position(),original)
+    assert.deepEqual(color(),originalColor)
+    assert.equal(root.scale.x,scale)
+  } finally { api.dispose() }
+})
+
 test('a fast stroke crosses intermediate scales, mirrors its paint and leaves the old drawing undoable', () => {
   const dots = Array.from({length:630},(_,i)=>({x:i%30,y:Math.floor(i/30)}))
   const a = {x:2,y:5}, b = {x:2,y:19}

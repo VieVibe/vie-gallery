@@ -39,7 +39,7 @@ export function isInspectionLayer(value: unknown): value is InspectionLayer {
   return INSPECTION_LAYERS.some(layer => layer === value)
 }
 
-// A transient shape belongs only to the disposable lightwing study, never to a W1/W2 code.
+// The stage accepts offsets and paint. Only a disposable study sets pose or projection callbacks.
 export interface WingContour {
   offsets: readonly { x: number; y: number }[]
   paint?: readonly (readonly [number, number, number] | undefined)[]

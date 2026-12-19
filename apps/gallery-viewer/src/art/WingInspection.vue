@@ -137,7 +137,7 @@ function open() {
 watch(() => props.reduced, value => { if (value) stop() })
 onMounted(() => document.addEventListener('visibilitychange', advance))
 onBeforeUnmount(() => { stop(); document.removeEventListener('visibilitychange', advance) })
-defineExpose({ open, focusEditorEntry: () => editorEntry.value?.focus() })
+defineExpose({ open, dismiss: () => dialog.value?.close(), focusEditorEntry: () => editorEntry.value?.focus() })
 </script>
 
 <template>

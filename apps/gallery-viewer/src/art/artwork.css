@@ -27,6 +27,12 @@ h1,h2 { font:400 clamp(38px,4.65vw,88px)/1.22 var(--font-serif); letter-spacing:
 .folio { margin-top:14px; font:12px Georgia; letter-spacing:.22em; color:var(--ink) }
 .english { display:flex; gap:14px; align-items:center; color:var(--ink); margin-top:12px; font:italic clamp(18px,1.55vw,27px)/1.2 Georgia,serif; letter-spacing:.07em }
 .english::before { content:""; width:2em; height:1px; background:currentColor; opacity:.68 }
+.collection { display:flex; align-items:center; gap:10px; color:var(--ink); font-size:15px; pointer-events:auto; width:fit-content }
+.collection select { background:transparent; color:inherit; font:inherit; min-height:42px; border:0;
+  border-bottom:1px solid #efce9460; cursor:pointer; padding:0 3px; letter-spacing:.04em }
+.collection option { background:#081421 }
+.collection span { color:#b7cdde; font-size:12px }
+.collection select:focus-visible { outline:2px solid var(--ink) }
 .hint,.recovery { margin-top:clamp(24px,5vh,54px); line-height:1.7; letter-spacing:.065em; color:#e1e7e9; text-shadow:0 1px 4px #04090f }
 .cue,.recovery button { margin-top:18px }
 #gesture-hint { position:absolute; top:100%; margin-top:12px; color:#c1d1dc; font-size:12px; letter-spacing:.055em }

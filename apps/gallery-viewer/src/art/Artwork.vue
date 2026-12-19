@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, watch } fr
 import Icon from '../components/Icon.vue'
 import { wing } from './wing'
 import { useArtwork } from './useArtwork'
+import { loadWings, storeWing, wingName, type Drawing } from './wingCollection'
 import WingInspection from './WingInspection.vue'
 import type { WingStudy } from '../scenes/wingStudy'
 
@@ -21,10 +22,59 @@ const editor = shallowRef<typeof import('./WingEditor.vue')['default']>()
 const editButton = ref<HTMLButtonElement>()
 const draftLost = ref(false)
 const editorError = ref(false)
+const saved = editorAvailable ? loadWings() : { designs:[], selected:0 }
+const designs = shallowRef(saved.designs)
+const selected = ref(saved.selected)
+const current = computed(()=>designs.value[selected.value-1])
+const sessionOnly = ref(false)
+let launching = false
+function save(drawing:Drawing, launch:boolean) {
+  try {
+    const result = storeWing(drawing,launch)
+    designs.value = result.designs
+    if (launch) {
+      selected.value = result.id
+      sessionOnly.value = false
+    }
+    return result.id
+  } catch { return 0 }
+}
+function choose(event:Event) {
+  const id = Number((event.target as HTMLSelectElement).value)
+  selected.value = id
+  try {
+    const result = storeWing(current.value ?? null,true)
+    designs.value = result.designs
+    selected.value = result.id
+    sessionOnly.value = false
+  } catch { sessionOnly.value = true }
+  send('stage:wing-design', current.value ?? null)
+}
+function land() {
+  launching = false
+  send('stage:wing-design', current.value)
+  if (!reduced.value) act('play')
+}
+function releaseWing(temporary?:Drawing) {
+  if (temporary) {
+    designs.value = [...designs.value,temporary]
+    selected.value = designs.value.length
+    sessionOnly.value = true
+  }
+  launching = true
+  editor.value = undefined
+  if (inspecting.value) inspection.value?.dismiss()
+  else {
+    setOverlayOpen(false)
+    land()
+    void nextTick(()=>canvas.value?.focus({preventScroll:true}))
+  }
+}
 let previousSplit: number | null = null
-// The public entry is opt-in after the normal opening. Only the local prototypes start in the lab.
-let directEdit = prototype || (import.meta.env.DEV && new URLSearchParams(location.search).get('wing') === 'edit')
-if (directEdit) skip()
+// Local demos begin with the editor on first use, then show the collection.
+const demo = prototype || (import.meta.env.DEV && new URLSearchParams(location.search).get('wing') === 'edit')
+let directEdit = demo && !designs.value.length
+if (demo) skip()
 async function edit(fromCoordinates: boolean) {
   if (!editorAvailable || editor.value) return
   editorError.value = false
@@ -48,6 +98,9 @@ async function finishEdit() {
   if (inspecting.value) inspection.value?.focusEditorEntry()
   else editButton.value?.focus({ preventScroll: true })
 }
+watch(ready, available => {
+  if (available && current.value) send('stage:wing-design',current.value)
+})
 watch(phase, next => {
   if (next === 'live' && directEdit) {
     directEdit = false
@@ -84,6 +137,12 @@ function wingStudy(settings: WingStudy | null) { cancelFade(); send('stage:wing-
 async function closeInspection() {
   inspecting.value = false
   setOverlayOpen(false)
+  if (launching) {
+    land()
+    await nextTick()
+    canvas.value?.focus({preventScroll:true})
+    return
+  }
   await nextTick()
   inspectButton.value?.focus({ preventScroll: true })
 }
@@ -166,7 +225,15 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 
       <section class="title-block subject">
         <h1>{{ wing.title }}</h1>
-        <p class="english" lang="en">{{ wing.english }}</p>
+        <label v-if="live && designs.length" class="collection">
+          <Icon name="memory-life" :size="17" />
+          <select :value="selected" aria-label="选择蝴蝶" @change="choose">
+            <option :value="0">原作</option>
+            <option v-for="(_,i) in designs" :key="i" :value="i+1">{{ wingName(i+1) }}</option>
+          </select>
+          <span aria-live="polite">{{ sessionOnly ? '仅本次有效' : selected ? '已存本机' : '本机收藏' }}</span>
+        </label>
+        <p v-else class="english" lang="en">{{ wing.english }}</p>
         <template v-if="live">
           <p class="hint">{{ hint }}</p>
           <div class="cue">
@@ -201,7 +268,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
       @layer="inspect" @study="wingStudy" @close="closeInspection" />
     <p v-if="editorError && !inspecting" class="editor-error" role="alert">编辑器加载失败，请重试。</p>
     <component :is="editor" v-if="editor && live && canvas" :canvas="canvas" :reduced="reduced"
-      :from-coordinates="inspecting" @render="send('stage:wing-contour', $event)" @exit="finishEdit" />
+      :from-coordinates="inspecting" :initial="current" :save="save" @release="releaseWing"
+      @render="send('stage:wing-contour', $event)" @exit="finishEdit" />
     <dialog ref="notes" aria-labelledby="note-title" @close="setOverlayOpen(false)" @click.self="notes?.close()">
       <article>
         <img :src="wing.still" alt="" loading="lazy">

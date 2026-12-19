@@ -17,6 +17,7 @@ export class LightwingStage implements ViewerStage {
   private suspended = false
   private layer: InspectionLayer = 'combined'
   private gesture = ''
+  private design?: WingContour
   private capture?: () => void
   private pointers = new Map<number, PointerEvent>()
   private span = 0
@@ -30,6 +31,7 @@ export class LightwingStage implements ViewerStage {
       ['stage:immersive', this.frame], ['stage:intro-pointer', this.steer],
       ['stage:wing-study', this.study], ['stage:inspect-layer', this.inspect],
       ['stage:reference', this.reference], ['stage:wing-contour', this.contour],
+      ['stage:wing-design', this.wear],
       ['config:update', this.motion]
     ] as const
   }
@@ -44,7 +46,7 @@ export class LightwingStage implements ViewerStage {
         if (name === '振翅' || name === '回旋' || name === '流光') this.gesture = name
       },
       onIntroComplete: () => context.emit('stage:intro-complete')
-    })
+    }, undefined, () => this.design)
     for (const [event, callback] of this.events) context.on(event, callback)
     const options = { signal: this.listeners.signal }
     this.canvas.addEventListener('pointerdown', this.down, options)
@@ -104,6 +106,10 @@ export class LightwingStage implements ViewerStage {
     if (!this.suspended || (settings !== null && !isWingStudy(settings))) return
     this.figure.experiment?.(settings)
     this.context.emit('stage:inspection-data', this.figure.inspectionData?.())
+  }
+  private wear = (drawing: Pick<WingContour,'offsets'|'paint'> | null) => {
+    this.design = drawing ? { offsets:drawing.offsets, paint:drawing.paint, wireframe:false } : undefined
+    this.update(0)
   }
   private contour = (draft: WingContour & { fold: number; curl: number }) => {
     if (!this.suspended || draft.offsets.length !== 21

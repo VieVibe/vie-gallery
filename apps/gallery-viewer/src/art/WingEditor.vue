@@ -1,15 +1,38 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import Icon from '../components/Icon.vue'
+import { wingName } from './wingCollection'
 import type { WingContour } from '../scenes/types'
 import { blank, columns, edgeIndex, handles, inks, projection, rows, sculpt, stroke, type Drawing, type Point } from './wingSculpt'
 
-const props = defineProps<{ canvas: HTMLCanvasElement; fromCoordinates: boolean; reduced: boolean }>()
-const emit = defineEmits<{ render: [WingContour & { fold:number; curl:number }]; exit: [] }>()
+const props = defineProps<{ canvas: HTMLCanvasElement; fromCoordinates: boolean; reduced: boolean
+  initial?: Drawing; save:(drawing:Drawing, launch:boolean)=>number }>()
+const emit = defineEmits<{ render: [WingContour & { fold:number; curl:number }]; exit: []; release:[temporary?:Drawing] }>()
 const views = ['轮廓','染色','成片','线框'] as const
 const dialog = ref<HTMLDialogElement>()
 const flightButton = ref<HTMLButtonElement>()
 const draft = shallowRef(blank)
+const saved = shallowRef<Drawing>()
+const savedName = ref('')
+const failed = shallowRef<Drawing>()
+const saveFailed = computed(()=>failed.value===draft.value)
+function keep(launch:boolean) {
+  if (original.value || !changed.value || drag) return
+  if (launch && saveFailed.value) {
+    emit('release',draft.value)
+    return
+  }
+  const id = props.save(draft.value,launch)
+  if (!id) {
+    failed.value = draft.value
+    stop()
+    return
+  }
+  failed.value = undefined
+  saved.value = draft.value
+  savedName.value = wingName(id)
+  if (launch) emit('release')
+}
 const undoStack = shallowRef<Drawing[]>([]), redoStack = shallowRef<Drawing[]>([])
 const selected = ref(1)
 const ink = ref(0)
@@ -28,9 +51,11 @@ const brushSize = ref(32)
 const pulling = ref(false)
 const hint = computed(() => {
   if (original.value) return '这是原作，点「看我的」回到刚才的创作。'
+  if (saveFailed.value) return '浏览器无法保存。可重试，或仅在本次放飞。'
+  if (saved.value===draft.value) return savedName.value+' 已保存在此浏览器。'
   if (view.value==='染色') return '在翅膀上涂画，两侧会长出一样的花纹。'
   if (view.value==='线框') return '沿着网格，看看翼缘如何牵动每一根翼脉。'
-  if (view.value==='成片') return props.reduced ? '切换折翼和展开，看看不同角度的花纹。' : '放飞后，试着用指尖引路。'
+  if (view.value==='成片') return '放飞后回到作品里，试试按住它再松手。'
   if (shaped.value) return '虚线是原来的翼缘。再试试给鳞片染色。'
   return '拖动任意圆点，试试抬高翼尖，拉长尾翼。'
 })
@@ -250,7 +275,13 @@ watch(()=>props.reduced, interrupt)
 const listeners = new AbortController()
 onMounted(()=>{
   dialog.value!.showModal()
+  // Capture the unedited membrane for picking and comparison before restoring
+  // the selected design. Both passes finish before the first visible draw.
   render()
+  if (props.initial) {
+    draft.value = props.initial
+    render()
+  }
   const signal = listeners.signal
   document.addEventListener('visibilitychange',interrupt,{signal})
   window.addEventListener('pagehide',interrupt,{signal})
@@ -269,6 +300,9 @@ onBeforeUnmount(()=>{
     @cancel.prevent="escape" @keydown.ctrl.z.prevent="history(!$event.shiftKey)" @keydown.meta.z.prevent="history(!$event.shiftKey)">
     <button class="back" @click="exit">
       <Icon name="arrow-right" :size="17" />{{ fromCoordinates ? '返回坐标' : '返回作品' }}
+    </button>
+    <button v-if="!preview" class="save" :disabled="!editable || !changed || saved===draft" @click="keep(false)">
+      {{ saved===draft ? '已保存' : saveFailed ? '重试保存' : '保存' }}
     </button>
     <div v-if="overlay && grips" class="guides">
       <svg width="100%" height="100%" fill="none" aria-hidden="true">
@@ -292,7 +326,7 @@ onBeforeUnmount(()=>{
     </div>
     <section v-if="!preview">
       <h2>改一道翼缘</h2>
-      <p class="sub">双翼同步 · 离开后不保留修改</p>
+      <p class="sub">放飞时自动保存到此浏览器</p>
       <div class="tabs" role="group" aria-label="创作与观察">
         <button v-for="name in views" :key="name" :aria-pressed="view===name"
           @click="view=name; brush=undefined; render()">{{ name }}</button>
@@ -334,9 +368,12 @@ onBeforeUnmount(()=>{
       <button v-if="!preview" class="compare" :disabled="!changed" @click="compare">
         <Icon name="eye" :size="17"/>{{ original ? '看我的' : '看原作' }}
       </button>
-      <button ref="flightButton" class="fly" :disabled="!changed || original" @click="fly">
+      <button ref="flightButton" class="trial" :disabled="!changed || original" @click="fly">
         <Icon :name="flight ? 'pause' : 'memory-life'" :size="18"/>
-        {{ flight ? '继续创作' : folded ? '看展开' : reduced ? '看折翼' : '放飞' }}
+        {{ flight ? '继续创作' : folded ? '看展开' : reduced ? '看折翼' : '试飞' }}
+      </button>
+      <button class="fly" :disabled="!changed || original" @click="keep(true)">
+        {{ saveFailed ? '仅放飞' : '放飞' }}<Icon name="arrow-right" :size="16"/>
       </button>
     </footer>
   </dialog>
@@ -357,7 +394,8 @@ button { min-height:var(--row); display:flex; align-items:center; justify-conten
 button:hover:not(:disabled),summary:hover { color:var(--gold) }
 button:disabled { cursor:default; opacity:.4 }
 button:focus-visible,summary:focus-visible { outline:2px solid var(--ice); outline-offset:1px }
-.back { position:absolute; left:var(--side); top:max(16px,4vh,env(safe-area-inset-top)); z-index:2; color:#e2ded6 }
+.back,.save { position:absolute; left:var(--side); top:max(16px,4vh,env(safe-area-inset-top)); z-index:2; color:#e2ded6 }
+.save { left:calc(var(--side) + var(--width) - 64px); min-width:64px; color:var(--gold); text-shadow:0 1px 5px #021121 }
 .back svg { transform:rotate(180deg) }
 section,footer { position:absolute; width:var(--width); left:var(--side) }
 section { top:47%; transform:translateY(-50%); padding:3px; margin-left:-3px; box-sizing:content-box }
@@ -365,9 +403,15 @@ footer { top:calc(47% + 184px); display:flex; gap:12px }
 footer button { flex:1; border:1px solid #f2dab570; border-radius:40px }
 footer .fly { background:#f3d7a5; border:0; color:#181914; font-weight:600 }
 footer .fly:hover:not(:disabled) { color:#161109; background:#ffebc5 }
-.preview footer { left:50%; transform:translateX(-50%); top:auto; bottom:max(18px,5vh,env(safe-area-inset-bottom)); width:auto;
-  white-space:nowrap; align-items:center; flex-direction:column; text-shadow:0 1px 5px #031021 }
-.preview .fly { flex:none; min-width:148px }
+.preview footer { left:50%; transform:translateX(-50%); top:auto; bottom:max(10px,4vh,env(safe-area-inset-bottom)); width:min(86vw,300px);
+  white-space:nowrap; align-items:center; flex-wrap:wrap; text-shadow:0 1px 5px #031021 }
+.preview .trial { background:#021121b0 }
+.follow { flex-basis:100%; text-align:center }
+footer button { white-space:nowrap }
+@media (max-width:960px) and (orientation:landscape) {
+  footer button { gap:2px }
+  footer button .vie-icon { display:none }
+}
 h2 { font:400 clamp(26px,2.65vw,42px)/1.4 var(--font-serif); letter-spacing:.1em }
 .sub { margin-top:5px; font-size:12px; letter-spacing:.08em; color:#abc0cc }
 .tabs,.part,.history,.palette { display:flex; align-items:center }
@@ -409,7 +453,7 @@ details p { position:absolute; top:80%; right:0; padding:6px; white-space:nowrap
 .pulling .anchor[aria-pressed=true] span { box-shadow:0 0 0 4px #14181dd9,0 0 0 5px #ffd889b8,0 0 32px 9px #ffd779aa }
 @media(max-width:1100px), (max-height:680px) {
   .atelier { --side:3vw; --width:30vw; --gap:10px; --row:44px; font-size:13px }
-  .back { top:5px }
+  .back,.save { top:5px }
   section { top:46% }
   footer { top:min(calc(46% + 159px),100% - 60px); gap:6px }
   .hint { font-size:12px }
@@ -417,7 +461,7 @@ details p { position:absolute; top:80%; right:0; padding:6px; white-space:nowrap
 }
 @media(orientation:landscape) and (max-height:535px), (orientation:landscape) and (max-width:700px) {
   .atelier { --gap:2px; --width:max(33vw,180px); --side:2.5vw; font-size:12px }
-  .back { top:1px }
+  .back,.save { top:1px }
   section { top:49%; max-height:calc(100% - 102px); overflow:auto; scrollbar-width:thin }
   h2 { font-size:19px }
   .part { font-size:14px }
@@ -435,7 +479,9 @@ details p { position:absolute; top:80%; right:0; padding:6px; white-space:nowrap
   h2,.sub { position:fixed; text-align:center; width:100%; left:0; top:max(18px,env(safe-area-inset-top)); pointer-events:none }
   h2 { font-size:clamp(20px,5vw,30px) }
   .sub { top:calc(max(18px,env(safe-area-inset-top)) + 36px); letter-spacing:.02em }
-  .back { top:max(11px,env(safe-area-inset-top)); left:4vw; font-size:12px; gap:3px }
+  .back,.save { top:max(11px,env(safe-area-inset-top)); font-size:12px; gap:3px }
+  .back { left:4vw }
+  .save { left:auto; right:4vw }
   footer { top:auto; bottom:var(--floor) }
   .history { margin:0; border:none }
   .hint { margin:0; font-size:12px }
@@ -454,7 +500,7 @@ details p { position:absolute; top:80%; right:0; padding:6px; white-space:nowrap
 @media(max-height:670px) and (orientation:portrait) {
   .atelier { --floor:max(6px,env(safe-area-inset-bottom)); font-size:13px }
   .sub { top:40px; font-size:11px }
-  .back { top:5px }
+  .back,.save { top:5px }
   h2 { top:12px }
   section { bottom:calc(var(--floor) + 46px) }
   .history { font-size:12px }

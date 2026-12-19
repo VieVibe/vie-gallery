@@ -17,7 +17,7 @@ npm run dev:viewer
 
 打开 [VIE 本地作品](http://localhost:5174/g/art/memory)。博客用[实机封面](docs/screenshots/vie-lightwing.jpg)链接到作品站点的 `/g/art/memory`。接入示例与可复现的技术演示见[光翼开发手记](docs/vie-wing-study.md)。
 
-[直接打开本地《改一道翼缘》](http://127.0.0.1:5174/g/art/memory?wing=edit)，也可以跳过序幕后点右上角入口。拖动任一侧的圆点，拉出长尾。切到「染色」在翅膀上画几笔，点「放飞」后移动指尖引路。若要离线体验原型，运行 `node scripts/build-artwork-offline.mjs --wing-prototype`，打开 `.cache/artwork/VIE-WingEditor.html`。
+[直接打开本地《改一道翼缘》](http://127.0.0.1:5174/g/art/memory?wing=edit)，也可以跳过序幕后点右上角入口。拖动任一侧的圆点，拉出长尾。切到「染色」在翅膀上画几笔，点「试飞」用指尖引路，或点「放飞」保存到此浏览器并回到原作场景。标题下的选择框可以切回原作或选取之前的蝴蝶。若要离线体验原型，运行 `node scripts/build-artwork-offline.mjs --wing-prototype`，打开 `.cache/artwork/VIE-WingEditor.html`。
 
 ![光之生命，一只由程序鳞片与光丝生成的蓝金色蝴蝶](docs/screenshots/vie-lightwing.jpg)
 

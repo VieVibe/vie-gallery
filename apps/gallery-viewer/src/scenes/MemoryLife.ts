@@ -176,11 +176,23 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
 
   for (let i = 0; i < COUNT; i++) seedAnchor(i);
   const current = new Float32Array(shapes[0]);
-  function reshape(contour: WingContour) {
-    if (offsets === contour.offsets) return;
-    offsets = contour.offsets;
+  let wingFit = 1;
+  function reshape(contour?: WingContour) {
+    if (offsets === contour?.offsets) return;
+    offsets = contour?.offsets;
     for (let i = 0; i < BODY; i++) seedAnchor(i);
     current.set(shapes[0]);
+    if (!study) {
+      // Keep a long tail or extended tip within the original performance space.
+      // Apply one uniform scale, leaving the saved coordinates untouched.
+      wingFit = 1;
+      if (offsets) for (let row = 0; row < ROWS; row++) {
+        const k = ((row + 1) * COLS - 1) * STRIDE;
+        const x = shapes[0][k], y = shapes[0][k+1];
+        wingFit = Math.min(wingFit, 5.8/Math.abs(x), 4.3/Math.abs(y), 7.1/Math.hypot(x,y));
+      }
+      resize(viewportWidth,viewportHeight);
+    }
   }
   const manualStart = new Float32Array(current.length);
   let form = 0, charge = 0, wasDown = false, reduced = false, time = 0, playhead = 0;
@@ -271,11 +283,11 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
     const portraitLimit = height > 714 ? .55 : wingOnly ? .47 : .395;
     const sy = portrait ? Math.min(immersive ? .78 : portraitLimit, available * 1.19) : available;
     const sx = wingOnly && portrait ? Math.min(available, sy * 1.17) : available;
-    root.scale.set(sx, sy, sx);
+    root.scale.set(sx, sy, sx).multiplyScalar(wingFit);
     if (wingOnly) {
       // Point sprites are measured in pixels. Reduce overlap as the projected
       // wing shrinks, including when the inspector holds the simulation still.
-      const projected = height * Math.sqrt(sx * sy);
+      const projected = height * Math.sqrt(sx * sy) * wingFit;
       filaments.setPointScale(THREE.MathUtils.clamp(projected / 560, .48, 1));
     }
     compose();
@@ -286,7 +298,7 @@ export function createMemoryLife({ THREE, scene, camera, textures, makePhotos, r
   function update(t: number, dt: number, input: SceneInput) {
     if (disposed) return;
     const contour = readContour?.();
-    if (contour) reshape(contour);
+    if (readContour) reshape(contour);
     const step = Math.min(Math.max(dt || 0, 0), 0.05);
     reduced = !!input.reducedMotion;
     if (intro && intro.age !== null) {

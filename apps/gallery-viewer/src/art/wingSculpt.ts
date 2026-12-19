@@ -1,26 +1,11 @@
 import { Matrix4, Vector3, type Camera, type Object3D } from 'three'
-import type { WingContour } from '../scenes/types'
+import { columns, rows, type Ink, type Point } from './wingCollection'
+export { blank, columns, rows, inks, type Point, type Drawing } from './wingCollection'
 
-export type Point = { x:number; y:number }
-export type Ink = NonNullable<WingContour['paint']>[number]
-export type Drawing = { offsets: Point[]; paint: Ink[] }
 export const handles = [
   { row:2, name:'翼肩' }, { row:4, name:'翼尖' }, { row:7, name:'外缘' },
   { row:9, name:'翼腰' }, { row:12, name:'后翼' }, { row:16, name:'尾翼' }
 ]
-export const inks = [
-  { name:'蔷薇', color:'#ff689e', rgb:[3.6,.09,1.1] },
-  { name:'琥珀', color:'#ffb944', rgb:[3.4,1.6,.04] },
-  { name:'薄荷', color:'#52f5bb', rgb:[.05,3.2,1.0] },
-  { name:'紫藤', color:'#bc84ff', rgb:[1.45,.18,4.5] },
-  { name:'月白', color:'#f8f8db', rgb:[3.2,3.6,5] },
-  { name:'擦除', color:'transparent', rgb:undefined }
-] as const
-export const columns = 30, rows = 21
-export const blank: Drawing = {
-  offsets: Array.from({length:rows}, () => ({x:0,y:0})),
-  paint: Array<Ink>(rows*columns).fill(undefined)
-}
 export const edgeIndex = (row:number, left = false) => row*columns + (left ? 0 : columns-1)
 const clamp = (n:number, min:number, max:number) => Math.max(min, Math.min(max,n))
 const angle = (p:Point) => Math.atan2(p.y,p.x)
