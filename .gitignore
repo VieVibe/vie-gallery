@@ -41,5 +41,6 @@ playwright-report/
 
 
 # 添加验收截图和测试目录到 gitignore
+/acceptance-shots/
 acceptance-images/
 gui-test-screenshots/

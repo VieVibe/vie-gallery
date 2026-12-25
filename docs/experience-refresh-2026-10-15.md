@@ -31,13 +31,13 @@
 
 ## 界面截图
 
-- [登录 · 桌面](../acceptance-shots/experience-refresh/login-1440.png)
-- [登录 · 手机](../acceptance-shots/experience-refresh/login-390.png)
-- [展厅工作区 · 桌面](../acceptance-shots/production-refresh/admin-workspace-desktop.png)
-- [展厅工作区 · 手机](../acceptance-shots/production-refresh/admin-workspace-mobile.png)
-- [配置预览失败恢复 · 手机](../acceptance-shots/production-refresh/admin-config-recovery-mobile.png)
-- [访客平面展览](../acceptance-shots/production-viewer-20261015/editorial-1440.png)
-- [访客空间浏览 · 手机](../acceptance-shots/production-viewer-20261015/spatial-mobile.png)
+- [登录 · 桌面](https://github.com/VieVibe/vie-gallery/blob/af706a8b9cd91356d6ba2a5c854a38a4401d8d5a/acceptance-shots/experience-refresh/login-1440.png)
+- [登录 · 手机](https://github.com/VieVibe/vie-gallery/blob/af706a8b9cd91356d6ba2a5c854a38a4401d8d5a/acceptance-shots/experience-refresh/login-390.png)
+- [展厅工作区 · 桌面](https://github.com/VieVibe/vie-gallery/blob/af706a8b9cd91356d6ba2a5c854a38a4401d8d5a/acceptance-shots/production-refresh/admin-workspace-desktop.png)
+- [展厅工作区 · 手机](https://github.com/VieVibe/vie-gallery/blob/af706a8b9cd91356d6ba2a5c854a38a4401d8d5a/acceptance-shots/production-refresh/admin-workspace-mobile.png)
+- [配置预览失败恢复 · 手机](https://github.com/VieVibe/vie-gallery/blob/af706a8b9cd91356d6ba2a5c854a38a4401d8d5a/acceptance-shots/production-refresh/admin-config-recovery-mobile.png)
+- [访客平面展览](https://github.com/VieVibe/vie-gallery/blob/af706a8b9cd91356d6ba2a5c854a38a4401d8d5a/acceptance-shots/production-viewer-20261015/editorial-1440.png)
+- [访客空间浏览 · 手机](https://github.com/VieVibe/vie-gallery/blob/af706a8b9cd91356d6ba2a5c854a38a4401d8d5a/acceptance-shots/production-viewer-20261015/spatial-mobile.png)
 
 ## 实测边界
 

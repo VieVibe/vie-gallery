@@ -39,15 +39,15 @@
 
 - 地址：`http://127.0.0.1:5174/demo`
 - 结果：PASS。页面显示真实 WebGL 场景和 Visual Presets 控件。
-- 截图：`E:\workspace\vie-gallery\p1-06-normal.png`
+- 截图：[p1-06-normal.png](https://github.com/VieVibe/vie-gallery/blob/af706a8b9cd91356d6ba2a5c854a38a4401d8d5a/p1-06-normal.png)
 - 控制台：仅 `favicon.ico` 404，非 Viewer 运行错误。
 
 ### 公开 Gallery 路由环境检查
 
 - 地址：`http://127.0.0.1:5174/g/demo`
 - 结果：BLOCKED。当前本地 API 健康检查为 HTTP 200，但没有 `demo` slug；页面按既有逻辑显示“相册空间未找到”。
-- 桌面截图：`E:\workspace\vie-gallery\p1-06-not-found.png`
-- 390px 截图：`E:\workspace\vie-gallery\p1-06-mobile-blocked.png`
+- 桌面截图：[p1-06-not-found.png](https://github.com/VieVibe/vie-gallery/blob/af706a8b9cd91356d6ba2a5c854a38a4401d8d5a/p1-06-not-found.png)
+- 390px 截图：[p1-06-mobile-blocked.png](https://github.com/VieVibe/vie-gallery/blob/af706a8b9cd91356d6ba2a5c854a38a4401d8d5a/p1-06-mobile-blocked.png)
 - 390px 观察：错误态卡片在窄屏内完整显示，未出现横向溢出；真实照片交互仍因无 Gallery 数据无法执行。
 
 ### WebGL 禁用/初始化异常

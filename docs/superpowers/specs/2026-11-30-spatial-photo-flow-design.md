@@ -1,7 +1,7 @@
 # 照片群体空间动效设计
 
 日期：2026-11-30  
-状态：用户已确认，正在实施；视觉实验位于 `design-demos/research-lab.html`。
+状态：用户已确认，正在实施；视觉实验位于 [当时的交互原型](https://github.com/VieVibe/vie-gallery/blob/af706a8b9cd91356d6ba2a5c854a38a4401d8d5a/design-demos/research-lab.html)。
 
 ## 目标
 
